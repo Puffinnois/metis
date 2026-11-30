@@ -433,7 +433,7 @@ Set by the owner on 2026-11-23, as three requests: filter on every attribute of 
 
     Z-scores as a display mode (entry 420):
 
-    _Done 2026-11-30_ (`stats-screens.md`, "Players and Teams"; `lib/stats/zScores.ts`, `StatsQuery.zScores`; PRNUM). A toggle on the boards and on Compare shows each value as standard deviations from the mean of the pool its percentile is read among, in the board's own mode: the board's pool in the NBA and the WNBA, the engine's (`rankAmong`) in the colleges. The engine's `zScore` transform alone reads totals only. The engine's scores equal a recount from the board's rows on every row of NCAA Men and NCAA Women 2025-26, in four modes (`scripts/check-zscores.mjs`).
+    _Done 2026-11-30_ (`stats-screens.md`, "Players and Teams"; `lib/stats/zScores.ts`, `StatsQuery.zScores`; #167). A toggle on the boards and on Compare shows each value as standard deviations from the mean of the pool its percentile is read among, in the board's own mode: the board's pool in the NBA and the WNBA, the engine's (`rankAmong`) in the colleges. The engine's `zScore` transform alone reads totals only. The engine's scores equal a recount from the board's rows on every row of NCAA Men and NCAA Women 2025-26, in four modes (`scripts/check-zscores.mjs`).
 
   - [ ] **T1703.4 The predictive and impact metrics with no published formula.** T1401, taken up here with its text unchanged. The owner's word of 2026-11-23 answers its first question: they are built and shown, each named as Metis's estimate.
 
