@@ -233,6 +233,11 @@ export interface MetricDef {
    * shooter: points less 2 × attempts × the league's true shooting).
    */
   relative?: 'difference' | 'added'
+  /**
+   * No percentile is shown for it: a share most rows reach whole (GP%: most players play every game),
+   * whose ties leave a percentile meaningless. Its rank and value stand.
+   */
+  unranked?: boolean
   /** The formula an `added` value is over, in the same components (`relative`). */
   weight?: string
   /**

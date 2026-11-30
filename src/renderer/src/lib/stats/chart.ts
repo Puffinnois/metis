@@ -328,7 +328,9 @@ export function chartView(
     y: valueOf(r, axes.y)!,
     qualified: ok(r),
     values: Object.fromEntries(metrics.map((m) => [m, valueOf(r, m)])),
-    percentiles: Object.fromEntries(metrics.map((m) => [m, r.values[m]?.percentile ?? null])),
+    percentiles: Object.fromEntries(
+      metrics.map((m) => [m, byId.get(m)?.unranked ? null : (r.values[m]?.percentile ?? null)])
+    ),
     category: category(r),
     matched: finds(r),
     pick: picks.indexOf(r.id),
@@ -673,7 +675,8 @@ export function chartValue(
       decimals: info?.decimals ?? 1,
       aggregation: info?.aggregation,
       totalOnly: info?.totalOnly,
-      perGameOnly: info?.perGameOnly
+      perGameOnly: info?.perGameOnly,
+      relative: info?.relative
     },
     mode
   )

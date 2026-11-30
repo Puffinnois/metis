@@ -553,6 +553,24 @@ describe('compareView', () => {
     expect(c.percentile).toBe(90)
     expect(c.title).toMatch(/90th percentile among qualified guards/)
   })
+
+  it('shows no percentile for the share of team games, and a relative rate in points', () => {
+    const r = result(
+      [
+        row('a', {
+          gp_share: value(1, { percentile: 14, rank: 1 }),
+          rts_pct: value(-0.021, { percentile: 30, rank: 40 })
+        })
+      ],
+      [column('gp_share'), column('rts_pct')]
+    )
+    const cells = compareView(r, ['a', null, null], ['gp_share', 'rts_pct'], byId, 'raw', 'player')
+      .groups.flatMap((g) => g.rows)
+      .map((row) => row.cells[0]!)
+    expect(cells.map((c) => c.text).sort()).toEqual(['100.0%', '−2.1 pts'])
+    expect(cells.find((c) => c.text === '100.0%')!.percentile).toBeNull()
+    expect(cells.find((c) => c.text === '−2.1 pts')!.percentile).toBe(30)
+  })
 })
 
 describe('blankReason', () => {

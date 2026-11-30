@@ -157,7 +157,8 @@ export function StatsTrends({
     decimals: info?.decimals ?? 1,
     aggregation: info?.aggregation,
     totalOnly: info?.totalOnly,
-    perGameOnly: info?.perGameOnly
+    perGameOnly: info?.perGameOnly,
+    relative: info?.relative
   }
   const fmt = (v: number): string => fmtStat(v, f, mode)
   const rows = pool?.rows ?? []
