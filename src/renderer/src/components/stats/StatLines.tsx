@@ -92,7 +92,8 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
           title={line.missing ?? undefined}
           className="col-span-2 min-w-0 truncate px-[13px] text-[11.5px] text-fg-3"
         >
-          {line.missing ?? (line.value !== '—' ? 'Below the qualifying sample' : '')}
+          {line.missing ??
+            (line.value !== '—' && !line.info?.unranked ? 'Below the qualifying sample' : '')}
         </span>
       )}
     </div>

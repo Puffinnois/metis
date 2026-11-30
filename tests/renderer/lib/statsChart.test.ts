@@ -417,6 +417,7 @@ describe('words', () => {
     expect(chartValue(info('pts'), 31, 'perGame')).toBe('31.0')
     expect(chartValue(info('pts'), 2484, 'raw')).toBe('2,484')
     expect(chartValue(info('pts'), null, 'raw')).toBe('—')
+    expect(chartValue(info('rts_pct'), 0.055, 'perGame')).toBe('+5.5 pts')
   })
 
   it('shortens a player’s first name, and writes a team by its code', () => {

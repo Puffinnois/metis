@@ -291,7 +291,7 @@ function ValueInput({
     const n = Number(text.replace(',', '.'))
     return text.trim() !== '' && Number.isFinite(n) ? fromShown(n, item) : undefined
   }
-  const unit = item.unit === 'pct' ? '%' : null
+  const unit = item.points ? 'pts' : item.unit === 'pct' ? '%' : null
   switch (filter.op) {
     case 'atLeast':
     case 'atMost':

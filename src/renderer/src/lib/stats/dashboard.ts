@@ -127,7 +127,7 @@ export function statLine(
     metric,
     label: info?.label ?? metric,
     value: fmtStat(v?.value ?? null, info ?? { unit: 'number', decimals: 1 }, mode),
-    percentile: v?.percentile ?? null,
+    percentile: info?.unranked ? null : (v?.percentile ?? null),
     rank:
       v?.rank !== null && v?.rank !== undefined && info?.direction !== 'neutral'
         ? ordinal(v.rank)

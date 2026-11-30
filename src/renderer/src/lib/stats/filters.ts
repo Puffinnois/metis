@@ -20,6 +20,7 @@ import type {
 import { isRescaled } from './format'
 import { pickerGroups } from './categoryViews'
 import { rankWithinTab, searchKey, type TabDef } from './leaderboard'
+import { zScored } from './zScores'
 
 /**
  * The Filters control of the Players and Teams leaderboards (T1701.2, D51): what can be filtered on,
@@ -46,6 +47,8 @@ export interface FilterItem {
   type: AttributeType
   /** How a number reads: an attribute's unit, or `pct` for a metric's percentage. */
   unit: AttributeUnit | 'pct' | null
+  /** A rate less the league's (`relative: 'difference'`): a `pct` typed and read in points. */
+  points?: boolean
   values: readonly string[] | null
   /** Why the league on screen has no value for it; null when it has. */
   reason: string | null
@@ -90,6 +93,7 @@ export function metricItems(catalogue: readonly MetricInfo[], tab: TabDef): Filt
       description: m.description,
       type: 'number' as const,
       unit: m.unit === 'pct' ? ('pct' as const) : null,
+      ...(m.unit === 'pct' && m.relative === 'difference' ? { points: true } : {}),
       values: null,
       reason: null
     }))
@@ -203,12 +207,16 @@ const UNIT_WORDS: Partial<Record<AttributeUnit | 'pct', string>> = {
   seats: 'seats'
 }
 
-/** A number with its unit, as a chip writes it: "80 in", "40%". */
-function withUnit(value: number, item: FilterItem): string {
+/**
+ * A number with its unit, as a chip writes it: "80 in", "40%", "2 pts". `bare` is the low end of a
+ * range, which takes its unit after the high end, except a percentage.
+ */
+function withUnit(value: number, item: FilterItem, bare = false): string {
   const shown = toShown(value, item)
   const text = shown.toLocaleString('en-US', { maximumFractionDigits: 3, useGrouping: false })
+  if (item.points) return bare ? text : `${text} pts`
   const unit = UNIT_WORDS[item.unit ?? 'count']
-  if (!unit) return text
+  if (!unit || (bare && item.unit !== 'pct')) return text
   return unit === '%' ? `${text}%` : `${text} ${unit}`
 }
 
@@ -245,8 +253,7 @@ export function conditionText(
     case 'between': {
       const [lo, hi] = v as [unknown, unknown]
       if (typeof lo === 'number' && typeof hi === 'number') {
-        const unitless = { ...item, unit: item.unit === 'pct' ? item.unit : null }
-        return `${label} ${withUnit(lo, unitless)} to ${withUnit(hi, item)}${note}`
+        return `${label} ${withUnit(lo, item, true)} to ${withUnit(hi, item)}${note}`
       }
       return `${label} ${one(lo)} to ${one(hi)}${note}`
     }
@@ -298,11 +305,14 @@ export function rankFiltered(
   board: StatsResult | null,
   tab: TabDef,
   /** The engine ranked among the tab's qualified rows (`rankAmong`): its figures stand, one pool. */
-  engineRanks = false
+  engineRanks = false,
+  /** The shaded rows carry z-scores (`zScored`), read in the whole board's pool. */
+  zScores = false
 ): StatsResult {
   if (engineRanks) return filtered
   const key = (r: StatsResult['rows'][number]): string => `${r.id}|${JSON.stringify(r.group)}`
-  const ranked = board ? rankWithinTab(board, tab) : null
+  const shaded0 = board ? rankWithinTab(board, tab) : null
+  const ranked = shaded0 && zScores ? zScored(shaded0) : shaded0
   const byKey = new Map((ranked?.rows ?? []).map((r) => [key(r), r]))
   return {
     ...filtered,
@@ -317,7 +327,8 @@ export function rankFiltered(
             {
               ...v,
               percentile: shaded.values[id]?.percentile ?? null,
-              rank: shaded.values[id]?.rank ?? null
+              rank: shaded.values[id]?.rank ?? null,
+              ...(shaded.values[id]?.z ? { z: shaded.values[id].z } : {})
             }
           ])
         )

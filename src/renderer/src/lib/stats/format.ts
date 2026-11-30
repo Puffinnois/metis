@@ -8,7 +8,7 @@ import type {
 
 /** What a value needs to be written: its unit and decimals, and whether a mode rescales it. */
 export type ValueFormat = Pick<StatsResultColumn, 'unit' | 'decimals'> &
-  Partial<Pick<MetricInfo, 'aggregation' | 'totalOnly' | 'perGameOnly'>>
+  Partial<Pick<MetricInfo, 'aggregation' | 'totalOnly' | 'perGameOnly' | 'relative'>>
 
 const MINUS = '−'
 
@@ -20,7 +20,8 @@ export function isRescaled(f: ValueFormat, mode: BoardMode): boolean {
 
 /**
  * A value as the stats screens write it, in Geist Mono: a fraction as a percentage, a total whole, a
- * rescaled total to one decimal at least, a real minus sign.
+ * rescaled total to one decimal at least, a real minus sign. A rate less the league's
+ * (`relative: 'difference'`) is a difference in percentage points, signed: "+5.5 pts".
  */
 export function fmtStat(value: number | null, f: ValueFormat, mode: BoardMode = 'raw'): string {
   if (value === null || !Number.isFinite(value)) return '—'
@@ -30,8 +31,11 @@ export function fmtStat(value: number | null, f: ValueFormat, mode: BoardMode = 
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   })
-  if (f.unit === 'pct') text += '%'
   const zero = Number(Math.abs(shown).toFixed(decimals)) === 0
+  if (f.relative === 'difference' && f.unit === 'pct') {
+    return `${zero ? '' : shown < 0 ? MINUS : '+'}${text} pts`
+  }
+  if (f.unit === 'pct') text += '%'
   return shown < 0 && !zero ? MINUS + text : text
 }
 
@@ -76,8 +80,8 @@ export function ordinal(n: number): string {
 const POSITION_WORDS: Record<string, string> = { G: 'guards', F: 'forwards', C: 'centers' }
 
 /** What a player is ranked among: "guards", or "players" when no position is known. */
-export const amongWords = (position: string | null): string =>
-  position ? (POSITION_WORDS[position] ?? `${position}s`) : 'players'
+export const amongWords = (position: string | null, none = 'players'): string =>
+  position ? (POSITION_WORDS[position] ?? `${position}s`) : none
 
 /** A cell's hover: percentile and rank within the position, the sample in words, whether it qualifies. */
 export function cellTitle(

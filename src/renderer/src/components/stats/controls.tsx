@@ -96,7 +96,7 @@ export function CheckToggle({
       title={title}
       onClick={() => onChange(!on)}
       className={cn(
-        'flex h-7 cursor-pointer items-center gap-[7px] rounded-[7px] border border-line bg-panel px-2.5 text-[12.5px] font-medium',
+        'flex h-7 shrink-0 cursor-pointer items-center gap-[7px] rounded-[7px] border border-line bg-panel px-2.5 text-[12.5px] font-medium whitespace-nowrap',
         on ? 'text-fg' : 'text-fg-2'
       )}
     >

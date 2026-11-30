@@ -35,6 +35,16 @@ describe('fmtStat', () => {
     expect(fmtStat(-0.04, { unit: 'rating', decimals: 1 })).toBe('0.0')
   })
 
+  it('writes a rate less the league’s as signed percentage points', () => {
+    const rel = { ...pct, relative: 'difference' } as const
+    expect(fmtStat(0.0551, rel)).toBe('+5.5 pts')
+    expect(fmtStat(-0.03, rel, 'perGame')).toBe('−3.0 pts')
+    expect(fmtStat(-0.0004, rel)).toBe('0.0 pts')
+    expect(fmtStat(null, rel)).toBe('—')
+    // Points added are a count, not a rate: unchanged.
+    expect(fmtStat(-12.4, { unit: 'number', decimals: 1, relative: 'added' })).toBe('−12.4')
+  })
+
   it('writes a dash for nothing', () => {
     expect(fmtStat(null, count)).toBe('—')
     expect(fmtStat(Infinity, count)).toBe('—')

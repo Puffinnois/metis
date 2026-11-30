@@ -431,6 +431,10 @@ Set by the owner on 2026-11-23, as three requests: filter on every attribute of 
 
     _Done 2026-11-25_ (`stats-screens.md`, "Highs"; `src/shared/stats/highs.ts`, `src/main/stats/highReads.ts`; #164). The player page's Highs tab: season and career highs of 13 counts, ten kinds of streak, threshold games and highs by season, from the game lines when read, with no new table, rebuild or recipe bump. Every high, threshold count and streak recounted from the game rows by a second query and a plain pass (`scripts/check-highs.mjs`): all equal in the four leagues, 866,444 NBA, 136,532 WNBA, 654,650 NCAA Men and 616,505 NCAA Women lines, in the regular season, the playoffs and every counted game. The combine's wingspan and reach over height (406, 407) were already on the profile (T708), equal to the raw tables on every row.
 
+    Z-scores as a display mode (entry 420):
+
+    _Done 2026-11-30_ (`stats-screens.md`, "Players and Teams"; `lib/stats/zScores.ts`, `StatsQuery.zScores`; #167). A toggle on the boards and on Compare shows each value as standard deviations from the mean of the pool its percentile is read among, in the board's own mode: the board's pool in the NBA and the WNBA, the engine's (`rankAmong`) in the colleges. The engine's `zScore` transform alone reads totals only. The engine's scores equal a recount from the board's rows on every row of NCAA Men and NCAA Women 2025-26, in four modes (`scripts/check-zscores.mjs`).
+
   - [ ] **T1703.4 The predictive and impact metrics with no published formula.** T1401, taken up here with its text unchanged. The owner's word of 2026-11-23 answers its first question: they are built and shown, each named as Metis's estimate.
 
   A source outside the dataset's releases is the owner's decision (D6, D31): the audit names the candidates and nothing is fetched from one before the owner says so. The owner allowed FiveThirtyEight's RAPTOR files on 2026-11-23 (D54); DARKO's CSV is D55, after a look at darko.app.
