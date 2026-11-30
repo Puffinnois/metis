@@ -254,7 +254,10 @@ describe("a board's category tabs (D52)", () => {
       'results.record',
       'results.game_flow'
     ])
-    expect(categoryViews(NBA, players, 'playing_time').some((v) => v.key === KEY_VIEW)).toBe(false)
+    // The colleges' Playing time is short enough for the headline to hold it whole; the NBA's is not.
+    const college = categoryViews(catalogueInfo(LEAGUES.ncaam), players, 'playing_time')
+    expect(college.some((v) => v.key === KEY_VIEW)).toBe(false)
+    expect(categoryViews(NBA, players, 'playing_time')[0].key).toBe(KEY_VIEW)
   })
 
   it('leads a specific category with its key stats, then each sub-group in order', () => {

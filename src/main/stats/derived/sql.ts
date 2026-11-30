@@ -51,6 +51,10 @@ export function column(
     : `NULL::${type}`
 }
 
+/** A SELECT of the columns, typed, with no rows. */
+export const noRowsSql = (columns: ReadonlyArray<readonly [string, string]>): string =>
+  `SELECT ${columns.map(([n, t]) => `NULL::${t} AS ${n}`).join(', ')} WHERE false`
+
 /** `{a} / {b}` in SQL, NULL when the denominator is 0: DuckDB would divide to Infinity. */
 export const per = (a: string, b: string): string => `(${a}) / nullif(${b}, 0)`
 

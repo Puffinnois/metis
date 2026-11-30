@@ -877,6 +877,9 @@ const ON_DRTG = (100 * 3300) / 2990
 const OFF_DRTG = (100 * 1120) / 1010
 
 Object.assign(EXPECTED, {
+  stint_n: 180,
+  stint_avg: 1500 / 180,
+  stint_longest: 700 / 60,
   onc_min: 1500,
   onc_poss: 3000,
   onc_pts: ON_COURT_ROW.on_pts,
@@ -1073,6 +1076,11 @@ Object.assign(
  * number each, with the box score's makes and attempts the rates read beside them.
  */
 const PLAY_ROW: Record<string, number> = {
+  // A player's stints (`catalogue/stints.ts`): 180 in 60 games, 900,000 tenths of a second on the floor.
+  stint_n: 180,
+  stint_time: 900000,
+  stint_longest: 420000,
+  stint_games: 60,
   ...Object.fromEntries(
     [...new Set([...PLAY_DETAIL_COUNTS, ...PLAY_DETAIL_TEAM_COMPONENTS])].map((c, i) => [
       c,
@@ -1168,7 +1176,10 @@ function playExpected(id: string): number {
 Object.assign(
   EXPECTED,
   Object.fromEntries(
-    CATALOGUE.filter((m) => m.family === 'plays').map((m) => [m.id, playExpected(m.id)])
+    CATALOGUE.filter((m) => m.family === 'plays' && m.built !== 'player_stints').map((m) => [
+      m.id,
+      playExpected(m.id)
+    ])
   )
 )
 

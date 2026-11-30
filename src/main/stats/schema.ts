@@ -5,6 +5,7 @@ import { publishedBootstrap } from './derived/published'
 import { playDetailBootstrap } from './derived/playDetail'
 import { shotsBootstrap } from './derived/shots'
 import { splitsBootstrap } from './derived/splits'
+import { stintsBootstrap } from './derived/stints'
 import { modelsBootstrap } from './models/build'
 
 /**
@@ -57,6 +58,7 @@ export async function bootstrapStatsDb(db: StatsDb, now: Date, league: League): 
     ...playsBootstrap(league),
     ...shotsBootstrap(),
     ...splitsBootstrap(),
+    ...stintsBootstrap(),
     ...playDetailBootstrap(),
     ...modelsBootstrap()
   ]) {

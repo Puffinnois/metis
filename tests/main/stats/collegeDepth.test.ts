@@ -95,6 +95,7 @@ describe('the recipes', () => {
       'play_ncaa_flags',
       'split_team',
       'split_player',
+      'player_stints',
       // The lineup file's units beside the play-credited ones, which the screens read.
       'unit_game_lineups',
       'unit_game',
