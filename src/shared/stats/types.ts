@@ -234,8 +234,9 @@ export interface MetricDef {
    */
   relative?: 'difference' | 'added'
   /**
-   * No percentile is shown for it: a share most rows reach whole (GP%: most players play every game),
-   * whose ties leave a percentile meaningless. Its rank and value stand.
+   * No percentile is shown for it, and no rank colour: a share of the team's games or minutes, where
+   * most players play every game and a starter's minutes are a role, so a percentile reads as a
+   * judgement it is not. Its value stands.
    */
   unranked?: boolean
   /** The formula an `added` value is over, in the same components (`relative`). */

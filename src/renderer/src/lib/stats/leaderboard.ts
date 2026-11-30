@@ -546,7 +546,9 @@ export function leaderboardCsv(
       const per = isRescaled(m, board.mode) ? ` ${MODE_WORDS[board.mode]}` : ''
       const shrunk = board.shrunk && shrinkable(m) ? ' shrunk' : ''
       if (board.zScores) return `${m.label}${per}${shrunk} z-score`
-      return `${m.label}${per}${shrunk}${m.unit === 'pct' ? ' (%)' : ''}`
+      const unit =
+        m.unit !== 'pct' ? '' : m.relative === 'difference' ? ' (percentage points)' : ' (%)'
+      return `${m.label}${per}${shrunk}${unit}`
     })
   ]
   const lines = rows.map((r, i) => [

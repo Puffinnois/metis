@@ -122,6 +122,17 @@ describe('a condition', () => {
     expect(text({ metric: 'ts_pct', op: 'atLeast', value: 0.55 }, 'perGame')).toBe(
       'True shooting percentage at least 55%'
     )
+    // A rate less the league's is typed and read in percentage points.
+    expect(items.get('metric:rts_pct')?.points).toBe(true)
+    expect(text({ metric: 'rts_pct', op: 'atLeast', value: 0.02 })).toBe(
+      'Relative true shooting percentage at least 2 pts'
+    )
+    expect(text({ metric: 'rts_pct', op: 'between', value: [-0.01, 0.03] })).toBe(
+      'Relative true shooting percentage -1 to 3 pts'
+    )
+    expect(text({ metric: 'ts_pct', op: 'between', value: [0.5, 0.6] })).toBe(
+      'True shooting percentage 50% to 60%'
+    )
     expect(text({ attribute: 'age', op: 'atLeast' })).toBe('Age: choose a value')
   })
 })

@@ -71,7 +71,7 @@ export function fmtZ(score: number | null | undefined): string {
 export function zTitle(z: MetricZ | undefined, among: string, fmt: (v: number) => string): string {
   if (!z) return 'No z-score: not among the rows its percentile is read against'
   if (z.score === null) return 'No z-score: every row of the pool reads the same'
-  return `Z-score ${fmtZ(z.score)}: mean ${fmt(z.mean)}, standard deviation ${fmt(z.sd)}, among ${z.n.toLocaleString('en-US')} qualified ${among}`
+  return `Z-score ${fmtZ(z.score)}: mean ${fmt(z.mean)}, standard deviation ${fmt(z.sd).replace(/^\+/, '')}, among ${z.n.toLocaleString('en-US')} qualified ${among}`
 }
 
 /** What the Z-scores toggle says on hover: the pool, and which way is up. */

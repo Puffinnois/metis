@@ -69,6 +69,8 @@ export const TRADITIONAL: MetricDef[] = [
       sample: 'games',
       unit: 'pct',
       direction: 'neutral',
+      // A starter's share and a reserve's are roles, not better or worse: no percentile.
+      unranked: true,
       ...f,
       categories: ['playing_time.games_minutes']
     }

@@ -155,8 +155,10 @@ describe('a stat line', () => {
     ])
     expect(statLine('gp_share', r, r.rows[0], byId, 'raw', 'G')).toMatchObject({
       value: '95.0%',
-      percentile: null
+      percentile: null,
+      rank: null
     })
+    expect(byId.get('min_share')?.unranked).toBe(true)
     expect(statLine('rts_pct', r, r.rows[0], byId, 'raw', 'G')).toMatchObject({
       value: '+5.5 pts',
       percentile: 90

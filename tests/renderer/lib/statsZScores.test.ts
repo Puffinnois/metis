@@ -141,6 +141,11 @@ describe('z-scores on a board', () => {
       'Z-score +1.50: mean 14.2, standard deviation 6.0, among 1,838 qualified guards'
     )
     expect(zTitle({ score: null, mean: 1, sd: 0, n: 4 }, 'guards', fmt)).toMatch(/reads the same/)
+    // A relative rate's mean has a sign, its standard deviation none.
+    const pts = (x: number): string => (x < 0 ? '−' : '+') + Math.abs(x * 100).toFixed(1) + ' pts'
+    expect(zTitle({ score: 1, mean: -0.004, sd: 0.031, n: 9 }, 'guards', pts)).toContain(
+      'mean −0.4 pts, standard deviation 3.1 pts'
+    )
     expect(zTitle(undefined, 'guards', fmt)).toMatch(/not among the rows/)
   })
 })
