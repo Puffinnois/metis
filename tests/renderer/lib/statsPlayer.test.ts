@@ -146,6 +146,23 @@ describe('a stat line', () => {
     expect(statLine('usg_pct', r, r.rows[0], byId, 'raw', 'G').rank).toBeNull()
   })
 
+  it('shows no percentile for the share of team games, and a relative rate in points', () => {
+    const r = result([
+      row('1', {
+        gp_share: value(0.95, { percentile: 14, rank: 300 }),
+        rts_pct: value(0.055, { percentile: 90, rank: 12 })
+      })
+    ])
+    expect(statLine('gp_share', r, r.rows[0], byId, 'raw', 'G')).toMatchObject({
+      value: '95.0%',
+      percentile: null
+    })
+    expect(statLine('rts_pct', r, r.rows[0], byId, 'raw', 'G')).toMatchObject({
+      value: '+5.5 pts',
+      percentile: 90
+    })
+  })
+
   it('reads dashes for a player with no row', () => {
     const r = result([row('2', { pts: value(1) })])
     const [view] = sectionViews(

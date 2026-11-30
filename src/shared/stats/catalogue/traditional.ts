@@ -83,6 +83,8 @@ export const TRADITIONAL: MetricDef[] = [
       sample: 'games',
       unit: 'pct',
       direction: 'neutral',
+      // Most players play every game, and a tie at 100 % reads as a low percentile.
+      unranked: true,
       ...f,
       categories: ['playing_time.games_minutes']
     }

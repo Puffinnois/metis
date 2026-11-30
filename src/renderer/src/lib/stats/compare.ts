@@ -502,7 +502,7 @@ export function compareView(
       const hover = cellTitle(v, info, position)
       return {
         text: fmtStat(v.value, f, mode),
-        percentile: v.percentile,
+        percentile: info.unranked ? null : v.percentile,
         rank:
           v.rank !== null && v.percentile !== null && direction !== 'neutral'
             ? ordinal(v.rank)
