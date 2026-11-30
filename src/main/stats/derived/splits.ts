@@ -17,7 +17,7 @@ import {
 } from './collegePbp'
 import { possessionsSql } from './events'
 import { playsRecipe } from './playsRecipe'
-import { column, per, type Have } from './sql'
+import { column, noRowsSql, per, type Have } from './sql'
 
 /**
  * Box-score counts by split of a game (reference section 12), from the NBA's play by play: one row
@@ -350,6 +350,14 @@ function stintsCtes(have: Have, season: number, league: League): string {
 }
 
 /**
+ * The CTEs up to `split_stints` in the NBA and the WNBA: each player's stretches on the court of a
+ * season, by period, from `hi` to `lo` seconds left. The stints table (`stints.ts`) reads the same ones
+ * as the splits' time.
+ */
+export const stretchesCtes = (have: Have, season: number, league: League): string =>
+  `${playsCte(season)}, ${stintsCtes(have, season, league)}`
+
+/**
  * SportsDataverse's possessions of the season, read from the source as the `possession` view reads
  * it: the view is replaced only after the play tables are built, so a first build would find it
  * empty.
@@ -474,17 +482,13 @@ export function splitPlayerSelect(have: Have, season: number, league: League): s
 /** What a season's rows need; without one of them the season reads no rows. */
 const NEEDS = ['play_nba', 'game', 'player', 'player_game']
 
-/** A SELECT of the columns, typed, with no rows. */
-const noRows = (columns: ReadonlyArray<readonly [string, string]>): string =>
-  `SELECT ${columns.map(([n, t]) => `NULL::${t} AS ${n}`).join(', ')} WHERE false`
-
 const guarded =
   (
     columns: ReadonlyArray<readonly [string, string]>,
     select: (have: Have, season: number, league: League) => string
   ) =>
   (have: Have, season: number, league: League): string =>
-    NEEDS.every((t) => have.tables.has(t)) ? select(have, season, league) : noRows(columns)
+    NEEDS.every((t) => have.tables.has(t)) ? select(have, season, league) : noRowsSql(columns)
 
 /**
  * The two tables as builders of the play layer (`PLAY_BUILDERS` in `playBuilders.ts`), which

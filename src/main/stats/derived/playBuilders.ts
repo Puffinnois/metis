@@ -23,6 +23,7 @@ import { espnPlaysViewSql, nbaPlaysSql, PLAY_COLUMNS, PLAY_TABLES, playsViewSql 
 import { NBA_PLAYS, playsRecipe } from './playsRecipe'
 import { SHOT_BUILDERS } from './shots'
 import { SPLIT_BUILDERS } from './splits'
+import { STINT_BUILDERS } from './stints'
 import { inspect, type Have } from './sql'
 import { COLLEGE_SITUATION_BUILDERS } from './collegeSituations'
 
@@ -94,6 +95,8 @@ export const PLAY_BUILDERS: PlayBuilder[] = [
   ...SHOT_BUILDERS,
   // Plan T902: the splits of each game, counted from `play_nba` of the same season.
   ...SPLIT_BUILDERS,
+  // A player's stints in a game (T1703.3), from the splits' stretches.
+  ...STINT_BUILDERS,
   // Who was on the floor (Plan T904): `unit_game`, then `player_on_court`, which reads it.
   ...ON_COURT_BUILDERS,
   // Plan T905: turnover and foul kinds, and-ones, assists by value, fouls drawn and the game flow.
@@ -120,6 +123,7 @@ function collegePlayBuilders(league: League): PlayBuilder[] {
     ...SHOT_BUILDERS.map((b) => ({ ...b, reads: [SHOT_KEYS] })),
     ...COLLEGE_PBP_BUILDERS,
     ...SPLIT_BUILDERS,
+    ...STINT_BUILDERS,
     {
       table: lineups.units,
       columns: UNIT_GAME_COLUMNS,

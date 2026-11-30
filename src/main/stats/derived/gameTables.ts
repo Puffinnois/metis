@@ -15,6 +15,7 @@ import {
   SHOT_TEAM_GAME
 } from './shots'
 import { PLAYER_ON_COURT, PLAYER_ON_COURT_COMPONENTS } from './onCourt'
+import { PLAYER_STINTS, PLAYER_STINTS_COMPONENTS } from './stints'
 import {
   NCAA_SITUATION_COUNTS,
   NCAA_SITUATION_PLAYER_GAME,
@@ -82,6 +83,14 @@ export const GAME_TABLES: readonly GameTable[] = [
     sources: ['gameLineups', 'pbp', 'possessions'],
     key: 'player_id',
     components: PLAYER_ON_COURT_COMPONENTS
+  },
+  // A player's stints (T1703.3), from the play by play's substitutions.
+  {
+    table: PLAYER_STINTS,
+    entity: 'player',
+    sources: ['pbp'],
+    key: 'player_id',
+    components: PLAYER_STINTS_COMPONENTS
   },
   {
     table: PLAY_DETAIL_PLAYER_GAME,

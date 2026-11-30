@@ -22,6 +22,7 @@ import { RATINGS } from './ratings'
 import { SCORING } from './scoring'
 import { SHOOTING } from './shooting'
 import { SHOTS } from './shots'
+import { STINTS } from './stints'
 import { TRADITIONAL } from './traditional'
 import { wnbaCoverage } from './wnba'
 import { COLLEGE, collegeCoverage } from './college'
@@ -37,6 +38,7 @@ export const CATALOGUE: MetricDef[] = [
   ...ROLLING_METRICS,
   ...POSSESSIONS,
   ...ON_COURT,
+  ...STINTS,
   ...SCORING,
   ...COMPOSITE,
   ...DASHBOARDS,

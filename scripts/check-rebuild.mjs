@@ -35,6 +35,7 @@ const TABLES = [
   'split_team',
   'unit_game',
   'player_on_court',
+  'player_stints',
   'play_player_game',
   'play_team_game',
   // The models (Stage 10): computed from the tables above, the simulation seeded, so equal too.

@@ -355,14 +355,17 @@ describe('a builder rebuilt alone', () => {
   it('finds a file from before the signatures built, and a newer builder in it not', async () => {
     await buildPlays(db, LEAGUES.nba)
     await db.exec("DELETE FROM derived_state WHERE name LIKE 'playtable:%'")
-    expect(await playsDue(db)).toBe(false)
+    // A file of then held none of the builders that came after, the stints among them.
+    const later = (await planPlays(db)).partial.map((b) => b.table)
+    expect(later).toEqual(['player_stints'])
     add(counting('new_counts', []))
     // Its table made empty by opening the file, as the app does with some: still not built.
     await db.exec('CREATE TABLE new_counts (season INTEGER, n BIGINT)')
-    expect((await planPlays(db)).partial.map((b) => b.table)).toEqual(['new_counts'])
+    expect((await planPlays(db)).partial.map((b) => b.table)).toEqual([...later, 'new_counts'])
     await db.exec(`ALTER TABLE split_team DROP COLUMN opp_pts`)
     expect((await planPlays(db)).partial.map((b) => b.table).sort()).toEqual([
       'new_counts',
+      'player_stints',
       'split_team'
     ])
   })

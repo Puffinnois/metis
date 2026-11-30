@@ -895,6 +895,10 @@ export function collegeCoverage(
   for (const [columns, from] of LATER) {
     if (parts.some((p) => columns.includes(p))) firstSeason = Math.max(firstSeason, from)
   }
+  // A player's stints are counted from the feed's substitutions, not from the ten on the floor.
+  if (def.built === 'player_stints') {
+    return { firstSeason, seasonNotes: [{ seasons: WINDOW, note: COLLEGE_STINTS_COVERAGE }] }
+  }
   // Policy 4: what the source the on-court numbers read covers is stated wherever one is read.
   if (def.family === 'on_court') {
     const note =
@@ -903,6 +907,10 @@ export function collegeCoverage(
   }
   return { firstSeason }
 }
+
+/** How far the colleges' stints are known (policy 4), from their agreement with the box score. */
+export const COLLEGE_STINTS_COVERAGE =
+  "Counted from the substitutions of stats.ncaa.org's play by play: a player's time from them is within a minute of the box score's on 93 to 99 % of player-games a season."
 
 /** Every season of the window and well past it, for a note that holds in each. */
 const WINDOW = Array.from({ length: 2040 - FIRST + 1 }, (_, i) => FIRST + i)

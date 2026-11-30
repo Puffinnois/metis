@@ -6,6 +6,7 @@ import { ROLLING_SAMPLE_LABELS } from './catalogue/rolling'
 import { DARKO_SAMPLE_LABELS } from './catalogue/darko'
 import { RECORD_SAMPLE_LABELS } from './catalogue/records'
 import { ON_COURT_SAMPLE_LABELS } from './catalogue/onCourt'
+import { STINT_SAMPLE_LABELS } from './catalogue/stints'
 import { playTypeSampleLabels } from './playTypes'
 import { SHOT_SAMPLE_LABELS } from './catalogue/shots'
 import { PLAY_SAMPLE_LABELS } from './catalogue/plays'
@@ -118,6 +119,7 @@ export const SAMPLE_LABELS: Readonly<Record<string, string>> = {
   ...RECORD_SAMPLE_LABELS,
   ...COLLEGE_DEPTH_SAMPLE_LABELS,
   ...ON_COURT_SAMPLE_LABELS,
+  ...STINT_SAMPLE_LABELS,
   ...AVAILABILITY_SAMPLE_LABELS,
   ...SHOT_SAMPLE_LABELS,
   ...PLAY_SAMPLE_LABELS

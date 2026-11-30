@@ -435,6 +435,7 @@ Built by `src/main/stats/derived/onCourt.ts` (Plan T904) at the end of the `stat
 | ----------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
 | `unit_game`       | team, game and set of players on the floor | The players (`p1` to `p5`, ascending), `complete` when five are known, seconds, and 15 counts each side |
 | `player_on_court` | player and game                            | The team's and the opponent's counts with the player on and off the floor, and the player's own counts  |
+| `player_stints`   | player and game                            | Stints: how many, their time and the longest, in tenths of a second (T1703.3, `derived/stints.ts`)      |
 
 **How a play is credited.**
 
@@ -1173,7 +1174,7 @@ A source family can be left out of a build. `LEFT_OUT_RELEASES` in `src/main/sta
 - when a run fails, its whole output is kept before anything is rerun, so the cause is read rather than guessed;
 - a check on the floor counts each known player of a unit: a unit of fewer than five named players has fewer seconds than five times its length (`ncaa-data-sources.md`, "Units of fewer than five players").
 
-The checks that count this way: `scripts/check-published.mjs` (BOBAN, the box prior and REML RAPM, the published fantasy columns, the standings' records, the current impact, RAPTOR and the rolling windows), `scripts/check-college-sides.mjs` (where a stats.ncaa.org row stands) `scripts/check-college-lines.mjs` (each stats.ncaa.org line: which player, attached or not, and the half-court and transition splits) `scripts/check-college-situations.mjs` (the counts by situation: every play with a tag and every possession, by game, by player and through the engine) , `scripts/check-play-counts.mjs` (the counts from the play by play of T1703.3's second part, by player-game and team-game, and the league's own words beside them), `scripts/check-on-off-rates.mjs` (the team's rates on and off the floor: what on plus off holds of the box score, by player-game, and every rate of every player-season worked from the units and read through the engine) and `scripts/check-formulas.mjs` (T1703.3's first formulas: every player-season and team-season of every season a league's file holds, worked from the game rows apart from the engine's SQL). Earlier checks of this stage looped over the engine's rows, so a source value without an engine row was not counted; their notes were corrected on 2026-11-24 (Plan, T1703.2, "Proofs corrected").
+The checks that count this way: `scripts/check-published.mjs` (BOBAN, the box prior and REML RAPM, the published fantasy columns, the standings' records, the current impact, RAPTOR and the rolling windows), `scripts/check-college-sides.mjs` (where a stats.ncaa.org row stands) `scripts/check-college-lines.mjs` (each stats.ncaa.org line: which player, attached or not, and the half-court and transition splits) `scripts/check-college-situations.mjs` (the counts by situation: every play with a tag and every possession, by game, by player and through the engine) , `scripts/check-play-counts.mjs` (the counts from the play by play of T1703.3's second part, by player-game and team-game, and the league's own words beside them), `scripts/check-stints.mjs` (a player-game's stints: their time against the box score, counted again from the lineup file in the NBA and the WNBA and from the feed's rows by a plain pass in the colleges, and the three metrics through the engine), `scripts/check-on-off-rates.mjs` (the team's rates on and off the floor: what on plus off holds of the box score, by player-game, and every rate of every player-season worked from the units and read through the engine) and `scripts/check-formulas.mjs` (T1703.3's first formulas: every player-season and team-season of every season a league's file holds, worked from the game rows apart from the engine's SQL). Earlier checks of this stage looped over the engine's rows, so a source value without an engine row was not counted; their notes were corrected on 2026-11-24 (Plan, T1703.2, "Proofs corrected").
 
 Build first, then point these at a scratch folder, never at the app's own data.
 
@@ -1219,6 +1220,10 @@ node scripts/check-play-counts.mjs /tmp/metis-load --league=nba
 
 ```bash
 node scripts/check-on-off-rates.mjs /tmp/metis-load --league=nba
+```
+
+```bash
+node scripts/check-stints.mjs /tmp/metis-load --league=nba
 ```
 
 ```bash
