@@ -682,6 +682,53 @@ export interface RatingHistory {
   reason: string | null
 }
 
+/** A count of a player's box-score line, as the game table names it. */
+export type GameCount =
+  | 'seconds'
+  | 'fgm'
+  | 'fga'
+  | 'fg3m'
+  | 'fg3a'
+  | 'ftm'
+  | 'fta'
+  | 'oreb'
+  | 'dreb'
+  | 'reb'
+  | 'ast'
+  | 'stl'
+  | 'blk'
+  | 'tov'
+  | 'pf'
+  | 'pts'
+  | 'plus_minus'
+
+/** One game a player has a line in, for their highs, streaks and threshold games (T1703.3). */
+export interface StatsPlayerGame {
+  gameId: string
+  /** YYYY-MM-DD. */
+  date: string
+  season: number
+  gameType: GameType
+  /** The team's code that season, and the opponent's; null for a team the season's list lacks. */
+  team: string | null
+  opponentId: string | null
+  opponent: string | null
+  home: boolean | null
+  won: boolean | null
+  /** The line's counts, in the order of `GAME_COUNTS`; null where the line lacks one. */
+  counts: (number | null)[]
+}
+
+/** Every game a player has a line in, oldest first. */
+export interface StatsPlayerGames {
+  playerId: string
+  games: StatsPlayerGame[]
+  /** The year they were drafted, where the draft lists them; null for an undrafted player or a file without the tables. */
+  draftYear: number | null
+  /** Why there is none, where the file cannot say: "Built at this league's next refresh." */
+  reason: string | null
+}
+
 /** One member of a team's staff for a season, from the NBA's coach file. */
 export interface StatsCoach {
   id: string
@@ -1239,9 +1286,24 @@ export interface StatsOnCourtUnit {
   line: StatsOnCourtLine
 }
 
+/**
+ * What the play by play holds of the games an on-court read covers, beside the team's box score of the
+ * same games: a game it has only in part, or twice, makes the two differ. `noPlays` are games of the scope
+ * with a box score and no play at all, which the read leaves out.
+ */
+export interface StatsPlaysHeld {
+  pts: number
+  boxPts: number
+  oppPts: number
+  boxOppPts: number
+  noPlays: number
+}
+
 /** A team's groups of one size, most minutes first, or why a season has none. */
 export interface StatsOnCourtUnits {
   units: StatsOnCourtUnit[]
+  /** Absent where there is nothing to read. */
+  held?: StatsPlaysHeld
   reason: string | null
 }
 
@@ -1260,6 +1322,8 @@ export interface StatsWithOrWithout {
     teammateOnly: StatsOnCourtLine | null
     neither: StatsOnCourtLine | null
   } | null
+  /** Absent where there is no split to read. */
+  held?: StatsPlaysHeld
   reason: string | null
 }
 
