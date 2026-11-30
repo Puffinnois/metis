@@ -36,6 +36,8 @@ describe('a player’s stints in the catalogue (T1703.3)', () => {
       expect(notes?.[0].note).toBe(COLLEGE_STINTS_COVERAGE)
       expect(notes?.[0].seasons).toContain(2026)
     }
+    // Not the on-court words, which name the ten on the floor.
+    expect(metricIn(def('stint_avg'), LEAGUES.ncaam).description).not.toContain('ten players')
     expect(metricIn(def('stint_avg'), LEAGUES.nba).seasonNotes).toBeUndefined()
     expect(metricIn(def('stint_avg'), LEAGUES.wnba).seasonNotes).toBeUndefined()
   })

@@ -14,7 +14,9 @@ const FIRST = 1997
 
 const RULE =
   'A stint is a stay on the floor: staying on over a break between periods is one, and going off and back in at the same moment is one.'
-const DERIVED = 'Derived from the play by play, not official.'
+// Not the on-court words, which a college league rewrites to name the ten on the floor: stints read the
+// substitutions, and the college note says what they cover.
+const DERIVED = 'Counted from the play by play, not official.'
 
 const base = (o: Opts): Opts => ({
   family: 'plays',

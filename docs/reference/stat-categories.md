@@ -117,7 +117,7 @@ Fourteen categories, in the order the screens show them. A category with nothing
 - _Forecast_: the season forecast, also here.
 - _Rankings and seeds_: NET, quadrants, polls and seeds, listed as unavailable (D44).
 
-**Playing time**: _Games and minutes_ (games, starts, minutes, minutes on court from the plays), _Possessions_ (possessions played, the NBA's), _Games missed_ (injury or illness, other reasons).
+**Playing time**: _Games and minutes_ (games, starts, minutes, minutes on court from the plays, shares of the team's minutes and games, stints: how many, the average and the longest), _Possessions_ (possessions played, the NBA's), _Games missed_ (injury or illness, other reasons).
 
 ## The hard cases
 

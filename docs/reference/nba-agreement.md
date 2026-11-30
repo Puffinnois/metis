@@ -1058,3 +1058,35 @@ No screen reads a player-game of the second row: the engine sums the season type
 - **Games the play by play lacks.** Regular-season team-games with a box score and no unit: NBA 0 of 71,588, WNBA 8 of 12,990, NCAA Men 474 of 63,238, NCAA Women 466 of 59,310. They are in no on-court number. A team's season is missing a game's points for it: NCAA Men's team 36 in 2025-26 is 79 points short because of one such game (401830826, 2026-02-14).
 - **Games the play by play has wrong.** Over the games with units, the points of a team-season differ from the box score's by more than 1 %, for or against, in 0 of 922 NBA team-seasons, 5 of 380 WNBA, 7 of 4,090 NCAA Men and 6 of 3,620 NCAA Women. They come from games whose plays are partial or wrong: WNBA 1029900189 and 1020000154 (about five minutes of plays), 1029700012 (93 points where the box has 73); men's 401732296 (no points at all) and 401925079 (70 of 84); women's 401491423 (twice the plays: 119 and 123 points where the box has 49 and 57). The rest are teams with one to five games. The numbers are read with a note where this happens (`playsHeldNotes`), since the same games are in every on-court number.
 - **Units against the possessions, not proven.** Counted from the possessions instead of the units, a pair's four sides differ a little in most of the sample (both players on: 4,231 possessions and 4,999 points from the units, 4,217 and 4,986 from the possessions). Read in the code, the two credit a possession and a free throw at a different moment, the play that ends it or the foul that led to it; it was not proven play by play. The units are used because they are what every on-court number reads.
+
+## Stints (T1703.3, the last PR)
+
+Measured 2026-11-25 to 2026-11-30 with `scripts/check-stints.mjs` on copies of the four leagues' files with `player_stints` built, every season each holds and every season type but the All-Star games (NBA 1996-97 to 2026-27, WNBA 1997 to 2026, the colleges 2021-22 to 2026-27).
+
+**What a stint is** (`derived/stints.ts`): a stay on the floor, from coming in, or the tip, to going out. Times are from the tip-off by the league's own period lengths in that season, so staying on over a break between periods is one stint, and going off and back in at the same moment is one too. The NBA's and the WNBA's come from the splits' stretches (the substitutions, and the ten at each period's first play); the colleges' from the feed's own "Enters Game" and "Leaves Game" rows.
+
+**Through the engine:** `stint_n`, `stint_avg` and `stint_longest` of every player-season, worked from the table's rows: **every value equal**, none blank, none missing (NBA 15,043, WNBA 4,930, NCAA Men 55,360, NCAA Women 44,444 player-seasons each; 46 and 267 college player-seasons have a key too long to ask for, D28).
+
+**Against the box score, the time of a player-game's stints:**
+
+|            | Player-games | Within 2 s | Within 60 s | Its tolerance                                                                                                |
+| ---------- | ------------ | ---------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| NBA        | 792,922      | 94.06 %    | 99.36 %     | 2 s: seconds printed, but whole minutes in 2003-04 and 2004-05 (16 to 25 % within 2 s, 94 to 95 % within 60) |
+| WNBA       | 136,224      | 12.91 %    | 98.63 %     | 60 s to 2025, whole minutes; 2 s in 2026 (99.31 %)                                                           |
+| NCAA Men   | 646,691      | 8.38 %     | 98.26 %     | 60 s, whole minutes (97.1 to 98.9 % a season)                                                                |
+| NCAA Women | 610,229      | 8.21 %     | 95.85 %     | 60 s, whole minutes (92.8 to 98.5 % a season)                                                                |
+
+**Counted again, apart from the builder:**
+
+- **NBA and WNBA, from a second source,** SportsDataverse's lineup of each play instead of the substitutions: the number of stints equal on 98.09 % (NBA) and 99.23 % (WNBA) of player-games, the longest within 2 s on 96.12 and 98.57 %, the time within 2 s on 95.14 and 97.97 %. The NBA's lowest seasons are 2010-11 to 2014-15 (number 94.3 to 95.5 %), where the lineup file is known to slip (`nba-data-sources.md`, "On court"); the table's own time agrees with the box score within 2 s on 99.06 % or more of those seasons. Player-games in one and not the other: 3,886 here only and 7,151 there only (NBA), 11 and 68 (WNBA), most of them preseason games.
+- **Colleges, the same rows read again** by a plain pass in the script: every row exactly equal in number, time and longest (648,411 men's and 611,517 women's player-games, none missing on either side). It is the rule checked; the box score above is the second source.
+
+**Why the colleges read the feed's rows and not the ten on the floor at each play:** on the same player-games, a player's time from the rows is within a minute of the box score on 97.1 to 98.9 % (men) and 92.7 to 98.5 % (women) of a season's player-games, from the ten on 91.7 to 94.5 % and 88.2 to 95.0 %; the mean distance is 19 to 37 s against 27 to 37 s. A player whose rows say nothing is on for the whole game if the box score has them for all of it but a minute (732 to 859 men's player-games a season, 964 to 1,224 women's, every one a player the ten put on the floor too). The app's college on-court minutes read the ten, so they are less exact than the rows allow; they are not changed here.
+
+**What has no row, and what is merged:**
+
+- **The All-Star games:** 192 stretches run backwards, all in 13 NBA All-Star weekend games, whose clock runs past a period's length in the games played to a score. No All-Star game has a row; none in the WNBA or the colleges needed it.
+- **Overlapping stretches,** merged as time on the floor: a player the feed takes off twice with no substitution between that it can name, the second read from the period's start. NBA 1,905 (306 in the regular season, 26 in the playoffs, 4 in the play-in, 1,502 in preseason, 67 in All-Star games, which have no row), WNBA 356 (332 regular season, 24 playoffs). The colleges' rows cannot overlap: a stay ends at the next leaving row.
+- **Two entries or two leaves in a row** (colleges): the first entry and the second leave are read as nothing, since the row between is missing.
+
+**Cost:** the table rebuilt alone, every season, on copies: NBA 23.7 s (819,398 rows), WNBA 6.7 s (136,286), NCAA Men 3.3 s (648,411), NCAA Women 8.5 to 16.5 s (611,517). No file grew: NBA 5,612,253,184, WNBA 987,508,736, NCAA Men 4,522,520,576, NCAA Women 4,199,034,880 bytes before and after, the new rows in freed blocks.
