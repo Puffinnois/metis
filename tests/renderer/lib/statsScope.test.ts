@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freshness, lastPlayedSeason, seasonComplete } from '@/lib/stats/scope'
+import { freshness, lastPlayedSeason, seasonComplete, waitingWords } from '@/lib/stats/scope'
 import { LEAGUES } from '@shared/leagues'
 
 const base = {
@@ -56,6 +56,25 @@ describe('freshness', () => {
     )
     expect(freshness({ ...base, through, busy: true, progress }, NOW)).toBe(
       'Data through Nov 4, 2026 · updating 412 of 3,107 files'
+    )
+  })
+
+  it('says what a refresh waits for while others build, never a line that looks stuck', () => {
+    const waiting = { ...base, busy: true, waitingFor: ['NCAA Men'] }
+    expect(waitingWords(waiting)).toBe('Waiting for NCAA Men to finish')
+    expect(waitingWords({ ...waiting, waitingFor: ['NBA', 'NCAA Men'] })).toBe(
+      'Waiting for NBA and NCAA Men to finish'
+    )
+    expect(waitingWords({ ...waiting, waitingFor: [] })).toBeNull()
+    expect(waitingWords(base)).toBeNull()
+    // A first load with no tables yet, and a league with its date, both waiting.
+    expect(freshness(waiting)).toBe('Waiting for NCAA Men to finish')
+    expect(freshness({ ...waiting, through }, NOW)).toBe(
+      'Data through Nov 4, 2026 · waiting for NCAA Men to finish'
+    )
+    // A pause is what the line says, waiting or not.
+    expect(freshness({ ...waiting, through, paused: true }, NOW)).toBe(
+      'Data through Nov 4, 2026 · paused'
     )
   })
 })

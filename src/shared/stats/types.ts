@@ -1108,6 +1108,11 @@ export interface StatsStatus {
   noRoom: { neededBytes: number; freeBytes: number } | null
   /** The league has no data yet (`League.hasData` false), and why; absent for one that has. */
   noData?: string
+  /**
+   * The refresh waits for a turn at a heavy step (the main process's `turns.ts`), behind these
+   * leagues, by name; absent when it is not waiting.
+   */
+  waitingFor?: string[]
 }
 
 /** `left-out`: a release this build does not load (`src/main/stats/leftOut.ts`). */
