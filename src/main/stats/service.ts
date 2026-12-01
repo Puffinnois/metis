@@ -218,6 +218,11 @@ export interface StatsService {
 export interface StatsServiceDeps {
   /** Free space beside the database; tests pass their own. */
   freeBytes?: (path: string) => number | null
+  /**
+   * The turn at a heavy step, from the main process (`turns.ts`); a wait ends unanswered when `signal`
+   * aborts (a pause or a close). Absent, every step runs at once (scripts, tests).
+   */
+  turn?: { take(signal: AbortSignal): Promise<boolean>; give(): void }
 }
 
 export async function openStatsService(
@@ -342,6 +347,11 @@ export async function openStatsService(
               progress = p
             },
             cancelled: () => cancelled || paused,
+            // A pause or a close aborts this refresh's controller, which ends a wait for a turn.
+            turn: deps.turn && {
+              take: () => deps.turn!.take(abort.signal),
+              give: () => deps.turn!.give()
+            },
             // Read at every refresh, so the owner turns it on or off without a restart (D55).
             darkoFolder: darkoFolderFor(league.id, init.dataDir)
           },

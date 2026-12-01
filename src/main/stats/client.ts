@@ -46,6 +46,7 @@ import type {
   StatsWorkerInit
 } from './protocol'
 import type { LinkLinesFiles, LinkSideFiles } from './links/protocol'
+import { ANY_TIME, type LeagueTurn } from './turns'
 
 /** The main process's handle on the stats worker. */
 export interface StatsClient {
@@ -119,7 +120,9 @@ export function startStatsWorker(
   init: StatsWorkerInit,
   onStep: (entry: StatsLogEntry) => void = () => {},
   workerPath: string = statsWorkerPath(),
-  closeTimeoutMs: number = CLOSE_TIMEOUT_MS
+  closeTimeoutMs: number = CLOSE_TIMEOUT_MS,
+  /** The league's turn at a heavy step (`turns.ts`); a script's worker takes one at any time. */
+  turn: LeagueTurn = ANY_TIME
 ): StatsClient {
   const worker = new Worker(workerPath, { workerData: init })
   const pending = new Map<number, Pending>()
@@ -130,10 +133,19 @@ export function startStatsWorker(
     dead ??= err
     for (const p of pending.values()) p.reject(dead)
     pending.clear()
+    // A worker that stopped holds no turn, nor waits for one.
+    turn.give()
   }
   worker.on('message', (reply: StatsReply) => {
     if (reply.kind === 'step') return onStep(reply.entry)
     if (reply.kind === 'fatal') return fail(new Error(`stats database: ${reply.error}`))
+    if (reply.kind === 'turn') {
+      if (!reply.take) return turn.give()
+      void turn.take().then((granted) => {
+        if (granted && !dead) worker.postMessage({ id: 0, kind: 'turn', ask: reply.ask })
+      })
+      return
+    }
     const p = pending.get(reply.id)
     if (!p) return
     pending.delete(reply.id)
@@ -153,7 +165,11 @@ export function startStatsWorker(
   }
 
   return {
-    refresh: (options = {}) => request<StatsSyncResult>((id) => ({ id, kind: 'refresh', options })),
+    // However the refresh ends (done, failed, paused), its league holds no turn after it.
+    refresh: (options = {}) =>
+      request<StatsSyncResult>((id) => ({ id, kind: 'refresh', options })).finally(() =>
+        turn.give()
+      ),
     selfTest: () => request<SelfTestResult>((id) => ({ id, kind: 'selfTest' })),
     status: () => request<StatsStatus>((id) => ({ id, kind: 'status' })),
     data: () => request<StatsDataReport>((id) => ({ id, kind: 'data' })),

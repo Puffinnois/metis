@@ -21,7 +21,8 @@ import type {
   StatsLogEntry,
   StatsProgress,
   StatsStepStatus,
-  StatsSyncResult
+  StatsSyncResult,
+  StepTurn
 } from './protocol'
 import { INTERRUPTED_MESSAGE } from './schema'
 import { STATS_LOG_PREFIX, stepLogName, type PlannedStep } from './steps'
@@ -137,6 +138,53 @@ export interface StatsSyncDeps {
    * fetched for it.
    */
   darkoFolder?: string | null
+  /**
+   * The turn at the heavy steps (`turns.ts`): the identity and game tables, the published tables, the
+   * plays and the models, so only a few leagues build at once (D22). Taken before the first heavy
+   * step due and held until the refresh ends, so a league is never left half built while another
+   * takes its place; a refresh with no heavy step due takes none. Downloads and file loads never wait
+   * for it. Absent, every step runs at once.
+   */
+  turn?: StepTurn
+}
+
+/** One refresh's hold on its turn: taken once, at the first heavy step, and given back at the end. */
+interface RefreshTurn {
+  /**
+   * Runs a heavy step, taking the turn first if the refresh does not hold it yet. Null, with no step
+   * run or logged, when the refresh stopped while it waited (a pause or a close): the step runs at
+   * the next refresh, as any step a stop prevents.
+   */
+  run<T>(step: () => Promise<T>): Promise<T | null>
+  /** Gives the turn back if the refresh took it; called once, however the refresh ends. */
+  end(): void
+}
+
+function refreshTurn(deps: StatsSyncDeps): RefreshTurn {
+  const turn = deps.turn
+  let holding = false
+  let stopped = false
+  return {
+    async run(step) {
+      if (!turn) return step()
+      if (stopped) return null
+      if (!holding) {
+        const granted = await turn.take()
+        if (!granted || deps.cancelled?.()) {
+          stopped = true
+          // A wait given up is given back too, so the main process never counts it.
+          turn.give()
+          return null
+        }
+        holding = true
+      }
+      return step()
+    },
+    end() {
+      if (turn && holding) turn.give()
+      holding = false
+    }
+  }
 }
 
 /**
@@ -346,13 +394,29 @@ type Settled = { ok: true; file: FetchedFile } | { ok: false; error: unknown }
 
 /**
  * Every due step, in load order. Files download a few at a time ahead of the one being loaded, and
- * each load commits on its own, so a quit mid-load resumes on the next run. Never throws.
+ * each load commits on its own, so a quit mid-load resumes on the next run. Never throws. Its turn at
+ * the heavy steps, if it took one, is given back however it ends.
  */
 export async function refreshStats(
   deps: StatsSyncDeps,
   options: RefreshOptions = {},
   allSources: readonly SourceFile[] = SOURCES,
   everyLeague: readonly string[] = LEFT_OUT_RELEASES
+): Promise<StatsSyncResult> {
+  const turn = refreshTurn(deps)
+  try {
+    return await refreshSteps(deps, turn, options, allSources, everyLeague)
+  } finally {
+    turn.end()
+  }
+}
+
+async function refreshSteps(
+  deps: StatsSyncDeps,
+  turn: RefreshTurn,
+  options: RefreshOptions,
+  allSources: readonly SourceFile[],
+  everyLeague: readonly string[]
 ): Promise<StatsSyncResult> {
   const { db, downloads } = deps
   const leftOut = leftOutIn(everyLeague, allSources)
@@ -479,23 +543,29 @@ export async function refreshStats(
     let recipeChanged = false
     const identityDue = runs('identity') && (await identityStale(db, league))
     if (runs('identity') && (coreWrote || identityDue) && (await canBuildIdentity(db, league))) {
-      identityBuilt = true
-      recipeChanged = identityDue
-      log.push(
-        await runLogged(deps, STATS_IDENTITY_STEP, async () => ({
+      const entry = await turn.run(() =>
+        runLogged(deps, STATS_IDENTITY_STEP, async () => ({
           rows: await buildIdentity(db, league),
           message: null
         }))
       )
+      // Stopped while it waited for a turn: the game tables wait too.
+      if (!entry) return
+      identityBuilt = true
+      recipeChanged = identityDue
+      log.push(entry)
     }
     if (!runs('derived')) return
     const derivedDue = await derivedStale(db, league)
     let derivedBuilt = false
     if ((coreWrote || identityBuilt || derivedDue) && (await canDerive(db, league))) {
-      const entry = await runLogged(deps, STATS_DERIVED_STEP, async () => ({
-        rows: await buildDerived(db, league),
-        message: null
-      }))
+      const entry = await turn.run(() =>
+        runLogged(deps, STATS_DERIVED_STEP, async () => ({
+          rows: await buildDerived(db, league),
+          message: null
+        }))
+      )
+      if (!entry) return
       log.push(entry)
       derivedBuilt = entry.status === 'ok'
       if ((recipeChanged || derivedDue) && entry.status === 'ok') await markModelSeason(db, 0)
@@ -524,12 +594,14 @@ export async function refreshStats(
     publishedBuilt = true
     if (!runs('published')) return
     if (canBuildPublished() && (force || publishedWrote || (await publishedStale(db, league)))) {
-      log.push(
-        await runLogged(deps, STATS_PUBLISHED_STEP, async () => ({
+      const entry = await turn.run(() =>
+        runLogged(deps, STATS_PUBLISHED_STEP, async () => ({
           rows: await buildPublished(db, league),
           message: null
         }))
       )
+      if (!entry) return
+      log.push(entry)
       await runAttributesBuild(true)
     }
   }
@@ -540,12 +612,13 @@ export async function refreshStats(
   const runPlaysBuild = async (): Promise<void> => {
     if (!runs('plays')) return
     if ((await playsDue(db, league)) && (await canBuildPlays(db))) {
-      log.push(
-        await runLogged(deps, STATS_PLAYS_STEP, async () => ({
+      const entry = await turn.run(() =>
+        runLogged(deps, STATS_PLAYS_STEP, async () => ({
           rows: await buildPlays(db, deps.league),
           message: null
         }))
       )
+      if (entry) log.push(entry)
     }
   }
 
@@ -554,12 +627,13 @@ export async function refreshStats(
   const runModelsBuild = async (): Promise<void> => {
     if (!runs('models')) return
     if ((await modelsDue(db)) && (await canBuildModels(db))) {
-      log.push(
-        await runLogged(deps, STATS_MODELS_STEP, async () => ({
+      const entry = await turn.run(() =>
+        runLogged(deps, STATS_MODELS_STEP, async () => ({
           rows: await buildModels(db, current, deps.league),
           message: null
         }))
       )
+      if (entry) log.push(entry)
     }
   }
 

@@ -144,6 +144,14 @@ describe('which leagues download', () => {
         progress: { done: 1200, total: 3025 }
       })
     ).toBe('Loading: 1,200 of 3,025 files')
+    // Its files in, its build waiting for a turn while two other leagues build.
+    expect(
+      leagueState(dl('wnba', { on: true }), {
+        ...status,
+        busy: true,
+        waitingFor: ['NBA', 'NCAA Men']
+      })
+    ).toBe('Waiting for NBA and NCAA Men to finish')
   })
 
   it('writes a range of seasons as the league named writes them', () => {

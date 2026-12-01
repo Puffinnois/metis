@@ -6,7 +6,8 @@ import type {
   LeagueDownload,
   LeagueDownloads,
   StatsOtherCareer,
-  StatsOtherPlayer
+  StatsOtherPlayer,
+  StatsStatus
 } from '@shared/stats/types'
 import type { StatsClient } from './client'
 import { withPairedFamilies } from './families'
@@ -15,13 +16,19 @@ import { createLinksControl, linksTempDir, type LinksControl } from './links/con
 import type { LinksClient } from './links/protocol'
 import { leagueDownloads, setLeagueDownloads } from './leagueDownloads'
 import { offlineStats, type StatsReads } from './offline'
+import { createTurns, turnOf, type LeagueTurn, type Turns } from './turns'
 import { createWorkerPool, WORKER_IDLE_MS } from './workerPool'
 
 export interface LeagueControlDeps {
   db: Db
   dataDir: string
-  /** Starts a league's worker; throws when it cannot. */
-  start: (league: LeagueId) => StatsClient
+  /**
+   * Starts a league's worker, with the league's turn at a heavy step (`turns.ts`); throws when it
+   * cannot.
+   */
+  start: (league: LeagueId, turn: LeagueTurn) => StatsClient
+  /** The turns at a heavy step; tests pass their own limit. */
+  turns?: Turns
   /** Tells the window a league's data or downloads changed. */
   onChanged: (league: LeagueId) => void
   free?: (path: string) => number | null
@@ -40,6 +47,10 @@ export interface LeagueControlDeps {
  * refreshes no more; one with no file and off answers that it has no data. Deleting a league's file
  * is its own action, for a league that is off. A league's worker opens when something reads or
  * refreshes the league and closes when idle (`workerPool.ts`, D22's addition of 2026-11-22).
+ *
+ * The leagues' refreshes start together, but at most `HEAVY_LEAGUES` of them run a heavy step at once
+ * (`turns.ts`); a league waiting for its turn answers every read, and its status names the leagues it
+ * waits for.
  */
 export interface LeagueControl {
   /** A league's worker; null when it has none open. */
@@ -87,11 +98,12 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
     return state.on || state.hasData
   }
 
+  const turns = deps.turns ?? createTurns()
   const pool = createWorkerPool({
     canOpen,
     start: (league) => {
       try {
-        const client = deps.start(league)
+        const client = deps.start(league, turnOf(turns, league))
         failed.delete(league)
         return client
       } catch (err) {
@@ -154,7 +166,20 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
       } catch (err) {
         log(`the ${league} stats refresh failed`, err)
       }
-    })().finally(release)
+    })().finally(() => {
+      // However it ended, the league holds no turn: the next waiting league takes it.
+      turns.give(league)
+      release()
+    })
+  }
+
+  // A league waiting for a turn says so in its status, naming the leagues building, so the window
+  // never shows it as stuck.
+  const withTurn = async (league: LeagueId, status: Promise<StatsStatus>): Promise<StatsStatus> => {
+    const answer = await status
+    const holders = turns.waitingFor(league)
+    if (!holders || holders.length === 0) return answer
+    return { ...answer, waitingFor: holders.map((l) => LEAGUES[l].name) }
   }
 
   // Every read of a league with a file goes through its worker, opened for it and held while it runs.
@@ -191,9 +216,10 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
     reads(id) {
       const league = leagueOf(id)
       const open = canOpen(league.id)
-      const reads: StatsReads = open
+      const base: StatsReads = open
         ? throughPool(league.id)
         : offlineStats(league, failed.has(league.id) ? null : league.noData)
+      const reads: StatsReads = { ...base, status: () => withTurn(league.id, base.status()) }
       if (!links) return reads
       // The Data panel lists the paired files under the league that brings them (D48); asking for
       // them starts the links worker only for a league that has a worker.
@@ -230,6 +256,7 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
           // Closing interrupts a running refresh, which resumes from where it was if turned on again.
           // The file stays readable until it is deleted: the next read opens it again.
           await pool.stop(state.league)
+          turns.give(state.league)
         }
         if (state.on !== was) deps.onChanged(state.league)
       }

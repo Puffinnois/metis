@@ -129,6 +129,11 @@ export type StatsRequest =
   | { id: number; kind: 'linkSide'; dir: string; tag: string }
   /** Metis's own season lines of the linked players named, as Parquet in `dir`. */
   | { id: number; kind: 'linkLines'; ids: number[]; dir: string; tag: string }
+  /**
+   * The main process grants the turn the worker asked for (`ask`) at a heavy step (`turns.ts`). Not a
+   * request in the queue: the refresh waiting for it is the queue's running write.
+   */
+  | { id: number; kind: 'turn'; ask: number }
 
 /**
  * The kinds that run at once, each on its own connection, instead of in turn. A pause cannot wait
@@ -175,3 +180,15 @@ export type StatsReply =
   | { kind: 'step'; entry: StatsLogEntry }
   /** The database could not be opened; the worker exits after sending it. */
   | { kind: 'fatal'; error: string }
+  /**
+   * A heavy step's turn (`turns.ts`): `take` asks for one, numbered by `ask`, and the main process
+   * answers with a `turn` request of the same number once granted; `take: false` gives it back, or
+   * gives up waiting for it.
+   */
+  | { kind: 'turn'; take: boolean; ask: number }
+
+/** A heavy step's turn as a refresh uses it: false when the refresh stopped while it waited. */
+export interface StepTurn {
+  take(): Promise<boolean>
+  give(): void
+}
