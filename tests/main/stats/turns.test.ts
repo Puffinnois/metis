@@ -85,6 +85,23 @@ describe('the turns at a heavy step', () => {
     expect(turns.holding()).toEqual([])
   })
 
+  it('lets a worker leave the queue without giving back a turn its league holds', async () => {
+    const turns = createTurns(1)
+    expect(await turns.take('nba')).toBe(true)
+    const got = asking(turns, ['wnba'])
+    await flush()
+    // The NBA's worker is done: its turn stays until the league control gives it back.
+    turns.leave('nba')
+    await flush()
+    expect(turns.holding()).toEqual(['nba'])
+    expect(got).toEqual([])
+    // The WNBA's worker gives up waiting: out of the queue.
+    turns.leave('wnba')
+    await flush()
+    expect(got).toEqual(['wnba gave up'])
+    expect(turns.waitingFor('wnba')).toBeNull()
+  })
+
   it('refuses a limit below one', () => {
     expect(() => createTurns(0)).toThrow('a turn limit of 0')
   })

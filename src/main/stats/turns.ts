@@ -29,6 +29,12 @@ export interface Turns {
    * it holds nothing: a refresh that ended, failed or was paused, and a worker that closed, all call it.
    */
   give(league: LeagueId): void
+  /**
+   * Takes the league out of the queue if it was waiting, its wait answered false; a turn it holds it
+   * keeps. What the league's worker does when its refresh gives up or ends: the league control gives a
+   * held turn back itself, once the worker has closed and given back what the build used.
+   */
+  leave(league: LeagueId): void
   /** The leagues holding a turn, while `league` waits for one; null when it is not waiting. */
   waitingFor(league: LeagueId): LeagueId[] | null
   /** The leagues holding a turn, in the order they took it. */
@@ -74,6 +80,12 @@ export function createTurns(limit: number = HEAVY_LEAGUES): Turns {
       }
       grant()
     },
+    leave(league) {
+      const wait = waiting.get(league)
+      if (!wait) return
+      waiting.delete(league)
+      wait(false)
+    },
     waitingFor: (league) => (waiting.has(league) ? [...holders] : null),
     holding: () => [...holders]
   }
@@ -82,13 +94,19 @@ export function createTurns(limit: number = HEAVY_LEAGUES): Turns {
 /** One league's side of the turns, as its worker's client uses them. */
 export interface LeagueTurn {
   take(): Promise<boolean>
+  /** The worker is done with the turn, or gave up waiting for it. */
   give(): void
 }
 
 /** A worker started with no turns (a script, the self-test): every step may run at once. */
 export const ANY_TIME: LeagueTurn = { take: () => Promise.resolve(true), give: () => {} }
 
+/**
+ * The turn a league's worker sees. Its give only takes it out of the queue: a turn it holds passes to
+ * the next league when the league control has closed the worker that built (`leagueControl.ts`),
+ * since a worker keeps what its build used (DuckDB's buffers, up to its 1 GB) until it closes.
+ */
 export const turnOf = (turns: Turns, league: LeagueId): LeagueTurn => ({
   take: () => turns.take(league),
-  give: () => turns.give(league)
+  give: () => turns.leave(league)
 })

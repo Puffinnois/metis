@@ -84,6 +84,12 @@ export interface LeagueControl {
   close(): Promise<unknown>
 }
 
+/**
+ * How long a league that built waits for its worker to close before the next league takes its turn
+ * anyway: a read still running holds it open, and the turn must not hang on one that never ends.
+ */
+export const FREE_WAIT_MS = 15_000
+
 export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
   const log =
     deps.log ?? ((m, err) => (err === undefined ? console.info(m) : console.error(m, err)))
@@ -99,6 +105,8 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
   }
 
   const turns = deps.turns ?? createTurns()
+  const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+  const clearTimer = deps.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>))
   const pool = createWorkerPool({
     canOpen,
     start: (league) => {
@@ -149,13 +157,35 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
     }
   }
 
+  // A league that built keeps in its worker what the build used, DuckDB's buffers up to its 1 GB,
+  // until the worker closes: it closes before the next league takes the turn, or the app climbs a
+  // league at a time (4.9 GB at one league at a time, the window reading every league's status).
+  // A read in flight holds it open until done; the next read reopens it cold.
+  const closeAfterBuild = async (league: LeagueId): Promise<void> => {
+    let timer: unknown
+    let closed = false
+    await Promise.race([
+      pool.closeWhenFree(league).then(() => {
+        closed = true
+      }),
+      // A worker that cannot close lets the others build anyway, and the log says so.
+      new Promise<void>((resolve) => (timer = setTimer(resolve, FREE_WAIT_MS)))
+    ])
+    clearTimer(timer)
+    if (!closed) {
+      log(
+        `stats: the ${league} worker had not closed ${FREE_WAIT_MS / 1000} s after its build; the next league builds anyway`
+      )
+    }
+  }
+
   const refresh = (league: LeagueId): void => {
     if (!stateOf(league).on) return
     const release = pool.hold(league)
     void (async () => {
-      const client = await acquire(league)
-      if (!client) return
       try {
+        const client = await acquire(league)
+        if (!client) return
         const result = await client.refresh()
         pool.refreshed(
           league,
@@ -165,12 +195,14 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
         await linkAfter(league, client)
       } catch (err) {
         log(`the ${league} stats refresh failed`, err)
+      } finally {
+        release()
+        // However it ended, the league holds no turn after it: the next waiting league takes it, once
+        // the worker that built has given its memory back.
+        if (turns.holding().includes(league)) await closeAfterBuild(league)
+        turns.give(league)
       }
-    })().finally(() => {
-      // However it ended, the league holds no turn: the next waiting league takes it.
-      turns.give(league)
-      release()
-    })
+    })()
   }
 
   // A league waiting for a turn says so in its status, naming the leagues building, so the window
@@ -183,16 +215,29 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
   }
 
   // Every read of a league with a file goes through its worker, opened for it and held while it runs.
-  // A closed league's status is the one it gave as it closed, so reading it does not open the worker.
+  // A status read keeps nothing open: an open worker answers it without being held, so the window
+  // reading each league's status does not restart the idle delay and keep every worker; a closed
+  // league answers with the status it gave as it closed, without opening its worker.
   const throughPool = (id: LeagueId): StatsReads => {
     const league = leagueOf(id)
     const names = Object.keys(offlineStats(league, null)) as (keyof StatsReads)[]
     const reads = {} as Record<string, (...args: unknown[]) => Promise<unknown>>
     for (const name of names) {
       reads[name] = async (...args: unknown[]) => {
-        if (name === 'status' && !pool.running(id)) {
-          const cached = pool.cachedStatus(id)
-          if (cached) return cached
+        if (name === 'status') {
+          const open = pool.running(id)
+          if (open) {
+            try {
+              return await open.status()
+            } catch {
+              // Closing as it was asked: the status it gave as it closed, or the held read below.
+              const cached = pool.cachedStatus(id)
+              if (cached) return cached
+            }
+          } else {
+            const cached = pool.cachedStatus(id)
+            if (cached) return cached
+          }
         }
         const call = (target: StatsReads): Promise<unknown> =>
           (target[name] as (...a: unknown[]) => Promise<unknown>)(...args)

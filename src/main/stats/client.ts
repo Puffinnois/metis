@@ -133,7 +133,8 @@ export function startStatsWorker(
     dead ??= err
     for (const p of pending.values()) p.reject(dead)
     pending.clear()
-    // A worker that stopped holds no turn, nor waits for one.
+    // A worker that stopped is done with its turn and waits for none (`turnOf`: a turn it held the
+    // league control gives back).
     turn.give()
   }
   worker.on('message', (reply: StatsReply) => {
@@ -165,7 +166,7 @@ export function startStatsWorker(
   }
 
   return {
-    // However the refresh ends (done, failed, paused), its league holds no turn after it.
+    // However the refresh ends (done, failed, paused), the worker is done with its turn.
     refresh: (options = {}) =>
       request<StatsSyncResult>((id) => ({ id, kind: 'refresh', options })).finally(() =>
         turn.give()
