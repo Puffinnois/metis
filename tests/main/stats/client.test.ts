@@ -106,3 +106,80 @@ describe('startStatsWorker', () => {
     expect(workers[0].terminated).toBe(true)
   })
 })
+
+/** The league's turn at a heavy step, as the main process keeps it (`turns.ts`). */
+describe('the worker’s turn at a heavy step', () => {
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+  function turnOf(): {
+    turn: { take: () => Promise<boolean>; give: () => void }
+    calls: string[]
+    grant: (granted: boolean) => void
+  } {
+    const calls: string[] = []
+    let answer: ((granted: boolean) => void) | null = null
+    return {
+      calls,
+      turn: {
+        take: () => {
+          calls.push('take')
+          return new Promise<boolean>((resolve) => (answer = resolve))
+        },
+        give: () => void calls.push('give')
+      },
+      grant: (granted) => answer?.(granted)
+    }
+  }
+
+  it('asks for the turn the worker asks for, and grants it with the same number', async () => {
+    const { turn, calls, grant } = turnOf()
+    startStatsWorker(INIT, undefined, 'w.js', 10, turn)
+    workers[0].emit('message', { kind: 'turn', take: true, ask: 3 })
+    expect(calls).toEqual(['take'])
+    await flush()
+    // Nothing posted while the turn is held elsewhere: the worker waits.
+    expect(workers[0].posted).toEqual([])
+    grant(true)
+    await flush()
+    expect(workers[0].posted).toEqual([{ id: 0, kind: 'turn', ask: 3 }])
+    workers[0].emit('message', { kind: 'turn', take: false, ask: 3 })
+    expect(calls).toEqual(['take', 'give'])
+  })
+
+  it('posts nothing for a wait given up', async () => {
+    const { turn, grant } = turnOf()
+    startStatsWorker(INIT, undefined, 'w.js', 10, turn)
+    workers[0].emit('message', { kind: 'turn', take: true, ask: 1 })
+    grant(false)
+    await flush()
+    expect(workers[0].posted).toEqual([])
+  })
+
+  it('gives the turn back however a refresh ends: done, failed or paused', async () => {
+    const { turn, calls } = turnOf()
+    const client = startStatsWorker(INIT, undefined, 'w.js', 10, turn)
+    const done = client.refresh()
+    workers[0].emit('message', { kind: 'reply', id: 1, ok: true, result: { steps: [] } })
+    await done
+    expect(calls).toEqual(['give'])
+    const failed = client.refresh()
+    workers[0].emit('message', { kind: 'reply', id: 2, ok: false, error: 'out of memory' })
+    await expect(failed).rejects.toThrow('out of memory')
+    expect(calls).toEqual(['give', 'give'])
+  })
+
+  it('gives the turn back when the worker stops, mid-refresh or at a quit', async () => {
+    const { turn, calls } = turnOf()
+    const client = startStatsWorker(INIT, undefined, 'w.js', 10, turn)
+    const pending = client.refresh()
+    workers[0].emit('exit', 1)
+    await expect(pending).rejects.toThrow('the stats worker stopped')
+    expect(calls).toContain('give')
+  })
+
+  it('lets a worker started with no turns take one at any time', async () => {
+    startStatsWorker(INIT, undefined, 'w.js')
+    workers[0].emit('message', { kind: 'turn', take: true, ask: 1 })
+    await flush()
+    expect(workers[0].posted).toEqual([{ id: 0, kind: 'turn', ask: 1 }])
+  })
+})

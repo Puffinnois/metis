@@ -19,6 +19,38 @@ const post = (reply: StatsReply): void => port.postMessage(reply)
 let queue: Promise<unknown> = Promise.resolve()
 let service: StatsService | null = null
 
+// The turn at a heavy step, held in the main process for every league (`turns.ts`). Each ask is
+// numbered, so a grant that arrives after a wait was given up is not taken for the next ask's.
+let asks = 0
+let waiter: { ask: number; granted: () => void } | null = null
+const turn = {
+  take(signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return Promise.resolve(false)
+    const ask = ++asks
+    return new Promise<boolean>((resolve) => {
+      // A pause or a close while it waits: give up the wait, and tell the main process.
+      const stop = (): void => {
+        if (waiter?.ask !== ask) return
+        waiter = null
+        post({ kind: 'turn', take: false, ask })
+        resolve(false)
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      waiter = {
+        ask,
+        granted: () => {
+          signal.removeEventListener('abort', stop)
+          resolve(true)
+        }
+      }
+      post({ kind: 'turn', take: true, ask })
+    })
+  },
+  give(): void {
+    post({ kind: 'turn', take: false, ask: asks })
+  }
+}
+
 async function handle(request: StatsRequest): Promise<unknown> {
   if (!service) throw new Error('the stats database is not open')
   switch (request.kind) {
@@ -100,6 +132,9 @@ async function handle(request: StatsRequest): Promise<unknown> {
       await service.close()
       service = null
       return null
+    case 'turn':
+      // Answered where messages arrive (below), never queued.
+      return null
   }
 }
 
@@ -112,10 +147,20 @@ async function answer(request: StatsRequest): Promise<void> {
   }
 }
 
-openStatsService(workerData as StatsWorkerInit, (entry) => post({ kind: 'step', entry })).then(
+openStatsService(workerData as StatsWorkerInit, (entry) => post({ kind: 'step', entry }), {
+  turn
+}).then(
   (opened) => {
     service = opened
     port.on('message', (request: StatsRequest) => {
+      if (request.kind === 'turn') {
+        if (waiter?.ask === request.ask) {
+          const granted = waiter.granted
+          waiter = null
+          granted()
+        }
+        return
+      }
       if (AT_ONCE_REQUESTS.has(request.kind)) {
         void answer(request)
         return
