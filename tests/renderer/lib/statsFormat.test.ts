@@ -148,6 +148,12 @@ describe('cellTitle', () => {
     const low = { ...v, qualified: false, percentile: null, rank: null }
     expect(cellTitle(low, info, 'C')).toBe('1,234 field-goal attempts\nBelow the qualifying sample')
   })
+
+  it('leaves out the percentile of a metric with none by design, and keeps its rank', () => {
+    expect(cellTitle(v, { ...info, unranked: true }, 'G')).toBe(
+      'Rank 12 among guards\n1,234 field-goal attempts'
+    )
+  })
 })
 
 describe('labels', () => {

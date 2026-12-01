@@ -188,6 +188,16 @@ export function isComplete(f: StatsFilter): boolean {
   }
 }
 
+/**
+ * A value as a person reads it. The NBA's and the WNBA's conferences are stored lower case ("west"):
+ * titled, as the team chooser writes them ("West"). Every other value, and a conference already
+ * written with capitals (the colleges' "SEC", "Big Ten"), as stored. What is filtered stays the value.
+ */
+export function shownValue(item: Pick<FilterItem, 'id'> | undefined, value: string): string {
+  if (item?.id !== 'conference' || value !== value.toLowerCase()) return value
+  return value.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+}
+
 /** A number as the board shows it: a percentage of a metric times 100. */
 export const toShown = (value: number, item: Pick<FilterItem, 'unit'>): number =>
   item.unit === 'pct' ? round(value * 100) : value
@@ -262,7 +272,7 @@ export function conditionText(
       return `${label} ${OP_WORDS[f.op]} ${one(v)}${note}`
     case 'anyOf':
     case 'noneOf':
-      return `${label} ${OP_WORDS[f.op]} ${(v as string[]).join(', ')}`
+      return `${label} ${OP_WORDS[f.op]} ${(v as string[]).map((x) => shownValue(item, x)).join(', ')}`
     case 'contains':
       return `${label} contains “${String(v)}”`
     case 'is':

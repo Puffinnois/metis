@@ -146,6 +146,14 @@ describe('a stat line', () => {
     expect(statLine('usg_pct', r, r.rows[0], byId, 'raw', 'G').rank).toBeNull()
   })
 
+  it('shows no percentile for a late-game count most players have none of, and keeps its rank', () => {
+    const r = result([row('1', { pbp_game_winner: value(0, { percentile: 0, rank: 7 }) })])
+    expect(statLine('pbp_game_winner', r, r.rows[0], byId, 'raw', 'F')).toMatchObject({
+      percentile: null,
+      rank: '7th'
+    })
+  })
+
   it('shows no percentile for the share of team games, and a relative rate in points', () => {
     const r = result([
       row('1', {

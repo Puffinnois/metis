@@ -87,7 +87,7 @@ export const amongWords = (position: string | null, none = 'players'): string =>
 export function cellTitle(
   v: MetricValue,
   info: Pick<MetricInfo, 'sampleLabel' | 'direction'> &
-    Partial<Pick<MetricInfo, 'qualifyBy' | 'qualifyLabel'>>,
+    Partial<Pick<MetricInfo, 'qualifyBy' | 'qualifyLabel' | 'unranked'>>,
   position: string | null,
   /**
    * The count a page's line gives ("among 1,838 qualified guards"). A metric ranked among another
@@ -97,7 +97,7 @@ export function cellTitle(
 ): string {
   const among = position ? (POSITION_WORDS[position] ?? `${position}s`) : 'teams'
   const lines: string[] = []
-  if (v.percentile !== null && info.direction !== 'neutral') {
+  if (v.percentile !== null && info.direction !== 'neutral' && !info.unranked) {
     lines.push(`${ordinal(v.percentile)} percentile among qualified ${among}`)
   }
   const pool = v.pool ?? null

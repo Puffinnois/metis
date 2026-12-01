@@ -95,7 +95,9 @@ export function DerivedUnits({
           <p className="m-0 text-[12px] text-fg-3">
             {shown.length < rows.length
               ? `${shown.length} of ${rows.length} groups`
-              : `${rows.length} groups`}
+              : rows.length === 1
+                ? '1 group'
+                : `${rows.length} groups`}
           </p>
           <div className={TABLE_SCROLL}>
             <MiniTable

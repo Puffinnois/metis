@@ -84,6 +84,14 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
             {line.rank ?? ''}
           </span>
         </>
+      ) : line.info?.unranked && line.value !== '—' ? (
+        // No percentile by design (`MetricDef.unranked`): no bar, the rank kept.
+        <>
+          <div />
+          <span className="text-right text-[11.5px] whitespace-nowrap text-fg-2">
+            {line.rank ?? ''}
+          </span>
+        </>
       ) : (
         // One line in the row's own height, the rest on hover: a long reason (the college leagues'
         // BPM, VORP and plus-minus) wrapped here and ran over the rows below. The label's card says it
