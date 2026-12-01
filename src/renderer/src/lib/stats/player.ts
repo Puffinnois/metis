@@ -333,7 +333,7 @@ export function railRows(
         position: r.position,
         rank,
         value: fmtStat(v?.value ?? null, info ?? { unit: 'number', decimals: 1 }, mode),
-        heat: info ? heatOf(v?.percentile ?? null, info.direction) : 'n',
+        heat: info && !info.unranked ? heatOf(v?.percentile ?? null, info.direction) : 'n',
         title: v && info ? cellTitle(v, info, r.position) : ''
       }
     ]

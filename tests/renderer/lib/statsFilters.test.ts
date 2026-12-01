@@ -13,6 +13,7 @@ import {
   newCondition,
   rankFiltered,
   toShown,
+  shownValue,
   valuesShown,
   type FilterItem
 } from '@/lib/stats/filters'
@@ -134,6 +135,22 @@ describe('a condition', () => {
       'True shooting percentage 50% to 60%'
     )
     expect(text({ attribute: 'age', op: 'atLeast' })).toBe('Age: choose a value')
+    // A conference stored lower case reads titled, as the team chooser writes it; the rest as stored.
+    const conference = { id: 'conference' }
+    expect(shownValue(conference, 'west')).toBe('West')
+    expect(shownValue(conference, 'SEC')).toBe('SEC')
+    expect(shownValue(conference, 'Big Ten')).toBe('Big Ten')
+    expect(shownValue({ id: 'country' }, 'usa')).toBe('usa')
+    expect(
+      conditionText(
+        { attribute: 'conference', op: 'anyOf', value: ['east', 'west'] },
+        {
+          ...items.get('attribute:age')!,
+          id: 'conference',
+          label: 'Conference'
+        }
+      )
+    ).toBe('Conference is any of East, West')
   })
 })
 

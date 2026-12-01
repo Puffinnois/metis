@@ -234,9 +234,10 @@ export interface MetricDef {
    */
   relative?: 'difference' | 'added'
   /**
-   * No percentile is shown for it, and no rank colour: a share of the team's games or minutes, where
-   * most players play every game and a starter's minutes are a role, so a percentile reads as a
-   * judgement it is not. Its value stands.
+   * No percentile is shown for it, no bar and no shading: a share of the team's games or minutes,
+   * where most players play every game and a starter's minutes are a role, and the late-game counts
+   * most players have none of, where a tie at 0 reads as the worst percentile beside a high rank. Its
+   * value and rank stand. A general rule for ties in a percentile is Stage 18's.
    */
   unranked?: boolean
   /** The formula an `added` value is over, in the same components (`relative`). */

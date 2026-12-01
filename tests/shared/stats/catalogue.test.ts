@@ -1249,6 +1249,19 @@ const fill = (m: MetricDef, row: Record<string, number>): string =>
     return `${row[c]}`
   })
 
+describe('the metrics with no percentile by design', () => {
+  it('are the shares of games and minutes and the late-game counts, players, teams and opponents', () => {
+    const counts = ['go_ahead', 'game_winner', 'buzzer', 'buzzer_winner'].flatMap((k) =>
+      ['pbp_', 'team_pbp_', 'opp_pbp_'].map((p) => p + k)
+    )
+    expect(
+      CATALOGUE.filter((m) => m.unranked)
+        .map((m) => m.id)
+        .sort()
+    ).toEqual(['gp_share', 'min_share', ...counts].sort())
+  })
+})
+
 describe('the metric catalogue', () => {
   it('has unique ids, for players and teams', () => {
     const ids = CATALOGUE.map((m) => m.id)

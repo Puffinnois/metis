@@ -489,14 +489,19 @@ const ENTRIES: Entry[] = [
       categories: ['shooting.efficiency', 'offense.shooting']
     }
   },
-  // The last minutes (reference 388)
+  // The last minutes (reference 388). Most players and teams have none, so a tie at 0 read as the
+  // worst percentile beside a high rank (A'ja Wilson's game winners: 0.0, the 0th percentile, 1st):
+  // no percentile, the value and rank kept (the Stage 17 gate).
   {
     key: 'go_ahead',
     label: 'Go-ahead baskets, last two minutes',
     short: 'Go-ahead',
     description:
       'Field goals that take the team from tied or behind to ahead in the last two minutes of the fourth quarter (the second half in men’s college) or overtime. Free throws do not count.',
-    opts: { ...countOf('go_ahead'), categories: ['scoring.by_situation', 'offense.scoring'] }
+    opts: {
+      ...countOf('go_ahead', { unranked: true }),
+      categories: ['scoring.by_situation', 'offense.scoring']
+    }
   },
   {
     key: 'game_winner',
@@ -504,7 +509,10 @@ const ENTRIES: Entry[] = [
     short: 'GW',
     description:
       'Go-ahead field goals in the last 24 seconds after which the team is never tied or behind. Free throws do not count.',
-    opts: { ...countOf('game_winner'), categories: ['scoring.by_situation', 'offense.scoring'] }
+    opts: {
+      ...countOf('game_winner', { unranked: true }),
+      categories: ['scoring.by_situation', 'offense.scoring']
+    }
   },
   {
     key: 'buzzer',
@@ -512,14 +520,20 @@ const ENTRIES: Entry[] = [
     short: 'Buzzer',
     description:
       'Field goals made with a second or less on the clock of any period. The feed gives whole seconds in its early years, so a basket with under two seconds can count there.',
-    opts: { ...countOf('buzzer'), categories: ['scoring.by_situation', 'offense.scoring'] }
+    opts: {
+      ...countOf('buzzer', { unranked: true }),
+      categories: ['scoring.by_situation', 'offense.scoring']
+    }
   },
   {
     key: 'buzzer_winner',
     label: 'Buzzer-beating game winners',
     short: 'Buzzer GW',
     description: 'Game winners made with a second or less left.',
-    opts: { ...countOf('buzzer_winner'), categories: ['scoring.by_situation', 'offense.scoring'] }
+    opts: {
+      ...countOf('buzzer_winner', { unranked: true }),
+      categories: ['scoring.by_situation', 'offense.scoring']
+    }
   },
   // Blocks recovered (reference 376)
   {
