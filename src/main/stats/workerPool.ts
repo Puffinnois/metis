@@ -43,6 +43,13 @@ export interface WorkerPool {
   setOnScreen(league: LeagueId | null): void
   /** A refresh of the league ended; `wrote` when it wrote rows. */
   refreshed(league: LeagueId, wrote: boolean): void
+  /**
+   * Closes the league's worker as soon as nothing holds it, on screen or not and without the idle
+   * delay, and resolves once it has closed (at once when none is open). After a build, so the memory
+   * its DuckDB kept is given back before the next league builds (D22). A read that arrives meanwhile
+   * holds it open until done, and one after the close opens it again.
+   */
+  closeWhenFree(league: LeagueId): Promise<void>
   /** Closes the league's worker now, whatever holds it (turning a league off, deleting its file). */
   stop(league: LeagueId): Promise<void>
   closeAll(): Promise<void>
@@ -61,8 +68,16 @@ export function createWorkerPool(deps: WorkerPoolDeps): WorkerPool {
   const statuses = new Map<LeagueId, StatsStatus>()
   /** Refreshed with rows written since its worker opened: closes when idle even on screen. */
   const dirty = new Set<LeagueId>()
+  /** Leagues to close as soon as nothing holds them (`closeWhenFree`), and who waits for it. */
+  const freeing = new Map<LeagueId, (() => void)[]>()
   let onScreen: LeagueId | null = null
   let shuttingDown = false
+
+  const freed = (league: LeagueId): void => {
+    const waiting = freeing.get(league) ?? []
+    freeing.delete(league)
+    for (const resolve of waiting) resolve()
+  }
 
   const held = (league: LeagueId): boolean => (holds.get(league) ?? 0) > 0
   const keepsOpen = (league: LeagueId): boolean => league === onScreen && !dirty.has(league)
@@ -83,23 +98,32 @@ export function createWorkerPool(deps: WorkerPoolDeps): WorkerPool {
     closing.set(league, done)
     await done
     if (closing.get(league) === done) closing.delete(league)
+    freed(league)
   }
 
   const closeIfIdle = async (league: LeagueId): Promise<void> => {
     timers.delete(league)
     const client = clients.get(league)
-    if (!client || held(league) || keepsOpen(league) || shuttingDown) return
+    // A league being freed closes on screen too.
+    const stays = (): boolean => keepsOpen(league) && !freeing.has(league)
+    if (!client || held(league) || stays() || shuttingDown) return
     // Its status, kept for the window to read while it is closed; read before anything can change it.
     const status = await client.status().catch(() => null)
     // A read may have arrived meanwhile: it holds the worker, and the close waits for the next idle.
-    if (clients.get(league) !== client || held(league) || keepsOpen(league)) return
+    if (clients.get(league) !== client || held(league) || stays()) return
     if (status) statuses.set(league, status)
     await shut(league, client)
   }
 
   const schedule = (league: LeagueId): void => {
     cancel(league)
-    if (!clients.has(league) || held(league) || keepsOpen(league) || shuttingDown) return
+    if (!clients.has(league) || held(league) || shuttingDown) return
+    // Being freed: closes now that nothing holds it, with no delay.
+    if (freeing.has(league)) {
+      void closeIfIdle(league)
+      return
+    }
+    if (keepsOpen(league)) return
     timers.set(
       league,
       setTimer(() => void closeIfIdle(league), idleMs)
@@ -155,6 +179,13 @@ export function createWorkerPool(deps: WorkerPoolDeps): WorkerPool {
     refreshed(league, wrote) {
       if (wrote && clients.has(league)) dirty.add(league)
       schedule(league)
+    },
+    closeWhenFree(league) {
+      if (!clients.has(league)) return closing.get(league) ?? Promise.resolve()
+      return new Promise<void>((resolve) => {
+        freeing.set(league, [...(freeing.get(league) ?? []), resolve])
+        schedule(league)
+      })
     },
     async stop(league) {
       const client = clients.get(league)

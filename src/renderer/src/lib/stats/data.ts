@@ -7,6 +7,7 @@ import type {
   StatsStatus
 } from '@shared/stats/types'
 import { currentLeague, seasonLabel } from './league'
+import { waitingWords } from './scope'
 
 const COUNT = new Intl.NumberFormat('en-US')
 
@@ -134,6 +135,8 @@ export function leagueState(download: LeagueDownload, status: StatsStatus | null
   if (status?.noRoom) return 'Not enough disk space'
   if (status?.paused) return 'Paused'
   if (status?.busy) {
+    const waiting = waitingWords(status)
+    if (waiting) return waiting
     return status.progress
       ? `Loading: ${fmtCount(status.progress.done)} of ${fmtCount(status.progress.total)} files`
       : 'Loading'

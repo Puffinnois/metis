@@ -9,6 +9,7 @@ import type { StatsClient } from '@main/stats/client'
 import { createLeagueControl, type LeagueControl } from '@main/stats/leagueControl'
 import type { LinksClient } from '@main/stats/links/protocol'
 import { DOWNLOAD_KEY, leagueDownloads, setLeagueDownloads } from '@main/stats/leagueDownloads'
+import { createTurns, type LeagueTurn } from '@main/stats/turns'
 import type { LeagueId } from '@shared/leagues'
 import type { LeagueDownload, LeagueDownloads } from '@shared/stats/types'
 
@@ -219,6 +220,262 @@ describe('the league control', () => {
 })
 
 /**
+ * At most two leagues build at once (D22, `turns.ts`): three leagues' plays and models steps together
+ * took the app past 4 GB at the upgrade's first refresh. Each league's fake refresh downloads at once,
+ * then asks for a turn and builds until the test ends it.
+ */
+describe('the leagues build two at a time', () => {
+  function building(on: Partial<Record<LeagueId, boolean>>): {
+    leagues: LeagueControl
+    calls: string[]
+    most: () => number
+    end: (league: LeagueId, how?: 'done' | 'fail' | 'pause' | 'die') => Promise<void>
+    endRead: (league: LeagueId) => Promise<void>
+    slowCloses: () => () => void
+  } {
+    const files = [
+      'stats-nba.duckdb',
+      'stats-wnba.duckdb',
+      'stats-ncaam.duckdb',
+      'stats-ncaaw.duckdb'
+    ]
+    const { db, dataDir } = profile(files)
+    setLeagueDownloads(db, on)
+    const calls: string[] = []
+    const now = new Set<LeagueId>()
+    let most = 0
+    const ending = new Map<LeagueId, (how: 'done' | 'fail' | 'pause' | 'die') => void>()
+    const reads = new Map<LeagueId, () => void>()
+    // While set, a worker's close takes until the test lets it end.
+    let closeGate: Promise<void> | null = null
+    const worker = (league: LeagueId, turn: LeagueTurn): StatsClient => {
+      // A closed worker gives up its wait, as the real one does when its close aborts the refresh.
+      let closed = false
+      // A worker that died answers nothing more.
+      let dead = false
+      return {
+        refresh: async () => {
+          calls.push(`files ${league}`)
+          if (!(await turn.take()) || closed) {
+            turn.give()
+            return { steps: [] }
+          }
+          calls.push(`build ${league}`)
+          now.add(league)
+          most = Math.max(most, now.size)
+          const how = await new Promise<'done' | 'fail' | 'pause' | 'die'>((r) =>
+            ending.set(league, r)
+          )
+          now.delete(league)
+          // A failed or paused refresh does not give its turn back itself: the control does.
+          if (how === 'fail') throw new Error('out of memory')
+          if (how === 'die') {
+            dead = true
+            turn.give()
+            throw new Error('the stats worker stopped (exit 1)')
+          }
+          if (how === 'done') turn.give()
+          return { steps: [] }
+        },
+        status: async () => {
+          if (dead) throw new Error('the stats worker stopped (exit 1)')
+          return { available: true, builtAt: 'b', busy: true, paused: false, noRoom: null }
+        },
+        catalogue: async () => {
+          calls.push(`catalogue ${league}`)
+          return []
+        },
+        // A read that runs until the test ends it.
+        query: () =>
+          new Promise((resolve) => {
+            calls.push(`query ${league}`)
+            reads.set(league, () => resolve({ rows: [] }))
+          }),
+        close: async () => {
+          closed = true
+          calls.push(`close ${league}`)
+          ending.get(league)?.('pause')
+          // The real client gives the turn back when its worker exits.
+          turn.give()
+          await closeGate
+          calls.push(`closed ${league}`)
+        }
+      } as unknown as StatsClient
+    }
+    const leagues = createLeagueControl({
+      db,
+      dataDir,
+      start: (league, turn) => {
+        calls.push(`start ${league}`)
+        return worker(league, turn)
+      },
+      turns: createTurns(2),
+      onChanged: () => {},
+      free,
+      log: () => {}
+    })
+    const end = async (
+      league: LeagueId,
+      how: 'done' | 'fail' | 'pause' | 'die' = 'done'
+    ): Promise<void> => {
+      const finish = ending.get(league)
+      if (!finish) throw new Error(`${league} is not building`)
+      ending.delete(league)
+      finish(how)
+      await flush()
+    }
+    const endRead = async (league: LeagueId): Promise<void> => {
+      reads.get(league)?.()
+      reads.delete(league)
+      await flush()
+    }
+    /** Makes closes wait until the returned function lets them end. */
+    const slowCloses = (): (() => void) => {
+      let open: () => void = () => {}
+      closeGate = new Promise<void>((r) => (open = r))
+      return () => {
+        closeGate = null
+        open()
+      }
+    }
+    return { leagues, calls, most: () => most, end, endRead, slowCloses }
+  }
+  const ALL = { nba: true, wnba: true, ncaam: true, ncaaw: true }
+  const builds = (calls: string[]): string[] => calls.filter((c) => c.startsWith('build'))
+
+  it('downloads in every league at once, builds two at a time, in the listed order', async () => {
+    const { leagues, calls, most, end } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    expect(calls.filter((c) => c.startsWith('files'))).toEqual([
+      'files nba',
+      'files wnba',
+      'files ncaam',
+      'files ncaaw'
+    ])
+    expect(builds(calls)).toEqual(['build nba', 'build wnba'])
+    await end('wnba')
+    expect(builds(calls)).toEqual(['build nba', 'build wnba', 'build ncaam'])
+    // Its worker closed, giving back what the build used, before NCAA Men began.
+    expect(calls.indexOf('build ncaam')).toBeGreaterThan(calls.indexOf('close wnba'))
+    await end('nba')
+    await end('ncaam')
+    await end('ncaaw')
+    expect(builds(calls)).toEqual(['build nba', 'build wnba', 'build ncaam', 'build ncaaw'])
+    expect(most()).toBe(2)
+  })
+
+  it('answers every read of a league waiting its turn, and its status says what it waits for', async () => {
+    const { leagues, calls, end } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    await leagues.reads('ncaaw').catalogue()
+    expect(calls).toContain('catalogue ncaaw')
+    expect((await leagues.reads('ncaam').status()).waitingFor).toEqual(['NBA', 'WNBA'])
+    expect((await leagues.reads('ncaaw').status()).waitingFor).toEqual(['NBA', 'WNBA'])
+    // A league building waits for nothing.
+    expect((await leagues.reads('nba').status()).waitingFor).toBeUndefined()
+    await end('nba')
+    expect((await leagues.reads('ncaaw').status()).waitingFor).toEqual(['WNBA', 'NCAA Men'])
+    expect((await leagues.reads('ncaam').status()).waitingFor).toBeUndefined()
+  })
+
+  it('frees the turn of a refresh that fails or is paused', async () => {
+    const { leagues, calls, most, end } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    await end('nba', 'fail')
+    expect(builds(calls).at(-1)).toBe('build ncaam')
+    await end('wnba', 'pause')
+    expect(builds(calls).at(-1)).toBe('build ncaaw')
+    expect(most()).toBe(2)
+  })
+
+  it('frees the turn of a league turned off while it builds', async () => {
+    const { leagues, calls, end } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    await leagues.setDownloads({ wnba: false })
+    await flush()
+    expect(calls).toContain('close wnba')
+    expect(builds(calls).at(-1)).toBe('build ncaam')
+    await end('nba')
+    expect(builds(calls).at(-1)).toBe('build ncaaw')
+  })
+
+  it('gives the turn on only once the worker that built has closed, after any read still running', async () => {
+    const { leagues, calls, end, endRead } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    const reading = leagues.reads('wnba').query({} as never)
+    await flush()
+    await end('wnba')
+    // The WNBA's build is over, but a read holds its worker: NCAA Men waits, and says so.
+    expect(builds(calls)).toEqual(['build nba', 'build wnba'])
+    expect(calls).not.toContain('close wnba')
+    expect((await leagues.reads('ncaam').status()).waitingFor).toEqual(['NBA', 'WNBA'])
+    await endRead('wnba')
+    await reading
+    await flush()
+    const closed = calls.indexOf('close wnba')
+    expect(closed).toBeGreaterThan(-1)
+    expect(calls.indexOf('build ncaam')).toBeGreaterThan(closed)
+    // The next read of the WNBA opens its worker again.
+    await leagues.reads('wnba').catalogue()
+    expect(calls.slice(-2)).toEqual(['start wnba', 'catalogue wnba'])
+  })
+
+  it('passes the turn only once the close has ended, and answers a read made during it', async () => {
+    const { leagues, calls, end, slowCloses } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    const letClose = slowCloses()
+    await end('wnba')
+    // Closing, not closed: NCAA Men still waits.
+    expect(calls).toContain('close wnba')
+    expect(calls).not.toContain('closed wnba')
+    expect(builds(calls)).toEqual(['build nba', 'build wnba'])
+    // A read of the WNBA meanwhile waits for the close, then opens its worker again: never a failure.
+    const reading = leagues.reads('wnba').catalogue()
+    await flush()
+    expect(calls).not.toContain('catalogue wnba')
+    letClose()
+    await expect(reading).resolves.toEqual([])
+    await flush()
+    const closed = calls.indexOf('closed wnba')
+    expect(calls.indexOf('build ncaam')).toBeGreaterThan(closed)
+    expect(calls.lastIndexOf('start wnba')).toBeGreaterThan(closed)
+    expect(calls).toContain('catalogue wnba')
+  })
+
+  it('frees the turn of a league whose worker dies mid-build', async () => {
+    const { leagues, calls, most, end } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    await end('nba', 'die')
+    expect(calls).toContain('close nba')
+    expect(builds(calls).at(-1)).toBe('build ncaam')
+    expect(most()).toBe(2)
+  })
+
+  it('lets a quit close every worker, building or waiting, and leaves no turn held', async () => {
+    const { leagues, calls } = building(ALL)
+    leagues.refreshAll()
+    await flush()
+    await leagues.close()
+    await flush()
+    expect(calls.filter((c) => c.startsWith('close ')).sort()).toEqual([
+      'close nba',
+      'close ncaam',
+      'close ncaaw',
+      'close wnba'
+    ])
+    // Each building refresh ended with its worker (a pause here), and no waiting one began to build.
+    expect(builds(calls)).toEqual(['build nba', 'build wnba'])
+  })
+})
+
+/**
  * The league workers through the pool (D22's addition of 2026-11-22): a refresh of a league not on
  * screen opens its worker and the paired league's for the links step, both close once idle, and a
  * closed league's status answers without opening it.
@@ -327,6 +584,21 @@ describe('the league workers, opened for what needs them and closed when idle', 
     // Any other read opens it again.
     await leagues.reads('nba').catalogue()
     expect(calls).toEqual(['start nba'])
+  })
+
+  it('answers a status read of an open worker without keeping it open past its idle delay', async () => {
+    const { leagues, calls, tick } = lifecycle()
+    leagues.onScreen('wnba')
+    await leagues.reads('nba').catalogue()
+    await tick(50_000)
+    // Read every few seconds, as a window or a script watching each league does: never a hold.
+    for (let i = 0; i < 3; i++) {
+      expect((await leagues.reads('nba').status()).builtAt).toBe('nba built')
+      await tick(3_000)
+    }
+    await tick(1_000)
+    expect(calls).toEqual(['start nba', 'close nba'])
+    expect(leagues.client('nba')).toBeNull()
   })
 
   it('keeps the league on screen open until a refresh writes rows, then reopens it on the next read', async () => {

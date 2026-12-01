@@ -160,9 +160,14 @@ app.whenReady().then(async () => {
   const leagues = createLeagueControl({
     db,
     dataDir,
-    start: (league) =>
-      startStatsWorker({ league, dataDir, tempDir: join(dataDir, 'stats-tmp', league) }, () =>
-        statsChanged(league)
+    // Each worker asks the league control for a turn before a heavy step (`turns.ts`, D22).
+    start: (league, turn) =>
+      startStatsWorker(
+        { league, dataDir, tempDir: join(dataDir, 'stats-tmp', league) },
+        () => statsChanged(league),
+        undefined,
+        undefined,
+        turn
       ),
     onChanged: statsChanged,
     // The links file's own worker (D47), started when a league of a pair has refreshed or is read.

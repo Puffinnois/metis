@@ -24,6 +24,26 @@ function filesDone(status: StatsStatus): string | null {
 }
 
 /**
+ * "Waiting for NCAA Men to finish", "Waiting for NBA and NCAA Men to finish": a refresh whose build
+ * waits for a turn, since only a few leagues build at once (D22); null when it is not waiting.
+ */
+export function waitingWords(status: StatsStatus): string | null {
+  const names = status.waitingFor ?? []
+  if (names.length === 0) return null
+  const list =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `Waiting for ${list} to finish`
+}
+
+/** What a busy refresh is doing, after the line's date: waiting for a turn, or its files. */
+function updating(status: StatsStatus): string {
+  const waiting = waitingWords(status)
+  if (waiting) return `w${waiting.slice(1)}`
+  const files = filesDone(status)
+  return files ? `updating ${files}` : 'updating…'
+}
+
+/**
  * The season a league finished last, by the data's label: the one its latest season month fell in.
  * Between seasons that is the season just played (the NBA's 2026 from July to September, the WNBA's
  * 2026 from November to April); inside the season months it is the one under way.
@@ -56,13 +76,16 @@ export function freshness(
 ): string {
   if (!status) return ''
   const files = filesDone(status)
+  // A first load with no tables yet: what it waits for, or how far its files have got.
+  const loading = (): string =>
+    waitingWords(status) ?? (files ? `Loading the stats · ${files}` : 'Loading the stats…')
   if (status.noData) {
     // Off, with no worker: nothing to read. On, with its files loading or loaded and no tables built
     // from them (the registry's `derived`): what the load is doing, then that the tables are not built.
     if (!status.available) return `No ${league.name} stats yet`
     if (status.noRoom) return 'Not enough disk space'
     if (status.paused) return 'Loading paused'
-    if (status.busy) return files ? `Loading the stats · ${files}` : 'Loading the stats…'
+    if (status.busy) return loading()
     return `${league.name} files loaded · no tables yet`
   }
   if (!status.available) return 'Stats unavailable'
@@ -72,7 +95,7 @@ export function freshness(
     // No played game in the tables: files loaded with the tables not built, or nothing loaded at all.
     if (!status.busy)
       return status.updatedAt ? `${league.name} files loaded · no tables yet` : 'No stats yet'
-    return files ? `Loading the stats · ${files}` : 'Loading the stats…'
+    return loading()
   }
   // A game date has no time of day: read at UTC, so no time zone moves it to the day before.
   const day = DAY.format(new Date(`${status.through.date}T00:00:00Z`))
@@ -80,12 +103,12 @@ export function freshness(
     const done = `${league.seasonLabel(status.through.season)} season complete · data through ${day}`
     if (status.paused) return `${done} · paused`
     if (!status.busy) return done
-    return files ? `${done} · updating ${files}` : `${done} · updating…`
+    return `${done} · ${updating(status)}`
   }
   const through = `Data through ${day}`
   if (status.paused) return `${through} · paused`
   if (!status.busy) return `${through} · updated ${relativeTime(status.updatedAt, now)}`
-  return files ? `${through} · updating ${files}` : `${through} · updating…`
+  return `${through} · ${updating(status)}`
 }
 
 /** What the season-type control offers: one type, or every game that counts. */

@@ -155,6 +155,47 @@ describe('the workers, opened on demand and closed when idle', () => {
     expect(most()).toBe(1)
   })
 
+  it('closes a league that built as soon as nothing holds it, on screen too, and reopens it on the next read', async () => {
+    const { pool, calls, tick } = setup()
+    pool.setOnScreen('nba')
+    await pool.acquire('nba')
+    // A read still running when the build ends holds it open until it is done.
+    const reading = pool.hold('nba')
+    let closed = false
+    const freeing = pool.closeWhenFree('nba').then(() => (closed = true))
+    await tick(0)
+    expect(closed).toBe(false)
+    expect(calls).toEqual(['start nba'])
+    reading()
+    await tick(0)
+    await freeing
+    // No idle delay, and the screen does not keep it.
+    expect(calls).toEqual(['start nba', 'close nba'])
+    expect(pool.cachedStatus('nba')).toMatchObject({ builtAt: 'nba built' })
+    await pool.acquire('nba')
+    expect(calls.at(-1)).toBe('start nba')
+    // Opened again, the screen keeps it as before.
+    await tick(120_000)
+    expect(pool.running('nba')).not.toBeNull()
+  })
+
+  it('answers a free at once with no worker open, and when a stop or a quit closes it', async () => {
+    const { pool } = setup()
+    await pool.closeWhenFree('wnba')
+    await pool.acquire('wnba')
+    const held = pool.hold('wnba')
+    const stopped = pool.closeWhenFree('wnba')
+    await pool.stop('wnba')
+    await stopped
+    held()
+    await pool.acquire('nba')
+    const release = pool.hold('nba')
+    const quitting = pool.closeWhenFree('nba')
+    await pool.closeAll()
+    await quitting
+    release()
+  })
+
   it('opens nothing for a league with no file, closes at once on stop, and nothing after closing all', async () => {
     const { pool, calls } = setup()
     expect(await pool.acquire('ncaaw')).toBeNull()
