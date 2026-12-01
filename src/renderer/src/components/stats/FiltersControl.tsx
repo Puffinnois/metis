@@ -15,6 +15,7 @@ import {
   newCondition,
   OP_WORDS,
   OPS_BY_TYPE,
+  shownValue,
   toShown,
   valuesShown,
   type FilterItem
@@ -367,7 +368,7 @@ function ValueInput({
                     : 'border-line bg-panel text-fg-2 hover:text-fg'
                 )}
               >
-                {value}
+                {shownValue(item, value)}
               </button>
             ))}
           </div>
@@ -576,7 +577,7 @@ function ValuePicker({
             >
               {x.chosen ? '✓' : ''}
             </span>
-            <span className="truncate text-fg">{x.value}</span>
+            <span className="truncate text-fg">{shownValue(item, x.value)}</span>
             {x.rows !== null && (
               <span className="ml-auto shrink-0 font-mono text-[11px] text-fg-3">
                 {x.rows.toLocaleString('en-US')}

@@ -299,7 +299,8 @@ export function LeaderTable({
                 const shrunk = shrunkCol.has(id)
                 const cellOk = own.has(id) ? v.qualified : tabOk
                 const ranked = shrunk || (cellOk && v.qualified)
-                const heat = ranked ? heatOf(v.percentile, info.direction) : 'n'
+                // A metric with no percentile by design is not shaded (`MetricDef.unranked`).
+                const heat = ranked && !info.unranked ? heatOf(v.percentile, info.direction) : 'n'
                 const reason = resultCol.get(id)?.reason
                 const raw = shrunk ? rawLine(v, info) : null
                 const z = board.zScores === true
