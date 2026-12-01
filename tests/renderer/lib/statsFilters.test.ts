@@ -142,11 +142,14 @@ describe('a condition', () => {
     expect(shownValue(conference, 'Big Ten')).toBe('Big Ten')
     expect(shownValue({ id: 'country' }, 'usa')).toBe('usa')
     expect(
-      conditionText({ attribute: 'conference', op: 'anyOf', value: ['east', 'west'] }, {
-        ...items.get('attribute:age')!,
-        id: 'conference',
-        label: 'Conference'
-      })
+      conditionText(
+        { attribute: 'conference', op: 'anyOf', value: ['east', 'west'] },
+        {
+          ...items.get('attribute:age')!,
+          id: 'conference',
+          label: 'Conference'
+        }
+      )
     ).toBe('Conference is any of East, West')
   })
 })
