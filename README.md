@@ -2,7 +2,7 @@
 
 Metis is a desktop app for basketball statistics that runs on your own computer, for the NBA, the WNBA and NCAA Division I men's and women's basketball. It downloads public data into a database per league on your machine, then lets you rank, filter, sort and compare players and teams across every season, from 1993-94 in the NBA, 1997 in the WNBA and 2021-22 in the college leagues to today. A menu beside the name switches every screen between the leagues, and a player who went from college to the NBA or the WNBA has both careers on their page. The stats are read from those databases, and Metis shares nothing.
 
-**Status: version 1.3, for Windows.** [Download the latest release](https://github.com/Puffinnois/metis/releases/latest). The stages are in [Plan.md](Plan.md), the reasoning in [decisions.md](decisions.md).
+**Status: version 1.4, for Windows.** [Download the latest release](https://github.com/Puffinnois/metis/releases/latest). The stages are in [Plan.md](Plan.md), the reasoning in [decisions.md](decisions.md).
 
 ## What it has
 
