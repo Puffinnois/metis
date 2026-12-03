@@ -20,6 +20,7 @@ import {
   chartView,
   compareSubjects,
   CONFERENCE_COLOUR,
+  TEAM_COLOUR,
   corners,
   fewNote,
   isCategory,
@@ -294,6 +295,7 @@ export function StatsChart({
                 <>
                   <option value="">None</option>
                   <option value={category}>{isPlayer ? 'Position' : 'Conference'}</option>
+                  <option value={TEAM_COLOUR}>Team colours</option>
                   {metricOptions((m) => scaled([m]).length > 0)}
                 </>
               )}
@@ -451,6 +453,13 @@ export function StatsChart({
 
 /** A metric's colour scale, or the category's key. */
 function ColourKey({ colour }: { colour: string }): React.JSX.Element {
+  if (colour === TEAM_COLOUR) {
+    return (
+      <div className="col-span-2 text-[11.5px] text-fg-2" data-key="">
+        Each dot in its team’s colour; grey where the data has none.
+      </div>
+    )
+  }
   if (isCategory(colour)) {
     return (
       <div className="col-span-2 flex flex-wrap gap-3 text-[11.5px] text-fg-2" data-key="">

@@ -619,6 +619,9 @@
   --lg-radius: 12px;
   --lg-pill: 8px;
   --lg-skew: 0deg;
+  /* The Data panel's hovers: a league style mixes its own ink into --hover at the root, so the scope
+     draws it again from the surfaces it keeps (T1907, PR 181's review). */
+  --hover: color-mix(in oklab, var(--fg) 5%, var(--panel));
   font-family: var(--font-sans);
 }
 .dark .metis-style {
@@ -937,4 +940,20 @@ html[data-dev-capture] [data-dev-overlay] {
   background:
     radial-gradient(120% 140% at 50% 0%, rgb(255 255 255 / 0.14), transparent 60%),
     var(--team-hero-bg);
+}
+
+/* T1907: how far a team's colour is lifted on a chart's dot where it would sink into the ground
+   (`teamDotFill`): very dark colours toward white on a dark page, very light ones toward near-black
+   on a light page, as the Explore board draws them. A theme sets its own share. */
+:root {
+  --team-dot-dark: 100%;
+  --team-dot-light: 62%;
+}
+:root.dark {
+  --team-dot-dark: 55%;
+  --team-dot-light: 100%;
+}
+/* The dots' shine follows the Shine setting. */
+:root[data-shine='off'] .dot-gloss {
+  display: none;
 }

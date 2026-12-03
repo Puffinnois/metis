@@ -10,6 +10,7 @@ import { Loading, MiniTable, NavButton, SectionHead, TABLE_SCROLL } from '@/comp
 import { useNoteContext } from '@/lib/dev/noteContext'
 import { useAppearance } from '@/lib/appearance'
 import { gameSideThemes, pairOf, type GameSideThemes } from '@/lib/stats/gameTheme'
+import { teamTheme } from '@/lib/teamTheme'
 import { resolveAppearance } from '@shared/appearance'
 import {
   BOX_HEAD,
@@ -127,6 +128,19 @@ export function StatsGames({
     [favourites.teams, playerTeams, data.seasons, scope.season]
   )
   const day = games ? railGames(games, date, through) : []
+  // Each card's edge in its home team's colour, fitted to the page (T1907, the Games board).
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const homeAccent = useMemo(() => {
+    const league = currentLeague().id
+    const theme = applied.dark ? 'dark' : 'light'
+    return new Map(
+      (seasonOf(data.seasons, scope.season)?.teams ?? []).map((t) => [
+        t.id,
+        teamTheme(pairOf(t), league, theme, applied.intensity).vars['--team']
+      ])
+    )
+  }, [data.seasons, scope.season, applied.dark, applied.intensity])
   const rail = favouritesOn ? favouriteRail(day, keptTeams) : day
   const game: StatsGame | null =
     named && named.date === date && rail.some((r) => r.id === named.id)
@@ -214,6 +228,7 @@ export function StatsGames({
             <RailItem
               key={r.id}
               game={r}
+              homeEdge={r.homeId === null ? null : (homeAccent.get(r.homeId) ?? null)}
               on={r.id === game?.id}
               onClick={() => put({ date, game: r.id })}
             />
@@ -273,15 +288,22 @@ export function StatsGames({
 
 function RailItem({
   game: g,
+  homeEdge,
   on,
   onClick
 }: {
   game: RailGame
+  /** The home team's colour, for the card's edge where it is not a favourite's. */
+  homeEdge: string | null
   on: boolean
   onClick: () => void
 }): React.JSX.Element {
   const { teams } = useFavourites()
   const league = currentLeague().id
+  const favourite = gameHasFavourite(
+    teams,
+    [g.awayId, g.homeId].filter((t) => t !== null)
+  )
   const line = (
     team: string,
     id: string | null,
@@ -311,15 +333,12 @@ function RailItem({
       role="listitem"
       aria-current={on ? 'true' : undefined}
       onClick={onClick}
+      // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
+      style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
+      data-edge={favourite ? 'favourite' : homeEdge ? 'home' : undefined}
       className={cn(
         'flex w-full cursor-pointer flex-col gap-[5px] border-b border-line-2 py-[9px] pr-3.5 pl-4 text-left',
-        // The card is edged when either team is a favourite; a selected one keeps bg-sel too.
-        favouriteEdge(
-          gameHasFavourite(
-            teams,
-            [g.awayId, g.homeId].filter((t) => t !== null)
-          )
-        ),
+        favouriteEdge(favourite),
         on ? 'bg-sel' : 'hover:bg-hover'
       )}
     >

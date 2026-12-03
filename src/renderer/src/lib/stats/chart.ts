@@ -79,9 +79,31 @@ export const DEFAULT_CHART: ChartState = {
 /** Colour by the roster's position (players) or the conference (teams), not by a metric. */
 export const POSITION_COLOUR = '@position'
 export const CONFERENCE_COLOUR = '@conference'
+/** Each dot in its team's colour (T1907, the Explore board's "Team colours"). */
+export const TEAM_COLOUR = '@team'
 
+/** A colour-by that is not a metric: a category, or the teams' colours. */
 export const isCategory = (colour: string | null): boolean =>
-  colour === POSITION_COLOUR || colour === CONFERENCE_COLOUR
+  colour === POSITION_COLOUR || colour === CONFERENCE_COLOUR || colour === TEAM_COLOUR
+
+/**
+ * A team's colour as a dot draws it (D56's colours): as published, except where it would sink into
+ * the ground, as the board lifts it: a very dark colour mixed toward white on a dark page, a very
+ * light one toward near-black on a light page. How far is the theme's (`--team-dot-*` in main.css),
+ * so no screen branches on the theme. Null for a team with no colours, drawn grey.
+ */
+export function teamDotFill(hex: string | null | undefined): string | null {
+  const h = hex?.replace('#', '') ?? ''
+  if (!/^[0-9a-f]{6}$/i.test(h)) return null
+  const lin = (i: number): number => {
+    const v = parseInt(h.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  const lum = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4)
+  if (lum < 0.04) return `color-mix(in oklab, #${h} var(--team-dot-dark), white)`
+  if (lum > 0.4) return `color-mix(in oklab, #${h} var(--team-dot-light), #10131a)`
+  return `#${h}`
+}
 
 /** The same chart for the other entity or position: its own axes, no picks or filters. */
 export function resetChart(state: ChartState, next: Partial<ChartState>): ChartState {
@@ -226,6 +248,8 @@ export interface ChartDot {
   percentiles: Record<string, number | null>
   /** The colour category's value: G, F, C, or East, West; null when none or not coloured so. */
   category: string | null
+  /** The team's colour as a dot draws it, when coloured by team; null otherwise or with none. */
+  teamFill: string | null
   /** The search finds it. */
   matched: boolean
   /** 0–2: its slot in Compare; -1 not picked. */
@@ -332,6 +356,13 @@ export function chartView(
       metrics.map((m) => [m, byId.get(m)?.unranked ? null : (r.values[m]?.percentile ?? null)])
     ),
     category: category(r),
+    teamFill:
+      state.colour === TEAM_COLOUR
+        ? teamDotFill(
+            (isPlayer ? teams.find((t) => t.code === r.team) : teams.find((t) => t.id === r.id))
+              ?.primary
+          )
+        : null,
     matched: finds(r),
     pick: picks.indexOf(r.id),
     games: r.games,
@@ -737,11 +768,13 @@ export function dotPaint(
       ? o.favourite
         ? 'var(--fav)'
         : 'var(--cobalt)'
-      : isCategory(o.colour)
-        ? categoryColour(o.colour, d.category)
-        : d.percentiles[o.colour] === null || d.percentiles[o.colour] === undefined
-          ? 'var(--fg-3)'
-          : heatColor((d.percentiles[o.colour] ?? 50) / 100, false)
+      : o.colour === TEAM_COLOUR
+        ? (d.teamFill ?? 'var(--fg-3)')
+        : isCategory(o.colour)
+          ? categoryColour(o.colour, d.category)
+          : d.percentiles[o.colour] === null || d.percentiles[o.colour] === undefined
+            ? 'var(--fg-3)'
+            : heatColor((d.percentiles[o.colour] ?? 50) / 100, false)
   if (d.pick >= 0) return { fill, ring: DOT_SERIES[d.pick], ringWidth: 4, ringGap: 4 }
   if (o.hovered) return { fill, ring: 'var(--cobalt)', ringWidth: 3.5, ringGap: 3.75 }
   if (o.favourite) {

@@ -174,11 +174,11 @@ describe('the chart', () => {
     )
     await waitFor(() => expect(dots()).toHaveLength(15))
     const fills = new Set(
-      dots().map((d) => d.querySelector('circle:last-child')!.getAttribute('fill'))
+      dots().map((d) => d.querySelector('circle[data-fill]')!.getAttribute('fill'))
     )
     expect(fills).toEqual(new Set(['var(--s1)', 'var(--s3)']))
     const radii = new Set(
-      dots().map((d) => d.querySelector('circle:last-child')!.getAttribute('r'))
+      dots().map((d) => d.querySelector('circle[data-fill]')!.getAttribute('r'))
     )
     expect(radii.size).toBeGreaterThan(5)
     expect(screen.getByText('Guard')).toBeTruthy()
@@ -267,7 +267,7 @@ describe('the chart', () => {
     fireEvent.change(screen.getByTitle('Colour by'), { target: { value: '@conference' } })
     await waitFor(() =>
       expect(
-        document.querySelector('[data-dot="1610612738"] circle:last-child')!.getAttribute('fill')
+        document.querySelector('[data-dot="1610612738"] circle[data-fill]')!.getAttribute('fill')
       ).toBe('var(--s1)')
     )
     expect(

@@ -92,6 +92,13 @@ export function Scatter({
         className="block overflow-visible"
         onMouseLeave={() => setHover(null)}
       >
+        <defs>
+          {/* The dots' shine (T1907, the Explore board): a soft light at the upper left. */}
+          <radialGradient id="dot-gloss" cx="35%" cy="30%" r="60%">
+            <stop offset="0" stopColor="white" stopOpacity={0.55} />
+            <stop offset="0.9" stopColor="white" stopOpacity={0} />
+          </radialGradient>
+        </defs>
         {s.xTicks.map((v) => (
           <g key={`x${v}`}>
             <line x1={s.x(v)} x2={s.x(v)} y1={T} y2={H - B} stroke="var(--line-2)" />
@@ -168,10 +175,20 @@ export function Scatter({
                 cx={cx}
                 cy={cy}
                 r={r}
+                data-fill=""
                 fill={p.fill}
                 fillOpacity={opacity}
                 stroke="var(--panel)"
                 strokeWidth={rim !== null ? 2 : 1}
+              />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={r}
+                fill="url(#dot-gloss)"
+                fillOpacity={opacity}
+                pointerEvents="none"
+                className="dot-gloss"
               />
             </g>
           )
