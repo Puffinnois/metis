@@ -10,7 +10,12 @@ import type { StatsReads } from '@main/stats/offline'
 import type { Pictures } from '@main/images/pictures'
 import type { installAutoUpdater } from '@main/updater'
 import type { PictureCounts, PicturesState } from '@shared/pictures'
-import { cleanPatch, NOTHING_CHOSEN, type StoredAppearance } from '@shared/appearance'
+import {
+  cleanPatch,
+  NOTHING_CHOSEN,
+  type AppearanceAtStart,
+  type StoredAppearance
+} from '@shared/appearance'
 import type { FavouriteKind, FavouritesByLeague } from '@shared/favourites'
 import { IPC } from '@shared/ipc'
 import { leagueOf, type LeagueId } from '@shared/leagues'
@@ -85,13 +90,17 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.picturesSet, (_e, on: unknown): PicturesState => ctx.pictures.set(on === true))
   ipcMain.handle(IPC.picturesCounts, (): PictureCounts => ctx.pictures.counts())
   ipcMain.handle(IPC.picturesClear, (): Promise<PictureCounts> => ctx.pictures.clear())
-  // Answered synchronously, once, before the first render (D58); a read that fails paints defaults.
+  // Answered synchronously, once, before the first paint (D58). A read that fails says so, so the
+  // window paints the defaults and carries nothing over a theme it could not read.
   ipcMain.on(IPC.appearanceInitial, (e) => {
+    let answer: AppearanceAtStart
     try {
-      e.returnValue = readAppearance(ctx.db)
-    } catch {
-      e.returnValue = NOTHING_CHOSEN
+      answer = readAppearance(ctx.db)
+    } catch (err) {
+      console.error('appearance: metis.db could not be read', err)
+      answer = { ...NOTHING_CHOSEN, unreadable: true }
     }
+    e.returnValue = answer
   })
   ipcMain.handle(IPC.appearanceSet, (_e, patch: unknown): StoredAppearance =>
     writeAppearance(ctx.db, cleanPatch(patch))

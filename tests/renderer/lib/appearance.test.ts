@@ -5,6 +5,7 @@ import {
   carriedTheme,
   effectiveMotion,
   motionNote,
+  notSavedLine,
   resolveAppearance,
   rootAttributes,
   startingAppearance,
@@ -101,39 +102,98 @@ describe('the theme of a 1.4 profile', () => {
     expect(carriedTheme(chosen({ theme: 'light' }), 'dark')).toBeNull()
   })
 
-  it('is kept in metis.db at start and applied before the first render', () => {
-    const keep = vi.fn()
+  it('is kept in metis.db at start, and 1.4’s key removed once it has been kept', async () => {
+    const keep = vi.fn(async () => undefined)
+    const forget = vi.fn()
     const got = startingAppearance(
       () => NOTHING_CHOSEN,
       () => 'dark',
-      keep
+      keep,
+      forget
     )
     expect(got.theme).toBe('dark')
     expect(keep).toHaveBeenCalledWith({ theme: 'dark' })
+    await vi.waitFor(() => expect(forget).toHaveBeenCalledTimes(1))
     // Next start: metis.db has it, nothing is carried again.
-    const again = vi.fn()
+    const again = vi.fn(async () => undefined)
     expect(
       startingAppearance(
         () => got,
         () => 'light',
-        again
+        again,
+        forget
       ).theme
     ).toBe('dark')
     expect(again).not.toHaveBeenCalled()
   })
 
-  it('starts from the defaults when metis.db or the storage cannot be read', () => {
-    const keep = vi.fn()
+  it('keeps 1.4’s key when the carried theme could not be kept', async () => {
+    const forget = vi.fn()
     const got = startingAppearance(
-      () => {
-        throw new Error('no answer')
-      },
+      () => NOTHING_CHOSEN,
+      () => 'dark',
+      async () => Promise.reject(new Error('database is locked')),
+      forget
+    )
+    expect(got.theme).toBe('dark')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(forget).not.toHaveBeenCalled()
+  })
+
+  it('carries nothing and writes nothing when metis.db could not be read', () => {
+    const keep = vi.fn(async () => undefined)
+    const forget = vi.fn()
+    // The main process says so: the user may have chosen a theme it could not read.
+    expect(
+      startingAppearance(
+        () => ({ ...NOTHING_CHOSEN, unreadable: true }),
+        () => 'dark',
+        keep,
+        forget
+      )
+    ).toEqual(NOTHING_CHOSEN)
+    // Or no answer at all.
+    expect(
+      startingAppearance(
+        () => {
+          throw new Error('no answer')
+        },
+        () => 'dark',
+        keep,
+        forget
+      )
+    ).toEqual(NOTHING_CHOSEN)
+    expect(keep).not.toHaveBeenCalled()
+    expect(forget).not.toHaveBeenCalled()
+  })
+
+  it('starts from what was read when the storage cannot be read', () => {
+    const keep = vi.fn(async () => undefined)
+    const got = startingAppearance(
+      () => ({ ...NOTHING_CHOSEN, intensity: 'subtle' }),
       () => {
         throw new Error('no storage')
       },
-      keep
+      keep,
+      vi.fn()
     )
-    expect(got).toEqual(NOTHING_CHOSEN)
+    expect(got).toEqual({ ...NOTHING_CHOSEN, intensity: 'subtle' })
     expect(keep).not.toHaveBeenCalled()
+  })
+})
+
+describe('a change that could not be kept', () => {
+  it('says why in one line, without Electron’s wrapping', () => {
+    expect(
+      notSavedLine(
+        new Error("Error invoking remote method 'appearance:set': Error: database is locked")
+      )
+    ).toBe('Not saved: database is locked')
+    expect(
+      notSavedLine(
+        new Error("Error invoking remote method 'appearance:set': SqliteError: disk I/O error")
+      )
+    ).toBe('Not saved: disk I/O error')
+    expect(notSavedLine(undefined)).toBe('Not saved: metis.db did not answer.')
   })
 })
