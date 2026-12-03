@@ -111,6 +111,49 @@
 }
 
 /*
+ * Grey (T1911, the owner's request of 2026-12-03): a light theme on a light grey ground, marked
+ * `data-theme="grey"` on <html> without `.dark`, so every `dark:` variant and `.dark` rule stays off
+ * and every light rule not overridden here applies. The panel is a step lighter than the ground,
+ * the second panel an inset between them, and a hovered row is raised, lighter than the panel. The
+ * values were drawn on the design canvas and measured in the app (docs/reference/league-styles.md).
+ */
+:root[data-theme='grey'] {
+  --paper: oklch(0.9 0.003 248);
+  --panel: oklch(0.946 0.002 248);
+  --panel-2: oklch(0.915 0.003 248);
+  --line: oklch(0.82 0.005 258);
+  --line-2: oklch(0.866 0.004 248);
+  --ink: oklch(0.169 0.011 53);
+  --hover: oklch(0.966 0.003 248);
+  --sel: oklch(0.917 0.04 259);
+  --fg: oklch(0.189 0.012 254);
+  --fg-2: oklch(0.4 0.013 257);
+  --fg-3: oklch(0.47 0.014 260);
+  /* Each a little deeper than Light's, since the ground is darker: 4.5:1 on the ground and both
+     panels before a fit (the gold 3:1); the fits below take them the rest of the way on tints. */
+  --cobalt-base: oklch(0.481 0.2 262);
+  --on-cobalt: oklch(1 0 0);
+  --cobalt-soft: oklch(0.481 0.2 262 / 0.11);
+  --good-base: oklch(0.454 0.133 148);
+  --bad-base: oklch(0.489 0.19 25);
+  --warn-base: oklch(0.492 0.114 61);
+  --good-s: oklch(0.454 0.133 148 / 0.14);
+  --bad-s: oklch(0.489 0.19 25 / 0.13);
+  --warn-s: oklch(0.492 0.114 61 / 0.15);
+  --fav-base: oklch(0.561 0.116 82);
+  --on-pos: oklch(0.991 0 0);
+  --shadow-c: rgba(20, 30, 50, 0.16);
+  /* Percentile shading, stronger than Light's so the faintest step still parts from a grey panel. */
+  --h1: oklch(0.894 0.06 150);
+  --h2: oklch(0.844 0.09 150);
+  --h3: oklch(0.78 0.12 150);
+  --l1: oklch(0.9 0.05 26);
+  --l2: oklch(0.849 0.082 25);
+  --l3: oklch(0.785 0.115 25);
+  --s2: #007a6f;
+}
+
+/*
  * The accent and the meaning colours as drawn: each its base, drawn nearer the ink by a fit where a
  * league's or an intensity's ground would take it under its contrast (T1905; 4.5:1 for text, 3:1 for
  * the favourite's mark). With no fit set, each is its base exactly.
@@ -175,6 +218,11 @@
   --tint-panel: 50%;
   --tint-panel-2: 50%;
   --tint-line: 50%;
+}
+/* A white gloss shows more on grey than on white, so Grey's is a little lower. */
+:root[data-theme='grey']:not([data-shine='off']) {
+  --shine-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 58%);
+  --shine-soft: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%);
 }
 :root[data-shine='off'] {
   --shine-gloss: none;
@@ -442,6 +490,28 @@
   --lg-on-accent-ink: #10151b;
   --lg-seg-on-fg-vivid: #1b1b1b;
 }
+/*
+ * Grey (T1911): every league style on Grey's neutral surfaces and inks, as the canvas drew it; the
+ * colleges keep their inked rules. Each league keeps its accents and its band, its accent ink drawn
+ * toward the first ink by --fit-cobalt below, measured on grey. A hovered row is raised, as in
+ * Grey's neutral palette.
+ */
+:root[data-theme='grey'][data-league]:not([data-league-styles='off']) {
+  --lg-paper: oklch(0.9 0.003 248);
+  --lg-panel: oklch(0.946 0.002 248);
+  --lg-panel-2: oklch(0.915 0.003 248);
+  --lg-line: oklch(0.82 0.005 258);
+  --lg-line-2: oklch(0.866 0.004 248);
+  --lg-fg: oklch(0.189 0.012 254);
+  --lg-fg-2: oklch(0.4 0.013 257);
+  --lg-fg-3: oklch(0.47 0.014 260);
+  --hover: color-mix(in oklab, white 40%, var(--panel));
+}
+:root[data-theme='grey']:is([data-league='ncaam'], [data-league='ncaaw']):not(
+    [data-league-styles='off']
+  ) {
+  --lg-line: #1b1b1b;
+}
 /* A league style takes over the palette's surfaces, inks and accent; every screen reads them. */
 :root[data-league]:not([data-league-styles='off']) {
   --paper: color-mix(in oklab, var(--lg-hue) var(--league-tint-paper), var(--lg-paper));
@@ -497,6 +567,17 @@
     oklch(0.22 0.01 255)
   );
   --fg-3: color-mix(in oklab, oklch(0.62 0.012 255) 40%, oklch(0.77 0.01 255));
+}
+:root[data-theme='grey'][data-league-styles='off'][data-intensity='immersive'],
+:root[data-theme='grey'][data-intensity='immersive']:not([data-league]) {
+  --paper: color-mix(in oklab, var(--cobalt-base) var(--league-tint-paper), oklch(0.9 0.003 248));
+  --panel: color-mix(in oklab, var(--cobalt-base) var(--league-tint-panel), oklch(0.946 0.002 248));
+  --panel-2: color-mix(
+    in oklab,
+    var(--cobalt-base) var(--league-tint-panel-2),
+    oklch(0.915 0.003 248)
+  );
+  --fg-3: color-mix(in oklab, oklch(0.47 0.014 260) 40%, oklch(0.4 0.013 257));
 }
 /*
  * The fits, measured in the built app (T1905): for each league, theme and intensity, the least that
@@ -590,6 +671,91 @@
 :root.dark[data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
   --fit-cobalt: 20%;
   --fit-bad: 16%;
+}
+/*
+ * Grey's fits (T1911), measured on grey the same way, each block naming all five so none of Light's
+ * (whose selectors also match a root without `.dark`) carries over. Same specificity as Light's and
+ * later, so these win.
+ */
+:root[data-theme='grey']:not([data-league]):not([data-intensity='immersive']),
+:root[data-theme='grey'][data-league-styles='off']:not([data-intensity='immersive']) {
+  --fit-cobalt: 6%;
+  --fit-fav: 0%;
+  --fit-good: 8%;
+  --fit-bad: 9%;
+  --fit-warn: 14%;
+}
+:root[data-theme='grey']:not([data-league])[data-intensity='immersive'],
+:root[data-theme='grey'][data-league-styles='off'][data-intensity='immersive'] {
+  --fit-cobalt: 19%;
+  --fit-fav: 4%;
+  --fit-good: 22%;
+  --fit-bad: 23%;
+  --fit-warn: 27%;
+}
+:root[data-theme='grey'][data-league='nba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 19%;
+  --fit-fav: 0%;
+  --fit-good: 8%;
+  --fit-bad: 9%;
+  --fit-warn: 14%;
+}
+:root[data-theme='grey'][data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 34%;
+  --fit-fav: 7%;
+  --fit-good: 25%;
+  --fit-bad: 26%;
+  --fit-warn: 29%;
+}
+:root[data-theme='grey'][data-league='wnba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 20%;
+  --fit-fav: 0%;
+  --fit-good: 8%;
+  --fit-bad: 9%;
+  --fit-warn: 14%;
+}
+:root[data-theme='grey'][data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 26%;
+  --fit-fav: 0%;
+  --fit-good: 16%;
+  --fit-bad: 17%;
+  --fit-warn: 21%;
+}
+:root[data-theme='grey'][data-league='ncaam']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 28%;
+  --fit-fav: 0%;
+  --fit-good: 8%;
+  --fit-bad: 9%;
+  --fit-warn: 14%;
+}
+:root[data-theme='grey'][data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 33%;
+  --fit-fav: 0%;
+  --fit-good: 16%;
+  --fit-bad: 17%;
+  --fit-warn: 21%;
+}
+:root[data-theme='grey'][data-league='ncaaw']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 25%;
+  --fit-fav: 0%;
+  --fit-good: 8%;
+  --fit-bad: 9%;
+  --fit-warn: 14%;
+}
+:root[data-theme='grey'][data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 31%;
+  --fit-fav: 0%;
+  --fit-good: 16%;
+  --fit-bad: 17%;
+  --fit-warn: 21%;
 }
 /* The league's hero band: flooded in Vivid and Immersive, a panel ruled in the accent in Subtle. */
 :root {
