@@ -39,17 +39,19 @@ export interface InstallPicturesDeps {
 export function installPictures(deps: InstallPicturesDeps): Pictures {
   const log = deps.log ?? ((message, err) => console.warn(message, err ?? ''))
   const pacer = createPacer({ concurrency: IMAGE_CONCURRENCY, gapMs: IMAGE_GAP_MS })
+  // Read through `pictures` once it exists: nothing is fetched with pictures off.
+  let fetching = (): boolean => false
   const cache = createImageCache({
     dir: imagesDir(deps.dataDir),
     fetcher: createImageFetcher({ userAgent: userAgent(app.getVersion()) }),
     resize: resizeWithElectron,
     pacer,
-    log: (message) => log(message)
+    fetching: () => fetching(),
+    log
   })
-  // Without pictures in the build the folder is never made or read.
-  const ready = PICTURES_IN_BUILD
-    ? cache.init().catch((err) => log('pictures: the cache could not be read', err))
-    : Promise.resolve()
+  // Without pictures in the build the folder is never made or read. A folder that cannot be read or
+  // written stops fetching for the session (`cache.ts`); the screens draw their fallbacks.
+  const ready = PICTURES_IN_BUILD ? cache.init() : Promise.resolve()
   const pictures = createPictures({
     inBuild: PICTURES_IN_BUILD,
     getSetting: () => getSetting(deps.db, SETTING_PICTURES),
@@ -64,6 +66,7 @@ export function installPictures(deps: InstallPicturesDeps): Pictures {
     shortestGap: () => pacer.shortestGap(),
     log
   })
+  fetching = () => pictures.state().on
   protocol.handle(PICTURE_SCHEME, async (request) => {
     const asked = parsePictureAddress(request.url, LEAGUE_IDS)
     const bytes = asked ? await ready.then(() => pictures.serve(asked)) : null

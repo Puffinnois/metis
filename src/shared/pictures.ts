@@ -100,10 +100,15 @@ export interface PictureCounts {
   /** Requests sent to the image host, by outcome. */
   requests: number
   ok: number
+  /** A kept picture asked for again after 30 days and unchanged (304). */
+  notModified: number
   notFound: number
   refused: number
+  redirected: number
   broken: number
   failed: number
+  /** Addresses never sent: not on the image host, or not an image path. */
+  notAllowed: number
   /** Bytes received from the image host. */
   bytesIn: number
   /** The shortest time between two requests' starts, ms; null before two. */
@@ -117,4 +122,6 @@ export interface PictureCounts {
   evicted: number
   /** Set when the host refused and fetching is held until then (an ISO time). */
   heldUntil: string | null
+  /** The pictures folder could not be read or written: nothing more is fetched this session. */
+  stopped: boolean
 }

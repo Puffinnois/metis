@@ -116,6 +116,15 @@ export function PicturesGallery({ onClose }: { onClose: () => void }): React.JSX
               {pictures.on ? 'Turn pictures off' : 'Turn pictures on'}
             </button>
           )}
+          {pictures.available && (
+            <button
+              type="button"
+              className="rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-hover"
+              onClick={() => void api.pictures.clear().then(setCounts)}
+            >
+              Clear pictures
+            </button>
+          )}
           <button
             type="button"
             aria-label="Close"
@@ -128,13 +137,15 @@ export function PicturesGallery({ onClose }: { onClose: () => void }): React.JSX
 
         {counts && (
           <p data-picture-counts="" className="font-mono text-[11.5px] text-fg-2">
-            requests {counts.requests} · ok {counts.ok} · not found {counts.notFound} · refused{' '}
-            {counts.refused} · broken {counts.broken} · failed {counts.failed} · in{' '}
+            requests {counts.requests} · ok {counts.ok} · unchanged {counts.notModified} · not found{' '}
+            {counts.notFound} · refused {counts.refused} · redirected {counts.redirected} · broken{' '}
+            {counts.broken} · failed {counts.failed} · not allowed {counts.notAllowed} · in{' '}
             {(counts.bytesIn / 1e6).toFixed(2)} MB · shortest gap {counts.shortestGapMs ?? '–'} ms ·
             served {counts.served} · fallbacks {counts.fallbacks} · cache {counts.cacheFiles} files,{' '}
             {(counts.cacheBytes / 1e6).toFixed(2)} of {(counts.capBytes / 1e6).toFixed(0)} MB ·
             evicted {counts.evicted}
             {counts.heldUntil && ` · held until ${counts.heldUntil}`}
+            {counts.stopped && ' · stopped: the folder cannot be written'}
           </p>
         )}
 

@@ -32,6 +32,11 @@ export interface LeagueControlDeps {
   turns?: Turns
   /** Tells the window a league's data or downloads changed. */
   onChanged: (league: LeagueId) => void
+  /**
+   * After a refresh that wrote rows, with the league's worker still held: the pictures read its logo
+   * addresses then, so they never open or reopen a worker of their own (D57, D22).
+   */
+  afterWrite?: (league: LeagueId, client: StatsClient) => Promise<unknown>
   free?: (path: string) => number | null
   log?: (message: string, err?: unknown) => void
   /** Starts the links worker (D47); absent, leagues are not linked (tests of other behaviour). */
@@ -195,10 +200,13 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
         const client = await acquire(league)
         if (!client) return
         const result = await client.refresh(options)
-        pool.refreshed(
-          league,
-          result.steps.some((s) => s.rowsWritten > 0)
-        )
+        const wrote = result.steps.some((s) => s.rowsWritten > 0)
+        pool.refreshed(league, wrote)
+        if (wrote && deps.afterWrite) {
+          await deps
+            .afterWrite(league, client)
+            .catch((err) => log(`the ${league} pictures after a refresh failed`, err))
+        }
         deps.onChanged(league)
         told = true
         await linkAfter(league, client)

@@ -742,3 +742,67 @@ describe('a refresh asked by hand', () => {
     expect(changed).toContain('nba')
   })
 })
+
+/**
+ * The pictures read a professional league's logo addresses after a refresh that wrote rows, through
+ * the worker the refresh still holds: never after one that wrote nothing, and never opening a worker.
+ */
+describe('the pictures after a refresh (D57)', () => {
+  function withPictures(rowsWritten: number): {
+    leagues: LeagueControl
+    calls: string[]
+  } {
+    const { db, dataDir } = profile(['stats-nba.duckdb'])
+    setLeagueDownloads(db, { nba: true })
+    const calls: string[] = []
+    const leagues = createLeagueControl({
+      db,
+      dataDir,
+      start: (league) => {
+        calls.push(`start ${league}`)
+        return {
+          refresh: async () => {
+            calls.push(`refresh ${league}`)
+            return { steps: [{ rowsWritten }] }
+          },
+          status: async () => ({ available: true, builtAt: 'b', paused: false, noRoom: null }),
+          pictureAddresses: async () => {
+            calls.push(`pictureAddresses ${league}`)
+            return []
+          },
+          close: async () => void calls.push(`close ${league}`)
+        } as unknown as StatsClient
+      },
+      onChanged: (league) => void calls.push(`changed ${league}`),
+      afterWrite: async (league, client) => {
+        calls.push(`afterWrite ${league}`)
+        await client.pictureAddresses('team', null)
+      },
+      free,
+      log: () => {}
+    })
+    return { leagues, calls }
+  }
+
+  it('hands the refresh’s own worker to the pictures when the refresh wrote rows', async () => {
+    const { leagues, calls } = withPictures(3)
+    leagues.refresh('nba')
+    await vi.waitFor(() => expect(calls).toContain('changed nba'))
+    expect(calls.slice(0, 5)).toEqual([
+      'start nba',
+      'refresh nba',
+      'afterWrite nba',
+      'pictureAddresses nba',
+      'changed nba'
+    ])
+    expect(calls.filter((c) => c === 'start nba')).toHaveLength(1)
+  })
+
+  it('reads nothing for the pictures after a refresh that wrote nothing', async () => {
+    const { leagues, calls } = withPictures(0)
+    leagues.refresh('nba')
+    await vi.waitFor(() => expect(calls).toContain('changed nba'))
+    expect(calls).not.toContain('afterWrite nba')
+    expect(calls).not.toContain('pictureAddresses nba')
+  })
+})

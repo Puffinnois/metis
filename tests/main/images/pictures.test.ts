@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ImageCache } from '@main/images/cache'
-import { createPictures, LOGOS_AFTER_MS, type PicturesDeps } from '@main/images/pictures'
+import { createPictures, type PicturesDeps } from '@main/images/pictures'
+import { PICTURE_IDS_MAX } from '@main/stats/pictureReads'
 import type { LeagueId } from '@shared/leagues'
 import type { PictureRequest } from '@shared/pictures'
 
@@ -16,20 +17,25 @@ function fakeCache(kept: string[] = []): ImageCache & { asked: string[] } {
     }),
     has: (url) => kept.includes(url),
     clearPending: vi.fn(),
+    clear: vi.fn(async () => undefined),
     flushed: async () => undefined,
     counts: () => ({
       requests: 0,
       ok: 0,
+      notModified: 0,
       notFound: 0,
       refused: 0,
+      redirected: 0,
       broken: 0,
       failed: 0,
+      notAllowed: 0,
       bytesIn: 0,
       cacheFiles: 0,
       cacheBytes: 0,
       capBytes: 0,
       evicted: 0,
-      heldUntil: null
+      heldUntil: null,
+      stopped: false
     })
   }
 }
@@ -49,7 +55,7 @@ function setup(over: Partial<PicturesDeps> = {}): {
     setSetting: (v) => settings.set('pictures', v),
     cache,
     addresses: vi.fn(async (_league, kind, ids) =>
-      (ids ?? ['10', '20'])
+      ids
         .filter((id) => id !== '404')
         .map((id) => ({ id, url: `https://a.espncdn.com/${kind}/${id}.png` }))
     ),
@@ -60,7 +66,6 @@ function setup(over: Partial<PicturesDeps> = {}): {
     onState: vi.fn(),
     // Timers run when the test says, in order.
     setTimer: (fn) => timers.push(fn),
-    clearTimer: () => undefined,
     ...over
   }
   return { deps, settings, cache, timers }
@@ -76,6 +81,11 @@ const req = (
   id,
   size: 's'
 })
+
+const teams = async (): Promise<{ id: string; url: string }[]> => [
+  { id: '10', url: 'https://a.espncdn.com/team/10.png' },
+  { id: '20', url: 'https://a.espncdn.com/team/20.png' }
+]
 
 describe('the pictures switch (D57, D58)', () => {
   it('is on until turned off, kept as `pictures` in metis.db, and applies at once', async () => {
@@ -101,6 +111,23 @@ describe('the pictures switch (D57, D58)', () => {
     expect(settings.has('pictures')).toBe(false)
     expect(await p.serve(req('league', ''))).toBeNull()
     expect(cache.asked).toEqual([])
+  })
+
+  it('fetches nothing when turned off while a picture’s address is read', async () => {
+    const { deps, cache, timers } = setup()
+    const p = createPictures(deps)
+    const pending = p.serve(req('player', '1'))
+    p.set(false)
+    timers.shift()?.()
+    expect(await pending).toBeNull()
+    expect(cache.asked).toEqual([])
+  })
+
+  it('clears the cache through the bridge, answering the counts after', async () => {
+    const { deps, cache } = setup()
+    const p = createPictures(deps)
+    expect(await p.clear()).toMatchObject({ cacheFiles: 0, cacheBytes: 0 })
+    expect(cache.clear).toHaveBeenCalled()
   })
 })
 
@@ -129,6 +156,30 @@ describe('serving a picture', () => {
     expect(p.counts()).toMatchObject({ served: 3, fallbacks: 1 })
   })
 
+  it('reads a board of 1,200 players in turns of 500, marking only the ids of a turn that answered', async () => {
+    let call = 0
+    const addresses = vi.fn(async (_league: LeagueId, kind: string, ids: string[]) => {
+      call += 1
+      if (call === 2) throw new Error('the worker closed')
+      return ids.map((id) => ({ id, url: `https://a.espncdn.com/${kind}/${id}.png` }))
+    })
+    const { deps, cache, timers } = setup({ addresses })
+    const p = createPictures(deps)
+    const ids = Array.from({ length: 1200 }, (_, i) => String(i + 1))
+    const all = Promise.all(ids.map((id) => p.serve(req('player', id))))
+    timers.shift()?.()
+    const got = await all
+    expect(addresses.mock.calls.map((c) => c[2].length)).toEqual([500, 500, 200])
+    expect(PICTURE_IDS_MAX).toBe(500)
+    expect(got.filter((g) => g !== null)).toHaveLength(700)
+    expect(cache.asked).toHaveLength(700)
+    // The turn that failed marked nothing: its players are read again when next shown.
+    const again = p.serve(req('player', '600'))
+    timers.shift()?.()
+    expect((await again)?.toString()).toContain('/player/600.png')
+    expect(addresses).toHaveBeenLastCalledWith('nba', 'player', ['600'])
+  })
+
   it('serves a league’s mark from the registry, and none for a league without one', async () => {
     const { deps } = setup()
     const p = createPictures(deps)
@@ -139,28 +190,49 @@ describe('serving a picture', () => {
 })
 
 describe('after a refresh', () => {
-  it('reads the league’s addresses again, and fetches a professional league’s logos not yet kept', async () => {
-    const { deps, cache, timers } = setup({
-      cache: fakeCache(['https://a.espncdn.com/team/10.png'])
-    })
-    const p = createPictures(deps)
-    p.leagueChanged('nba')
-    expect(timers).toHaveLength(1)
-    timers.shift()?.()
-    await vi.waitFor(() => expect(deps.addresses).toHaveBeenCalledWith('nba', 'team', null))
-    // Team 10's logo is kept; only team 20's is asked, in the background.
-    await vi.waitFor(() =>
-      expect((deps.cache as ReturnType<typeof fakeCache>).asked).toEqual([
-        'https://a.espncdn.com/team/20.png'
-      ])
-    )
-    expect(cache.asked).toEqual([])
-    expect(LOGOS_AFTER_MS).toBe(30_000)
+  it('reads a league’s addresses again when its tables change, opening nothing itself', () => {
+    const { deps, timers } = setup()
+    createPictures(deps).leagueChanged('nba')
+    expect(timers).toHaveLength(0)
+    expect(deps.addresses).not.toHaveBeenCalled()
   })
 
-  it('leaves the colleges’ logos to be fetched when first shown', () => {
-    const { deps, timers } = setup()
-    createPictures(deps).leagueChanged('ncaam')
-    expect(timers).toHaveLength(0)
+  it('queues a professional league’s logos not yet kept, read through the refresh’s own worker', async () => {
+    const cache = fakeCache(['https://a.espncdn.com/team/10.png'])
+    const { deps } = setup({ cache })
+    const read = vi.fn(teams)
+    expect(await createPictures(deps).logosAfterRefresh('nba', read)).toBe(1)
+    expect(read).toHaveBeenCalledTimes(1)
+    // Team 10's logo is kept; only team 20's is asked, in the background.
+    expect(cache.asked).toEqual(['https://a.espncdn.com/team/20.png'])
+    expect(cache.get).toHaveBeenCalledWith(
+      'https://a.espncdn.com/team/20.png',
+      'team',
+      'm',
+      'later'
+    )
+    expect(deps.addresses).not.toHaveBeenCalled()
+  })
+
+  it('leaves the colleges’ logos to be fetched when first shown, reading nothing', async () => {
+    const { deps, cache } = setup()
+    const read = vi.fn(teams)
+    expect(await createPictures(deps).logosAfterRefresh('ncaam', read)).toBe(0)
+    expect(read).not.toHaveBeenCalled()
+    expect(cache.asked).toEqual([])
+  })
+
+  it('queues nothing when pictures are off, or turned off while the addresses are read', async () => {
+    const { deps, cache, settings } = setup()
+    const p = createPictures(deps)
+    const read = vi.fn(async () => {
+      settings.set('pictures', 'off')
+      return teams()
+    })
+    expect(await p.logosAfterRefresh('nba', read)).toBe(0)
+    expect(cache.asked).toEqual([])
+    const again = vi.fn(teams)
+    expect(await p.logosAfterRefresh('nba', again)).toBe(0)
+    expect(again).not.toHaveBeenCalled()
   })
 })

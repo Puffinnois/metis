@@ -23,6 +23,7 @@ const api: Api = {
     state: () => ipcRenderer.invoke(IPC.picturesState),
     set: (on) => ipcRenderer.invoke(IPC.picturesSet, on),
     counts: () => ipcRenderer.invoke(IPC.picturesCounts),
+    clear: () => ipcRenderer.invoke(IPC.picturesClear),
     onChanged: (listener) => {
       const handler = (_event: IpcRendererEvent, state: PicturesState): void => listener(state)
       ipcRenderer.on(IPC.picturesChanged, handler)

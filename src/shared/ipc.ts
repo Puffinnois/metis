@@ -57,12 +57,17 @@ export interface Api {
   app: {
     version(): Promise<string>
   }
-  /** Logos and headshots (D57): the switch, kept in `metis.db`, and this session's counts. */
+  /**
+   * Logos and headshots (D57): the switch, kept in `metis.db`; this session's counts, which carry the
+   * cache's size and file count (`cacheBytes`, `cacheFiles`); and clearing the cache.
+   */
   pictures: {
     state(): Promise<PicturesState>
     /** Applies at once; the window hears it through `onChanged` too. Ignored without pictures in the build. */
     set(on: boolean): Promise<PicturesState>
     counts(): Promise<PictureCounts>
+    /** Removes every kept picture (the Data panel's "Clear pictures"); the counts after. */
+    clear(): Promise<PictureCounts>
     onChanged(listener: (state: PicturesState) => void): () => void
   }
   /** The developer tools; only the mode itself works when it is off. */
@@ -322,5 +327,6 @@ export const IPC = {
   picturesState: 'pictures:state',
   picturesSet: 'pictures:set',
   picturesCounts: 'pictures:counts',
+  picturesClear: 'pictures:clear',
   picturesChanged: 'pictures:changed'
 } as const

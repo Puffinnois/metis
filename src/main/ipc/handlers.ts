@@ -82,6 +82,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.picturesState, (): PicturesState => ctx.pictures.state())
   ipcMain.handle(IPC.picturesSet, (_e, on: unknown): PicturesState => ctx.pictures.set(on === true))
   ipcMain.handle(IPC.picturesCounts, (): PictureCounts => ctx.pictures.counts())
+  ipcMain.handle(IPC.picturesClear, (): Promise<PictureCounts> => ctx.pictures.clear())
   // Every stats call names its league first; the renderer holds the current league in one place.
   ipcMain.handle(IPC.statsStatus, (_e, league: LeagueId): Promise<StatsStatus> =>
     readsFor(ctx, league).status()

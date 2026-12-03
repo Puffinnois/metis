@@ -13,7 +13,7 @@ import { registerDevHandlers } from '@main/dev/ipc'
 import { createDevMode } from '@main/dev/mode'
 import { registerIpcHandlers, type AppContext } from '@main/ipc/handlers'
 import { createChangeNotifier } from '@main/stats/changes'
-import { startStatsWorker } from '@main/stats/client'
+import { startStatsWorker, type StatsClient } from '@main/stats/client'
 import { createLeagueControl } from '@main/stats/leagueControl'
 import { installPictures, registerPictureScheme } from '@main/images/install'
 import { startLinksWorker } from '@main/stats/links/client'
@@ -155,8 +155,11 @@ app.whenReady().then(async () => {
       createChangeNotifier(() => mainWindow?.webContents.send(IPC.statsChanged, l.id))
     ])
   )
-  // A league's tables changing also tells the pictures, which read its addresses again (D57).
+  // A league's tables changing also tells the pictures, which read its addresses again (D57); a
+  // refresh that wrote rows hands them its worker for the logos while it still holds it.
   let picturesChanged: (league: LeagueId) => void = () => undefined
+  let picturesAfterWrite: (league: LeagueId, client: StatsClient) => Promise<unknown> = () =>
+    Promise.resolve()
   const statsChanged = (league: LeagueId): void => {
     notifiers.get(league)?.()
     picturesChanged(league)
@@ -170,15 +173,19 @@ app.whenReady().then(async () => {
     db,
     dataDir,
     // Each worker asks the league control for a turn before a heavy step (`turns.ts`, D22).
-    start: (league, turn) =>
-      startStatsWorker(
+    // Each open is logged: a worker opened for nothing (closed to free memory, D22) shows in the log.
+    start: (league, turn) => {
+      console.info(`stats: the ${league} worker opens`)
+      return startStatsWorker(
         { league, dataDir, tempDir: join(dataDir, 'stats-tmp', league) },
         () => statsChanged(league),
         undefined,
         undefined,
         turn
-      ),
+      )
+    },
     onChanged: statsChanged,
+    afterWrite: (league, client) => picturesAfterWrite(league, client),
     // The links file's own worker (D47), started when a league of a pair has refreshed or is read.
     startLinks: () => startLinksWorker({ dataDir, tempDir: linksTempDir(dataDir) })
   })
@@ -189,6 +196,8 @@ app.whenReady().then(async () => {
     onState: (state) => mainWindow?.webContents.send(IPC.picturesChanged, state)
   })
   picturesChanged = (league) => pictures.leagueChanged(league)
+  picturesAfterWrite = (league, client) =>
+    pictures.logosAfterRefresh(league, () => client.pictureAddresses('team', null))
   leagues.open()
   const closeStats = (): Promise<unknown> => leagues.close()
   const ctx: AppContext = {

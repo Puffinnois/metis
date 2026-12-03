@@ -1,6 +1,7 @@
 import type { LeagueId } from '@shared/leagues'
 import type { PictureCounts, PictureRequest, PicturesState } from '@shared/pictures'
 import type { StatsPictureAddress } from '@shared/stats/types'
+import { PICTURE_IDS_MAX } from '@main/stats/pictureReads'
 import type { ImageCache } from './cache'
 
 /**
@@ -14,8 +15,6 @@ export const SETTING_PICTURES = 'pictures'
 
 /** How long ids asked for together wait to be read in one worker request. */
 const BATCH_MS = 15
-/** How long after a league's tables change its logos are checked, so a refresh's steps settle. */
-export const LOGOS_AFTER_MS = 30_000
 
 export interface PicturesDeps {
   /** The build has pictures (`PICTURES_IN_BUILD`). */
@@ -23,11 +22,11 @@ export interface PicturesDeps {
   getSetting: () => string | null
   setSetting: (value: string) => void
   cache: ImageCache
-  /** Reads addresses through the league's worker. */
+  /** Reads addresses through the league's worker, at most `PICTURE_IDS_MAX` ids at once. */
   addresses: (
     league: LeagueId,
     kind: 'team' | 'player',
-    ids: string[] | null
+    ids: string[]
   ) => Promise<StatsPictureAddress[]>
   /** The league's registry entry for pictures. */
   league: (league: LeagueId) => { mark: string | null; logosAfterRefresh: boolean }
@@ -37,7 +36,6 @@ export interface PicturesDeps {
   shortestGap?: () => number | null
   log?: (message: string, err?: unknown) => void
   setTimer?: (fn: () => void, ms: number) => unknown
-  clearTimer?: (timer: unknown) => void
 }
 
 export interface Pictures {
@@ -45,10 +43,16 @@ export interface Pictures {
   set(on: boolean): PicturesState
   /** The picture's PNG bytes, or null and the fallback. */
   serve(request: PictureRequest): Promise<Buffer | null>
-  /** A league's tables changed: its addresses are read again, and a professional league's logos checked. */
+  /** A league's tables changed: its addresses are read again when next asked. */
   leagueChanged(league: LeagueId): void
-  /** Fetches the logos of every team of the league's latest season not yet kept; the number asked. */
-  prefetchLogos(league: LeagueId): Promise<number>
+  /**
+   * After a refresh that wrote rows, while the refresh still holds the league's worker: a professional
+   * league's logos not yet kept are queued, `read` reading every team's address through that worker.
+   * It never opens a worker itself. The number queued.
+   */
+  logosAfterRefresh(league: LeagueId, read: () => Promise<StatsPictureAddress[]>): Promise<number>
+  /** Removes every kept picture and remembered miss; the counts after. */
+  clear(): Promise<PictureCounts>
   counts(): PictureCounts
 }
 
@@ -60,16 +64,32 @@ interface Batch {
 export function createPictures(deps: PicturesDeps): Pictures {
   const log = deps.log ?? ((): void => undefined)
   const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
-  const clearTimer = deps.clearTimer ?? ((t) => clearTimeout(t as NodeJS.Timeout))
   // An id's address once read, null when it has none: `league/kind/id`.
   const known = new Map<string, string | null>()
   const batches = new Map<string, Batch>()
-  const logoTimers = new Map<LeagueId, unknown>()
   let served = 0
   let fallbacks = 0
 
   const on = (): boolean => deps.inBuild && deps.getSetting() !== 'off'
   const state = (): PicturesState => ({ on: on(), available: deps.inBuild })
+
+  /** Reads one batch's ids in turns of at most PICTURE_IDS_MAX; only a turn that answered marks its ids. */
+  const readBatch = async (
+    league: LeagueId,
+    kind: 'team' | 'player',
+    ids: string[]
+  ): Promise<void> => {
+    for (let i = 0; i < ids.length; i += PICTURE_IDS_MAX) {
+      const chunk = ids.slice(i, i + PICTURE_IDS_MAX)
+      try {
+        const rows = await deps.addresses(league, kind, chunk)
+        for (const id of chunk) known.set(`${league}/${kind}/${id}`, null)
+        for (const row of rows) known.set(`${league}/${kind}/${row.id}`, row.url)
+      } catch (err) {
+        log(`pictures: could not read the ${league} ${kind} addresses`, err)
+      }
+    }
+  }
 
   /** The address for one id, read with the others asked for within `BATCH_MS`. */
   const address = (
@@ -87,15 +107,9 @@ export function createPictures(deps: PicturesDeps): Pictures {
       batches.set(batchKey, fresh)
       setTimer(() => {
         batches.delete(batchKey)
-        const ids = [...fresh.ids]
-        deps
-          .addresses(league, kind, ids)
-          .then((rows) => {
-            for (const id of ids) known.set(`${league}/${kind}/${id}`, null)
-            for (const row of rows) known.set(`${league}/${kind}/${row.id}`, row.url)
-          })
-          .catch((err) => log(`pictures: could not read the ${league} ${kind} addresses`, err))
-          .finally(() => fresh.waiters.forEach((w) => w()))
+        void readBatch(league, kind, [...fresh.ids]).finally(() =>
+          fresh.waiters.forEach((w) => w())
+        )
       }, BATCH_MS)
     }
     batch.ids.add(id)
@@ -104,12 +118,17 @@ export function createPictures(deps: PicturesDeps): Pictures {
     })
   }
 
-  const prefetchLogos = async (league: LeagueId): Promise<number> => {
-    if (!on()) return 0
-    const rows = await deps.addresses(league, 'team', null)
+  const logosAfterRefresh = async (
+    league: LeagueId,
+    read: () => Promise<StatsPictureAddress[]>
+  ): Promise<number> => {
+    if (!on() || !deps.league(league).logosAfterRefresh) return 0
+    const rows = await read()
     let asked = 0
     for (const row of rows) {
       known.set(`${league}/team/${row.id}`, row.url)
+      // Turned off while the addresses were read, or meanwhile: nothing more is queued.
+      if (!on()) break
       if (deps.cache.has(row.url, 'm')) continue
       asked += 1
       // A page's size brings the row's with it, in one request.
@@ -117,6 +136,31 @@ export function createPictures(deps: PicturesDeps): Pictures {
     }
     log(`pictures: ${league} logos after a refresh: ${rows.length} teams, ${asked} to fetch`)
     return asked
+  }
+
+  const counts = (): PictureCounts => {
+    const c = deps.cache.counts()
+    return {
+      requests: c.requests,
+      ok: c.ok,
+      notModified: c.notModified,
+      notFound: c.notFound,
+      refused: c.refused,
+      redirected: c.redirected,
+      broken: c.broken,
+      failed: c.failed,
+      notAllowed: c.notAllowed,
+      bytesIn: c.bytesIn,
+      shortestGapMs: deps.shortestGap?.() ?? null,
+      served,
+      fallbacks,
+      cacheFiles: c.cacheFiles,
+      cacheBytes: c.cacheBytes,
+      capBytes: c.capBytes,
+      evicted: c.evicted,
+      heldUntil: c.heldUntil,
+      stopped: c.stopped
+    }
   }
 
   return {
@@ -139,51 +183,28 @@ export function createPictures(deps: PicturesDeps): Pictures {
         request.kind === 'league'
           ? deps.league(request.league).mark
           : await address(request.league, request.kind, request.id)
-      if (!url) return none()
+      // Turned off while the address was read: nothing is fetched.
+      if (!url || !on()) return none()
       const bytes = await deps.cache.get(url, request.kind, request.size, 'now').catch((err) => {
         log('pictures: the cache failed', err)
         return null
       })
-      if (!bytes) return none()
+      if (!bytes || !on()) return none()
       served += 1
       return bytes
     },
 
     leagueChanged(league) {
       for (const key of [...known.keys()]) if (key.startsWith(`${league}/`)) known.delete(key)
-      if (!deps.league(league).logosAfterRefresh || !on()) return
-      const was = logoTimers.get(league)
-      if (was !== undefined) clearTimer(was)
-      logoTimers.set(
-        league,
-        setTimer(() => {
-          logoTimers.delete(league)
-          prefetchLogos(league).catch((err) => log(`pictures: the ${league} logos failed`, err))
-        }, LOGOS_AFTER_MS)
-      )
     },
 
-    prefetchLogos,
+    logosAfterRefresh,
 
-    counts() {
-      const c = deps.cache.counts()
-      return {
-        requests: c.requests,
-        ok: c.ok,
-        notFound: c.notFound,
-        refused: c.refused,
-        broken: c.broken,
-        failed: c.failed,
-        bytesIn: c.bytesIn,
-        shortestGapMs: deps.shortestGap?.() ?? null,
-        served,
-        fallbacks,
-        cacheFiles: c.cacheFiles,
-        cacheBytes: c.cacheBytes,
-        capBytes: c.capBytes,
-        evicted: c.evicted,
-        heldUntil: c.heldUntil
-      }
-    }
+    async clear() {
+      await deps.cache.clear()
+      return counts()
+    },
+
+    counts
   }
 }
