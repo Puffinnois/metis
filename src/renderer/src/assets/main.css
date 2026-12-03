@@ -823,3 +823,27 @@ html[data-dev-capture] [data-dev-overlay] {
 :root.dark {
   --lg-pick-wash: 18%;
 }
+
+/* T1907: a league's own face on one element, whatever league is on screen. The Favourites page
+   heads each league's section in that league's display type; the neutral style keeps one face. */
+:root:not([data-league-styles='off']) [data-lg-face='nba'] {
+  --lg-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+}
+:root:not([data-league-styles='off']) [data-lg-face='wnba'] {
+  --lg-display: 'Archivo Variable', 'Arial Black', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-stretch: 125%;
+  --lg-display-tracking: 0.1em;
+  --lg-display-case: uppercase;
+}
+:root:not([data-league-styles='off']) :is([data-lg-face='ncaam'], [data-lg-face='ncaaw']) {
+  --lg-display: 'Graduate', 'Rockwell', serif;
+  --lg-display-weight: 400;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+}
