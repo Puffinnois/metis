@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import {
   DEFAULT_LEAGUE,
   isLeagueId,
+  LEAGUE_KEY,
   leagueOf,
   PER_MINUTE,
   type League,
@@ -14,7 +15,7 @@ import {
  * league (season labels, per-minute modes, season types) reads it from the registry through here.
  * The league menu beside the mark calls `setLeague`, and the choice is kept across launches.
  */
-const KEY = 'metis.league'
+const KEY = LEAGUE_KEY
 
 /**
  * The league left on screen at the last launch; the NBA when none is saved, the saved one is not in

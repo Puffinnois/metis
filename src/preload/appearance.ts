@@ -8,6 +8,7 @@ import {
   type AppliedAppearance,
   type StoredAppearance
 } from '@shared/appearance'
+import { DEFAULT_LEAGUE, isLeagueId, LEAGUE_KEY } from '@shared/leagues'
 
 /*
  * The page's DOM, as far as this needs it. The preload's types are Node's, without the DOM's, and
@@ -30,8 +31,10 @@ interface Page {
   }
 }
 
-function apply(root: Root, a: AppliedAppearance): void {
+function apply(root: Root, a: AppliedAppearance, league: string): void {
   root.classList.toggle('dark', a.dark)
+  // The league's style is keyed on it too; without it the first frames paint the neutral style.
+  root.setAttribute('data-league', league)
   for (const [name, value] of Object.entries(rootAttributes(a))) {
     if (value === null) root.removeAttribute(name)
     else root.setAttribute(name, value)
@@ -55,15 +58,18 @@ export function appearanceAtStart(): StoredAppearance {
       dark: page.matchMedia('(prefers-color-scheme: dark)').matches,
       reducedMotion: page.matchMedia('(prefers-reduced-motion: reduce)').matches
     })
+    const saved = page.localStorage.getItem(LEAGUE_KEY)
+    // As the renderer does, the default league when nothing valid is saved.
+    const league = isLeagueId(saved) ? saved : DEFAULT_LEAGUE
     const root = page.document.documentElement
-    if (root) apply(root, applied)
+    if (root) apply(root, applied, league)
     else {
       // A mutation's callback runs before the next paint, so the root is marked before the first.
       const watch = new page.MutationObserver(() => {
         const made = page.document.documentElement
         if (!made) return
         watch.disconnect()
-        apply(made, applied)
+        apply(made, applied, league)
       })
       watch.observe(page.document, { childList: true })
     }

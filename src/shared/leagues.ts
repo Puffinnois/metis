@@ -1488,6 +1488,12 @@ export function gamesToQualifyIn(league: League, teamGames: number, minimum: num
   return Math.round((teamGames * minimum) / league.minimumsGames)
 }
 
+/**
+ * Where the league left on screen is kept, in the page's local storage: the renderer writes it, and
+ * the preload reads it to mark the page's root before the first paint (D58).
+ */
+export const LEAGUE_KEY = 'metis.league'
+
 export const isLeagueId = (value: unknown): value is LeagueId =>
   typeof value === 'string' && (LEAGUE_IDS as readonly string[]).includes(value)
 
