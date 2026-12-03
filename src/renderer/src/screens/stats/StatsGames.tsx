@@ -76,7 +76,7 @@ import {
 } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
 import { currentLeague, inLeague, seasonLabel } from '@/lib/stats/league'
-import type { GameType, StatsGame } from '@shared/stats/types'
+import type { GameType, StatsGame, StatsTeam } from '@shared/stats/types'
 
 /** A day's games on a date rail, and a game: its header, scores by period, comparison and box score. */
 export function StatsGames({
@@ -365,7 +365,7 @@ function GameBody({
   const { stored, system } = useAppearance()
   const applied = resolveAppearance(stored, system)
   const seasonTeams = seasonOf(data.seasons, game.season)?.teams ?? []
-  const teamOf = (id: string | null): object | undefined =>
+  const teamOf = (id: string | null): StatsTeam | undefined =>
     id === null ? undefined : seasonTeams.find((t) => t.id === id)
   const themes = gameSideThemes(
     { code: game.home.code, colours: pairOf(teamOf(game.home.id)) },
@@ -792,6 +792,10 @@ function HeaderSideCard({
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
   const league = currentLeague().id
+  // The name at 30 px where its longest word fits the room the side leaves it, smaller where not:
+  // a glyph of the widest display type (the WNBA’s, tracked) takes about 1.1 em.
+  const longest = Math.max(4, ...s.name.split(/\s+/).map((w) => w.length))
+  const nameSize = `min(30px, calc(100cqi / ${(longest * 1.1).toFixed(1)}))`
   return (
     <div
       data-game-side={home ? 'home' : 'away'}
@@ -805,7 +809,10 @@ function HeaderSideCard({
         <TeamLogo league={league} teamId={s.id} name={s.name} code={s.code} size={62} />
       </span>
       <span
-        className={cn('flex min-w-0 flex-1 flex-col gap-1.5', home ? 'items-end' : 'items-start')}
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-1.5 @container',
+          home ? 'items-end' : 'items-start'
+        )}
       >
         <span className="lg-display text-[13px] leading-none opacity-80">
           {home ? 'Home' : 'Away'}
@@ -818,12 +825,21 @@ function HeaderSideCard({
               type="button"
               title={`Open the ${s.name} dashboard`}
               onClick={() => s.id && onOpenTeam(s.id)}
-              className="lg-display min-w-0 cursor-pointer truncate text-[30px] leading-none uppercase hover:underline"
+              className={cn(
+                'lg-display line-clamp-2 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
+                home ? 'text-right' : 'text-left'
+              )}
+              style={{ fontSize: nameSize }}
             >
               {s.name}
             </button>
           ) : (
-            <span className="lg-display truncate text-[30px] leading-none uppercase">{s.name}</span>
+            <span
+              className="lg-display line-clamp-2 min-w-0 text-[30px] leading-[0.95] uppercase"
+              style={{ fontSize: nameSize }}
+            >
+              {s.name}
+            </span>
           )}
           <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
         </span>

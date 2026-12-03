@@ -5,6 +5,7 @@
  */
 import { gameColours, teamTheme, type ColourPair, type Intensity } from '@/lib/teamTheme'
 import type { LeagueId } from '@shared/leagues'
+import type { StatsTeam } from '@shared/stats/types'
 
 export type ClashRule = ReturnType<typeof gameColours>['rule']
 
@@ -20,19 +21,11 @@ export interface GameSideThemes {
   title: string | null
 }
 
-const NO_COLOURS: ColourPair = { primary: null, alternate: null }
-
-/**
- * A team's two colours, where the seasons read gives them (D56). Read loosely, so a team without the
- * fields, or a read that has not reached this screen, is a team with no colours.
- */
-export function pairOf(team: object | null | undefined): ColourPair {
-  if (!team) return NO_COLOURS
-  const t = team as { primary?: unknown; alternate?: unknown }
-  return {
-    primary: typeof t.primary === 'string' ? t.primary : null,
-    alternate: typeof t.alternate === 'string' ? t.alternate : null
-  }
+/** A team's two colours, as the seasons read gives them (D56): none where it has none. */
+export function pairOf(
+  team: Pick<StatsTeam, 'primary' | 'alternate'> | null | undefined
+): ColourPair {
+  return { primary: team?.primary ?? null, alternate: team?.alternate ?? null }
 }
 
 export function gameSideThemes(

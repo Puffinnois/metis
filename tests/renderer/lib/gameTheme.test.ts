@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { gameSideThemes, pairOf } from '@/lib/stats/gameTheme'
 
-const side = (code: string, primary: string | null, alternate: string | null = null) => ({
+const side = (
+  code: string,
+  primary: string | null,
+  alternate: string | null = null
+): { code: string; colours: { primary: string | null; alternate: string | null } } => ({
   code,
   colours: { primary, alternate }
 })
@@ -12,7 +16,7 @@ describe('a game’s sides in their colours (T1907)', () => {
       primary: '#007A33',
       alternate: '#BA9653'
     })
-    expect(pairOf({ id: '1' })).toEqual({ primary: null, alternate: null })
+    expect(pairOf({})).toEqual({ primary: null, alternate: null })
     expect(pairOf(undefined)).toEqual({ primary: null, alternate: null })
   })
 
