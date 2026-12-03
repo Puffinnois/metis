@@ -338,7 +338,7 @@ describe('the player dashboard', () => {
     expect(screen.getByText(/#77 · 6-7, 230 lb · Born Feb 28, 1999/)).toBeTruthy()
     const rail = within(screen.getByRole('complementary', { name: 'Players' }))
     expect(rail.getByRole('button', { name: /Jayson Tatum/ })).toBeTruthy()
-    expect(await screen.findByText('Percentile rankings')).toBeTruthy()
+    expect(await screen.findByText('At a glance')).toBeTruthy()
     expect(await screen.findByText('Career by season')).toBeTruthy()
   })
 

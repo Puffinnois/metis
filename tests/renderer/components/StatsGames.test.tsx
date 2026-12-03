@@ -282,7 +282,7 @@ describe('the games screen', () => {
     await openGames()
     await screen.findByRole('table', { name: 'BOS box score' })
     fireEvent.click(screen.getByRole('button', { name: 'Boston Celtics' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
   })
 
   it('opens a player from the box score', async () => {

@@ -244,7 +244,7 @@ async function openTeams(): Promise<void> {
     />
   )
   fireEvent.click(await screen.findByRole('button', { name: 'Teams' }))
-  await screen.findByRole('heading', { level: 1, name: 'OKC' })
+  await screen.findByRole('heading', { level: 1, name: 'Oklahoma City Thunder' })
 }
 
 beforeEach(() => {
@@ -271,10 +271,12 @@ describe('the team dashboard', () => {
     await openTeams()
     expect(await screen.findByText(/13th in the West · 5th in the Northwest/)).toBeTruthy()
     expect(await screen.findByText('1-1')).toBeTruthy()
-    expect(screen.getByText('+0.0'.replace('+', ''))).toBeTruthy()
+    // The 1.4 tiles' numbers, in the line under the band's record.
+    expect(screen.getByText(/0\.0 margin/)).toBeTruthy()
     const strip = within(screen.getByRole('list', { name: 'Results' }))
-    expect(strip.getByText('W 110–100')).toBeTruthy()
-    expect(strip.getByText('L 90–100')).toBeTruthy()
+    expect(strip.getByTitle('Open this game: W 110–100')).toBeTruthy()
+    expect(strip.getByText('110–100')).toBeTruthy()
+    expect(strip.getByTitle('Open this game: L 90–100')).toBeTruthy()
     expect(strip.getByText('Next')).toBeTruthy()
     for (const name of ['Overview', 'Offense', 'Defense', 'Players', 'Schedule']) {
       expect(screen.getByRole('tab', { name })).toBeTruthy()
@@ -287,7 +289,9 @@ describe('the team dashboard', () => {
     expect(history.getByText('Oklahoma City Thunder')).toBeTruthy()
     expect(history.getByText('Seattle SuperSonics')).toBeTruthy()
     fireEvent.click(history.getByRole('row', { name: /2007-08/ }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'SEA' })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Seattle SuperSonics' })
+    ).toBeTruthy()
     expect(await screen.findByText('1-0')).toBeTruthy()
     expect(screen.getByRole('combobox', { name: 'Season' })).toHaveProperty('value', '2008')
   })
@@ -351,7 +355,9 @@ describe('the team dashboard', () => {
   it('moves to the next team and to the leaderboards', async () => {
     await openTeams()
     fireEvent.click(screen.getByRole('button', { name: 'Next team' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'LAL' })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Los Angeles Lakers' })
+    ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Team leaderboards →' }))
     expect(await screen.findByRole('heading', { name: /team offense leaderboard/ })).toBeTruthy()
   })
@@ -387,7 +393,9 @@ describe('the standings', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Division' }))
     const division = within(await screen.findByRole('table', { name: 'Northwest standings' }))
     fireEvent.click(division.getByRole('row', { name: /Oklahoma City Thunder/ }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'OKC' })).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Oklahoma City Thunder' })
+    ).toBeTruthy()
   })
 
   it('says when they start', async () => {

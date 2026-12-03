@@ -516,20 +516,36 @@ export async function openStatsService(
                   max(game_date)::VARCHAR AS last_date, sum(box_games)::INTEGER // 2 AS games
            FROM team_game WHERE box_games > 0 GROUP BY 1, 2`
         )
-        const teams = await reader.all<{
+        type TeamRow = {
           season: number
           team_id: number
           code: string
           name: string
           conference: string | null
           division: string | null
-        }>(
-          // A college league's pickers list its Division I teams (D40): the 300 and more schools
-          // outside it are opponents in its games, not teams of its own.
-          `SELECT season, team_id, code, name, conference, division FROM team${
-            league.divisionIOnly ? ' WHERE division_i' : ''
-          } ORDER BY code`
-        )
+          primary_colour: string | null
+          alternate_colour: string | null
+        }
+        // A college league's pickers list its Division I teams (D40): the 300 and more schools
+        // outside it are opponents in its games, not teams of its own.
+        const teamsSql = (colours: boolean): string =>
+          `SELECT t.season, t.team_id, t.code, t.name, t.conference, t.division, ${
+            colours
+              ? 'a.primary_colour, a.alternate_colour'
+              : 'NULL::VARCHAR AS primary_colour, NULL::VARCHAR AS alternate_colour'
+          }
+           FROM team t${
+             colours
+               ? ' LEFT JOIN team_attributes a ON a.team_id = t.team_id AND a.season = t.season'
+               : ''
+           }${league.divisionIOnly ? ' WHERE t.division_i' : ''} ORDER BY t.code`
+        // Each team's two colours that season (D56), for the team's, its players' and its games' pages
+        // (T1902). A file built before the colours has no such columns, or no such table: it reads
+        // none, and a page then takes the league's colours. Asked in one read, with the plain one only
+        // when that fails, since a look at the file's columns first cost the read about 10 ms.
+        const teams = await reader
+          .all<TeamRow>(teamsSql(true))
+          .catch(() => reader.all<TeamRow>(teamsSql(false)))
         const bySeason = new Map<number, StatsSeason>()
         for (const r of held) {
           const s = bySeason.get(r.season) ?? {
@@ -544,7 +560,9 @@ export async function openStatsService(
                 code: t.code,
                 name: t.name,
                 conference: t.conference,
-                division: t.division
+                division: t.division,
+                primary: t.primary_colour || null,
+                alternate: t.alternate_colour || null
               }))
           }
           if (r.first_date < s.firstDate) s.firstDate = r.first_date

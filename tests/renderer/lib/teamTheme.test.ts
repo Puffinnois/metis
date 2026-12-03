@@ -202,7 +202,7 @@ describe('a team’s theme', () => {
     const t = teamTheme(NUGGETS, 'nba', 'dark', 'immersive')
     for (const v of Object.values(t.vars)) expect(v).not.toMatch(/in oklch/)
     expect(t.vars['--team-panel']).toMatch(
-      /^color-mix\(in oklab, #[0-9a-f]{6} var\(--tint-panel\), var\(--panel\)\)$/
+      /^color-mix\(in oklab, #[0-9a-f]{6} var\(--tint-panel\), var\(--base-panel\)\)$/
     )
     const tint = t.vars['--team-panel'].match(/#([0-9a-f]{6})/)?.[1] as string
     expect(hexLab(tint)[0]).toBeCloseTo(GROUNDS.dark.panel[0], 2)
@@ -228,6 +228,8 @@ describe('every team of every league, from a real load (D56)', () => {
           const at = `${primary}/${alternate} ${theme} ${intensity}`
           if (m.accent.ratio < GRAPHIC_MIN) failures.push(`${at} accent ${m.accent.ratio}`)
           if (m.ink.ratio < TEXT_MIN) failures.push(`${at} ink ${m.ink.ratio}`)
+          // The ink as a fill, under --on-team-ink: the tab, chip or mode that is on (T1906).
+          if (m.ink.on < TEXT_MIN) failures.push(`${at} on ink ${m.ink.on}`)
           if (m.second && m.second.ratio < GRAPHIC_MIN) failures.push(`${at} second`)
           if (m.fill.ratio < TEXT_MIN) failures.push(`${at} on fill ${m.fill.ratio}`)
           if (m.hero.ratio < HERO_NEAR) failures.push(`${at} hero ${m.hero.ratio}`)

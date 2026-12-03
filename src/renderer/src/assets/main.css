@@ -6,6 +6,8 @@
 @import '@fontsource/barlow-condensed/800.css';
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource/graduate/400.css';
+/* The team and player pages' rules (T1906), kept in their own file. */
+@import './pages.css';
 @custom-variant dark (&:is(.dark *));
 
 /*

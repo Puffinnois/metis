@@ -1,6 +1,7 @@
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import type { SectionView, StatLine } from '@/lib/stats/dashboard'
 import { heatColor } from '@/lib/stats/format'
+import { barTone } from '@/lib/stats/pageTheme'
 import { cn } from '@/lib/utils'
 
 /** A track, a fill to the percentile, the number in a pill. */
@@ -35,6 +36,49 @@ export function PercentileBar({
         {n}
       </div>
     </div>
+  )
+}
+
+/**
+ * The team and player pages' bar (T1906): the boards' look, in tokens only. `PercentileBar` above
+ * stays for Compare, which is not those pages'.
+ */
+export function GlanceBar({
+  percentile,
+  neutral
+}: {
+  percentile: number
+  neutral: boolean
+}): React.JSX.Element {
+  const n = Math.round(percentile)
+  const tone = barTone(n, neutral)
+  const fill = tone === 'good' ? 'var(--good)' : tone === 'bad' ? 'var(--bad)' : 'var(--fg-3)'
+  return (
+    <span
+      role="img"
+      aria-label={`${n} percentile`}
+      data-bar-tone={tone}
+      className="relative block h-2.5 rounded-[5px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--line)]"
+    >
+      <span
+        className="absolute inset-y-0 left-0 rounded-[5px]"
+        style={{ width: `${n}%`, backgroundColor: fill, backgroundImage: 'var(--lg-gloss)' }}
+      />
+      <span
+        className={cn(
+          'absolute top-1/2 flex h-5 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[10px] px-1 font-mono text-[11px] font-semibold',
+          tone === 'mid'
+            ? 'bg-panel text-fg shadow-[0_0_0_1px_var(--line),0_0_0_3px_var(--panel)]'
+            : 'text-on-pos shadow-[0_0_0_2px_var(--panel)]'
+        )}
+        style={{
+          left: `${Math.min(97, Math.max(3, n))}%`,
+          ...(tone !== 'mid' && { backgroundColor: fill, backgroundImage: 'var(--lg-gloss)' })
+        }}
+      >
+        {n}
+      </span>
+    </span>
   )
 }
 
@@ -75,7 +119,7 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
       {line.percentile !== null ? (
         <>
           <div className="px-[13px]">
-            <PercentileBar
+            <GlanceBar
               percentile={line.percentile}
               neutral={line.neutral ?? line.info?.direction === 'neutral'}
             />
@@ -113,9 +157,7 @@ export function StatSection({ section }: { section: SectionView }): React.JSX.El
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="m-0 text-[15px] leading-none font-semibold tracking-[-0.01em]">
-          {section.title}
-        </h2>
+        <h2 className="lg-display m-0 text-[16px] leading-none">{section.title}</h2>
         {section.note && (
           <span className="text-right text-[11.5px] leading-none text-fg-3">{section.note}</span>
         )}

@@ -319,8 +319,14 @@ export function PlayerRail({
                 onClick={() => onSelect(r.id)}
                 className={cn(
                   'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
-                  favouriteEdge(favourites.isFavourite('player', r.id)),
-                  on ? 'bg-sel' : 'hover:bg-hover'
+                  // The player on show: their team's tint and a 3px edge in its colour, the
+                  // favourite's gold kept just inside it. Its faint text steps up a shade, so it
+                  // keeps 4.5:1 on the tint.
+                  on
+                    ? favourites.isFavourite('player', r.id)
+                      ? 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt)),inset_5px_0_0_var(--fav)]'
+                      : 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt))]'
+                    : cn(favouriteEdge(favourites.isFavourite('player', r.id)), 'hover:bg-hover')
                 )}
               >
                 <span className="text-right font-mono text-[11.5px] text-fg-3">
