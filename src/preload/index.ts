@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type Api } from '@shared/ipc'
-import { appearanceAtStart } from './appearance'
+import { appearanceAtStart, appearanceKept } from './appearance'
 import type { LeagueId } from '@shared/leagues'
 import type { PicturesState } from '@shared/pictures'
 import type { UpdateState } from '@shared/types'
@@ -39,6 +39,7 @@ const api: Api = {
   },
   appearance: {
     initial: () => startingAppearance,
+    kept: () => appearanceKept(),
     set: (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch)
   },
   dev: {

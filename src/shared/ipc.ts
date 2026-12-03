@@ -78,6 +78,12 @@ export interface Api {
    */
   appearance: {
     initial(): StoredAppearance
+    /**
+     * What `metis.db` last answered the preload: the row it read at start (nothing chosen when it
+     * could not be read), or the row after 1.4's carried theme was kept. Unlike `initial`, never a
+     * carried theme that was not kept.
+     */
+    kept(): StoredAppearance
     /** Keeps the options given; what is kept after. */
     set(patch: AppearancePatch): Promise<StoredAppearance>
   }

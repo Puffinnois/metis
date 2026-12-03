@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog as DialogPrimitive, RadioGroup } from 'radix-ui'
 import { api } from '@/lib/api'
 import {
@@ -84,7 +84,9 @@ export function SettingsButton({ onOpenData }: { onOpenData: () => void }): Reac
 
 /**
  * A row of options as one radio group (Radix): one Tab stop, the arrow keys move and choose, the
- * checked option announced.
+ * checked option announced. Radix answers only a change of value, but an option never chosen shows
+ * its default checked, so a click (or Space) on the checked option writes it too: that is how the
+ * default is pinned.
  */
 function Segmented<T extends string>({
   label,
@@ -111,6 +113,9 @@ function Segmented<T extends string>({
         <RadioGroup.Item
           key={o}
           value={o}
+          onClick={() => {
+            if (o === value) onPick(o)
+          }}
           className="flex h-[30px] cursor-pointer items-center gap-[7px] rounded-[7px] px-3.5 font-medium text-fg-2 outline-offset-1 hover:text-fg data-[state=checked]:bg-panel data-[state=checked]:text-fg data-[state=checked]:shadow-[0_1px_2px_var(--shadow-c),0_0_0_1px_var(--line)]"
         >
           {icons && (
@@ -315,7 +320,12 @@ export function SettingsDialog({
   /** The control that opens it, which takes the focus back when it closes. */
   trigger?: React.ReactNode
 }): React.JSX.Element {
-  const { stored, system, set, notSaved } = useAppearance()
+  const { stored, system, set, notSaved, dismissNotSaved } = useAppearance()
+  // A "Not saved" line belongs to the visit it happened in: closed by Esc, the cross or the Data
+  // link (which closes it from outside), the dialog opens again without it.
+  useEffect(() => {
+    if (!open) dismissNotSaved()
+  }, [open, dismissNotSaved])
   const pictures = usePictures()
   const applied = resolveAppearance(stored, system)
   const motion = effectiveMotion(stored, system)
@@ -404,6 +414,10 @@ export function SettingsDialog({
                     <RadioGroup.Item
                       key={k}
                       value={k}
+                      // As in `Segmented`: a click on the shown option writes it.
+                      onClick={() => {
+                        if (on) set({ intensity: k })
+                      }}
                       className={cn(
                         'flex cursor-pointer flex-col gap-2 rounded-[12px] bg-panel px-1.5 pt-1.5 pb-2.5 text-left',
                         on ? 'shadow-[0_0_0_2px_var(--cobalt)]' : 'shadow-[0_0_0_1px_var(--line)]'

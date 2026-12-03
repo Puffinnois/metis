@@ -9,17 +9,18 @@ const row = vi.hoisted(() => ({
   motion: null,
   leagueStyles: null
 }))
+const invoke = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({
   ipcRenderer: {
     sendSync: () => ({ ...row }),
-    invoke: () => Promise.resolve()
+    invoke
   }
 }))
 
 // jsdom has no matchMedia; the system asks for light and full motion.
 window.matchMedia = ((query: string) => ({ matches: false, media: query })) as never
 
-const { appearanceAtStart } = await import('../../src/preload/appearance')
+const { appearanceAtStart, appearanceKept } = await import('../../src/preload/appearance')
 
 const root = document.documentElement
 
@@ -46,6 +47,18 @@ describe('the preload marks the root before the first paint (T1905)', () => {
     localStorage.setItem('metis.league', 'nfl')
     appearanceAtStart()
     expect(root.dataset.league).toBe('nba')
+  })
+
+  it('knows what metis.db answered: the carried theme only once it is kept (review of 181)', async () => {
+    row.theme = null
+    localStorage.setItem('metis.theme', 'dark')
+    invoke.mockRejectedValueOnce(new Error('database is locked'))
+    expect(appearanceAtStart().theme).toBe('dark')
+    await Promise.resolve()
+    expect(appearanceKept().theme).toBeNull()
+    invoke.mockImplementationOnce(async (_c: string, patch: object) => ({ ...row, ...patch }))
+    appearanceAtStart()
+    await vi.waitFor(() => expect(appearanceKept().theme).toBe('dark'))
   })
 
   it('names the theme drawn, Grey a light one without the class `dark` (T1911)', () => {

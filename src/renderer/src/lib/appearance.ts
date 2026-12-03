@@ -101,6 +101,8 @@ export interface AppearanceState {
   set(patch: AppearancePatch): void
   /** The last change that could not be kept, as the dialog says it ("Not saved: …"); null after one is. */
   notSaved: string | null
+  /** Clears the "Not saved" line: the dialog does when it closes, so it does not greet the next open. */
+  dismissNotSaved(): void
 }
 
 /**
@@ -124,7 +126,8 @@ export const AppearanceContext = createContext<AppearanceState>({
   stored: { theme: null, intensity: null, shine: null, motion: null, leagueStyles: null },
   system: { dark: false, reducedMotion: false },
   set: () => undefined,
-  notSaved: null
+  notSaved: null,
+  dismissNotSaved: () => undefined
 })
 
 export function useAppearance(): AppearanceState {

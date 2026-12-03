@@ -33,10 +33,14 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function open(onOpenData = vi.fn()): ReturnType<typeof vi.fn> {
+function open(
+  onOpenData = vi.fn(),
+  initial: StoredAppearance = NOTHING_CHOSEN,
+  keptAtStart?: () => StoredAppearance
+): ReturnType<typeof vi.fn> {
   render(
     <PicturesContext.Provider value={{ on: true, available: true }}>
-      <AppearanceProvider initial={NOTHING_CHOSEN}>
+      <AppearanceProvider initial={initial} keptAtStart={keptAtStart}>
         <SettingsButton onOpenData={onOpenData} />
       </AppearanceProvider>
     </PicturesContext.Provider>
@@ -120,6 +124,49 @@ describe('the Settings dialog (D58)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(root().getAttribute('data-intensity')).toBe('immersive')
+  })
+
+  it('writes the option shown checked when it is clicked, so a default can be chosen (review of 181)', () => {
+    open()
+    // Nothing chosen: Light, Vivid and the system's motion (full here) are shown checked.
+    fireEvent.click(screen.getByRole('radio', { name: /Light/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Vivid/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Full' }))
+    expect(setAppearance.mock.calls.map((c) => c[0])).toEqual([
+      { theme: 'light' },
+      { intensity: 'vivid' },
+      { motion: 'full' }
+    ])
+    // Another option is written once, not twice.
+    fireEvent.click(screen.getByRole('radio', { name: /Grey/ }))
+    expect(setAppearance.mock.calls.slice(3).map((c) => c[0])).toEqual([{ theme: 'grey' }])
+  })
+
+  it('opens again without the "Not saved" line of an earlier visit (review of 181)', async () => {
+    open()
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('restores only what metis.db answered, not a carried theme it never kept (review of 181)', async () => {
+    // 1.4's dark was carried on screen, but its keep failed: metis.db holds no theme.
+    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, () => ({ ...NOTHING_CHOSEN }))
+    expect(root().classList.contains('dark')).toBe(true)
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(root().classList.contains('dark')).toBe(false)
+    expect(root().getAttribute('data-intensity')).toBe('vivid')
   })
 
   it('puts only the latest change’s answer on screen', async () => {

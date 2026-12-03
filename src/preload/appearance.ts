@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron'
 import { IPC } from '@shared/ipc'
 import {
   LEGACY_THEME_KEY,
+  NOTHING_CHOSEN,
   resolveAppearance,
   rootAttributes,
   startingAppearance,
@@ -43,6 +44,17 @@ function apply(root: Root, a: AppliedAppearance, league: string): void {
   }
 }
 
+/** The row `metis.db` last answered the preload (see `Api.appearance.kept`). */
+let kept: StoredAppearance = { ...NOTHING_CHOSEN }
+const row = (r: StoredAppearance): StoredAppearance => ({
+  theme: r.theme,
+  intensity: r.intensity,
+  shine: r.shine,
+  motion: r.motion,
+  leagueStyles: r.leagueStyles
+})
+export const appearanceKept = (): StoredAppearance => ({ ...kept })
+
 /**
  * The Appearance options at start (D58), read from `metis.db` once and synchronously, with 1.4's
  * theme carried over from local storage the first time; and the document root given its marks the
@@ -52,9 +64,17 @@ function apply(root: Root, a: AppliedAppearance, league: string): void {
 export function appearanceAtStart(): StoredAppearance {
   const page = globalThis as unknown as Page
   const stored = startingAppearance(
-    () => ipcRenderer.sendSync(IPC.appearanceInitial) as AppearanceAtStart,
+    () => {
+      const read = ipcRenderer.sendSync(IPC.appearanceInitial) as AppearanceAtStart
+      if (read && !read.unreadable) kept = row(read)
+      return read
+    },
     () => page.localStorage.getItem(LEGACY_THEME_KEY),
-    (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch),
+    (patch) =>
+      ipcRenderer.invoke(IPC.appearanceSet, patch).then((answer: StoredAppearance) => {
+        kept = row(answer)
+        return answer
+      }),
     () => page.localStorage.removeItem(LEGACY_THEME_KEY)
   )
   try {
