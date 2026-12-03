@@ -591,6 +591,80 @@
   --fit-cobalt: 20%;
   --fit-bad: 16%;
 }
+/*
+ * The app's own screens (Settings; the Data panel and the first run in T1907) are Metis's, not a
+ * league's: inside `.metis-style` the accent, type and radius are the neutral ones in every league,
+ * while the surfaces and inks stay the league's, so the screen still sits in its page. The meaning
+ * colours keep the league's fits, which were measured on these same grounds; the accent has its own,
+ * `--metis-fit`, below.
+ */
+.metis-style {
+  --metis-fit: 0%;
+  --cobalt: color-mix(in oklab, var(--cobalt-base) calc(100% - var(--metis-fit)), var(--fg));
+  --on-cobalt: oklch(1 0 0);
+  --cobalt-soft: color-mix(in oklab, var(--cobalt-base) 9%, transparent);
+  --sel: color-mix(in oklab, var(--cobalt-base) 12%, var(--panel));
+  --lg-accent: var(--cobalt);
+  --lg-accent-ink: var(--cobalt);
+  --lg-on-accent: var(--on-cobalt);
+  --lg-second-ink: var(--cobalt);
+  --lg-display: var(--font-sans);
+  --lg-display-weight: 700;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: -0.01em;
+  --lg-display-case: none;
+  --lg-name-font: var(--font-sans);
+  --lg-name-weight: 600;
+  --lg-name-case: none;
+  --lg-radius: 12px;
+  --lg-pill: 8px;
+  --lg-skew: 0deg;
+  font-family: var(--font-sans);
+}
+.dark .metis-style {
+  --on-cobalt: oklch(0.16 0.03 262);
+  --cobalt-soft: color-mix(in oklab, var(--cobalt-base) 16%, transparent);
+  --sel: color-mix(in oklab, var(--cobalt-base) 20%, var(--panel));
+}
+/*
+ * The accent's fits inside `.metis-style`, measured in the built app (T1904) as the league fits were:
+ * the least that brings the Metis accent to 4.5:1 on the panel, the second panel and its soft tint,
+ * plus two points. Every case not listed reads 4.5:1 with none.
+ */
+:root:not(.dark)[data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive']
+  .metis-style {
+  --metis-fit: 10%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  )
+  .metis-style {
+  --metis-fit: 7%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive']
+  .metis-style {
+  --metis-fit: 13%;
+}
+:root:not(.dark):is([data-league='ncaam'], [data-league='ncaaw']):not(
+    [data-league-styles='off']
+  )[data-intensity='immersive']
+  .metis-style {
+  --metis-fit: 6%;
+}
+:root.dark[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive']
+  .metis-style {
+  --metis-fit: 15%;
+}
+:root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not(
+    [data-league-styles='off']
+  )[data-intensity='immersive']
+  .metis-style {
+  --metis-fit: 19%;
+}
+:root.dark[data-league-styles='off'][data-intensity='immersive'] .metis-style,
+:root.dark:not([data-league])[data-intensity='immersive'] .metis-style {
+  --metis-fit: 13%;
+}
 /* The league's hero band: flooded in Vivid and Immersive, a panel ruled in the accent in Subtle. */
 :root {
   --lg-hero-bg: var(--lg-hero-bg-vivid);

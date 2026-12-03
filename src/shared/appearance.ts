@@ -32,6 +32,14 @@ export type AppearancePatch = Partial<{
   leagueStyles: boolean
 }>
 
+/**
+ * What the main process answers at start: the row, or `unreadable` when `metis.db` could not be read,
+ * which is not the same as nothing chosen: nothing is carried over or written on it.
+ */
+export interface AppearanceAtStart extends StoredAppearance {
+  unreadable?: true
+}
+
 export const NOTHING_CHOSEN: StoredAppearance = {
   theme: null,
   intensity: null,
@@ -127,19 +135,30 @@ export function carriedTheme(stored: StoredAppearance, legacy: string | null): T
 }
 
 /**
- * The options at start: as kept, with 1.4's theme carried over when `metis.db` has none yet (kept
- * there at once, so it is carried only once). A read that fails starts from the defaults.
+ * The options at start: as kept, with 1.4's theme carried over when `metis.db` has none yet. The
+ * carried theme is kept there, and 1.4's key removed once that has been kept, so it is carried only
+ * once. A read that fails, or answers `unreadable`, starts from the defaults and carries nothing:
+ * the user may have chosen a theme that could not be read.
  */
 export function startingAppearance(
-  initial: () => StoredAppearance,
+  initial: () => AppearanceAtStart,
   legacy: () => string | null,
-  keep: (patch: AppearancePatch) => void
+  keep: (patch: AppearancePatch) => Promise<unknown>,
+  forget: () => void
 ): StoredAppearance {
-  let stored: StoredAppearance
+  let read: AppearanceAtStart
   try {
-    stored = initial()
+    read = initial()
   } catch {
-    stored = { theme: null, intensity: null, shine: null, motion: null, leagueStyles: null }
+    return { ...NOTHING_CHOSEN }
+  }
+  if (!read || read.unreadable) return { ...NOTHING_CHOSEN }
+  const stored: StoredAppearance = {
+    theme: read.theme,
+    intensity: read.intensity,
+    shine: read.shine,
+    motion: read.motion,
+    leagueStyles: read.leagueStyles
   }
   let old: string | null = null
   try {
@@ -149,7 +168,16 @@ export function startingAppearance(
   }
   const theme = carriedTheme(stored, old)
   if (theme === null) return stored
-  keep({ theme })
+  void keep({ theme }).then(
+    () => {
+      try {
+        forget()
+      } catch {
+        // The key stays; metis.db has a theme now, so it is never carried again.
+      }
+    },
+    () => undefined
+  )
   return withPatch(stored, { theme })
 }
 
