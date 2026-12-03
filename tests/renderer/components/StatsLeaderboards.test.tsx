@@ -232,9 +232,12 @@ describe('the scope bar', () => {
   it('reads a date range, inside the season', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), {
-      target: { value: 'dates' }
-    })
+    // The range is a switch of three (T1905): one click to any.
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Range' })).getByRole('radio', {
+        name: 'Dates'
+      })
+    )
     await waitFor(() => expect(lastQuery().scope.dates).toEqual(['2025-10-21', '2026-06-13']))
     const from = screen.getByLabelText('From date') as HTMLInputElement
     expect(from.min).toBe('2025-10-21')
@@ -245,9 +248,12 @@ describe('the scope bar', () => {
   it('reads the last N games, a player’s or their team’s', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), {
-      target: { value: 'last' }
-    })
+    // The range is a switch of three (T1905): one click to any.
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Range' })).getByRole('radio', {
+        name: 'Last games'
+      })
+    )
     await waitFor(() =>
       expect(lastPlayerQuery().scope).toMatchObject({ lastN: 10, lastNOf: 'appearances' })
     )

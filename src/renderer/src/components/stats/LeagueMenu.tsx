@@ -1,19 +1,46 @@
 import { useEffect, useRef } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { Check, ChevronDown } from 'lucide-react'
+import { LeagueMark } from '@/components/pictures/LeagueMark'
 import { downloadOf, leagueHolds, menuNote, useLeagueDownloads } from '@/lib/stats/downloads'
 import type { NavLocation } from '@/lib/navHistory'
 import { setLeague, useLeague } from '@/lib/stats/league'
 import { switchLine, switchTarget, useOfferedSwitch } from '@/lib/stats/leagueSwitch'
 import { cn } from '@/lib/utils'
-import { LEAGUE_IDS, LEAGUES, type LeagueId } from '@shared/leagues'
+import { LEAGUE_COLOURS, LEAGUE_IDS, LEAGUES, type LeagueId } from '@shared/leagues'
+
+/**
+ * A league's mark: the picture where ESPN has one, and for the colleges, which have none, the
+ * letters NCAA on a chip of the league's colour, as the design draws them (D58).
+ */
+function Mark({ id, size }: { id: LeagueId; size: number }): React.JSX.Element {
+  const l = LEAGUES[id]
+  if (!id.startsWith('ncaa')) return <LeagueMark league={id} name={l.name} size={size} />
+  return (
+    <span
+      role="img"
+      aria-label={l.name}
+      title={l.name}
+      className="inline-flex flex-none items-center justify-center text-white"
+      style={{
+        width: Math.round(size * 1.15),
+        height: Math.round(size * 0.77),
+        background: `#${LEAGUE_COLOURS[id].primary}`,
+        fontFamily: "'Graduate', serif",
+        fontSize: Math.max(7, Math.round(size * 0.35))
+      }}
+    >
+      NCAA
+    </span>
+  )
+}
 
 // The shell is built again for the league picked, so the menu's button is a new one: it takes the
 // focus back, and a keyboard user stays where they were.
 let refocus = false
 
 /**
- * The league menu beside the mark (D35): the league on screen by name, never by colour (D17), and
+ * The league menu beside the mark (D35): the league on screen by its mark and name (D58), and
  * every league in the registry, with a note on one that is off or has no tables built yet: its real
  * state, from the download setting. Picking one switches every screen to it. On a linked player's
  * page, the paired league opens that player's page there instead, and its item says so (T1304.4).
@@ -52,9 +79,10 @@ export function LeagueMenu({
           type="button"
           title="Switch league"
           aria-label={`League: ${league.name}`}
-          className="flex h-[26px] cursor-pointer items-center gap-1 rounded-[6px] border border-line px-2 text-[12.5px] leading-none font-semibold text-fg hover:bg-hover data-[state=open]:bg-hover"
+          className="flex h-8 cursor-pointer items-center gap-2 rounded-[var(--lg-pill)] border border-line bg-panel-2 pr-2 pl-1.5 text-[12.5px] leading-none font-semibold text-fg hover:bg-hover data-[state=open]:bg-hover"
         >
-          {league.name}
+          <Mark id={league.id} size={20} />
+          <span className="lg-display text-[13px]">{league.name}</span>
           <ChevronDown className="size-3.5 text-fg-3" aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>
@@ -63,7 +91,7 @@ export function LeagueMenu({
           align="start"
           sideOffset={6}
           collisionPadding={12}
-          className="z-50 flex min-w-[260px] flex-col rounded-[10px] bg-panel py-1 text-[12.5px] shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)]"
+          className="z-50 flex min-w-[300px] flex-col rounded-[var(--lg-radius)] bg-panel py-1 text-[12.5px] shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)]"
         >
           <DropdownMenu.Label className="px-3 pt-1.5 pb-1 text-[11px] font-medium text-fg-3">
             League
@@ -81,14 +109,15 @@ export function LeagueMenu({
                   value={id}
                   title={opens ? `Opens ${opens} in ${l.name}` : undefined}
                   className={cn(
-                    'flex h-9 cursor-pointer items-center gap-2.5 pr-3 pl-3 outline-none select-none',
+                    'flex h-12 cursor-pointer items-center gap-3 pr-3 pl-3 outline-none select-none',
                     'data-[highlighted]:bg-hover'
                   )}
                 >
-                  <span className="flex size-3.5 shrink-0 items-center justify-center">
-                    <DropdownMenu.ItemIndicator>
-                      <Check className="size-3.5 text-fg" />
-                    </DropdownMenu.ItemIndicator>
+                  <span
+                    aria-hidden="true"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-[var(--lg-pill)] bg-panel-2 shadow-[0_0_0_1px_var(--line-2)]"
+                  >
+                    <Mark id={id} size={26} />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                     <span className="leading-none font-semibold text-fg">{l.name}</span>
@@ -104,6 +133,11 @@ export function LeagueMenu({
                   {note !== null && (
                     <span className="shrink-0 text-[11px] leading-none text-fg-3">{note}</span>
                   )}
+                  <span className="flex size-3.5 shrink-0 items-center justify-center">
+                    <DropdownMenu.ItemIndicator>
+                      <Check className="size-3.5 text-cobalt" />
+                    </DropdownMenu.ItemIndicator>
+                  </span>
                 </DropdownMenu.RadioItem>
               )
             })}

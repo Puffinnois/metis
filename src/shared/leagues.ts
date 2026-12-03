@@ -1417,34 +1417,35 @@ export interface LeagueColours {
 
 /**
  * Each league's colours: a league-wide screen's, and those of a team with no colour of its own (D56).
- * PLACEHOLDERS: every value here came from third-party pages through the design canvas of
- * 2026-12-03 (D58) and none is confirmed; T1905 confirms or corrects each from a first-party page.
- * One value for both college leagues until T1905 gives the women's its own accent.
+ * T1905 read them on 2026-12-03 (docs/reference/league-styles.md says where): the colleges' blue is
+ * the NCAA's own, from its style guide; the NBA's and the WNBA's are still the design canvas's,
+ * because no page of the league's own that a plain request reaches states a value. The women's
+ * college accent is a stand-in until the owner rules on one.
  */
 export const LEAGUE_COLOURS: Record<LeagueId, LeagueColours> = {
   nba: {
     primary: 'c8102e',
     alternate: '1d428a',
     confirmed: false,
-    from: 'Design canvas, LeagueNBA board (third-party values)'
+    from: 'Design canvas, LeagueNBA board (third-party values); no first-party page states them'
   },
   wnba: {
     primary: 'ff5a1f',
     alternate: '111111',
     confirmed: false,
-    from: 'Design canvas, LeagueWNBA board (third-party values)'
+    from: 'Design canvas, LeagueWNBA board (third-party values); no first-party page states them'
   },
   ncaam: {
-    primary: '0a6fb7',
+    primary: '0077c8',
     alternate: null,
-    confirmed: false,
-    from: 'Design canvas, LeagueNCAA board (third-party values)'
+    confirmed: true,
+    from: 'NCAA style guide (ncaaorg.s3.amazonaws.com/about/d3/D3_StyleGuide.pdf): PMS 3005, read 2026-12-03'
   },
   ncaaw: {
-    primary: '0a6fb7',
+    primary: '6b3fa0',
     alternate: null,
     confirmed: false,
-    from: 'Design canvas, LeagueNCAA board (third-party values)'
+    from: "Design canvas, LeagueNCAA board: a stand-in until the women's accent is ruled on"
   }
 }
 

@@ -31,6 +31,15 @@ export function savedLeague(): LeagueId {
 }
 
 let current: League = leagueOf(savedLeague())
+
+/**
+ * Names the league on screen on <html> (`data-league`), which picks its style in `main.css` (D58).
+ * Set before the listeners run, so the new league's shell is first painted in its own style and the
+ * old one is never painted in the new (or the new in the old).
+ */
+export function applyLeague(id: LeagueId = current.id): void {
+  if (typeof document !== 'undefined') document.documentElement.dataset.league = id
+}
 const listeners = new Set<() => void>()
 
 export const currentLeague = (): League => current
@@ -44,6 +53,7 @@ export function setLeague(id: LeagueId): void {
   } catch {
     // The league still switches; it is only not remembered.
   }
+  applyLeague(id)
   for (const listener of listeners) listener()
 }
 
