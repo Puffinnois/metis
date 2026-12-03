@@ -15,7 +15,8 @@ import { column, inspect, modeSql, type Have } from './sql'
  *   roster lists them in: what changes by season (team, jersey, listed position, experience, a
  *   college player's class, height and weight that season), with the roster's line as published.
  * - `team_attributes`, one row per row of the `team` table (a team in a season): conference,
- *   division, city, arena, head coach and the first season in the data.
+ *   division, city, arena, head coach, the first season in the data, and the two colours ESPN gives
+ *   the team that season (D56).
  *
  * Text is trimmed and an empty text is NULL; a value no source holds is NULL, never a guess. Where two
  * sources publish the same fact the table keeps each beside the other (`_roster`, `_espn`) and the
@@ -24,7 +25,7 @@ import { column, inspect, modeSql, type Have } from './sql'
  */
 
 /** Bump when a table's columns or rules change, so the next refresh builds them with nothing downloaded. */
-export const ATTRIBUTES_VERSION = 2
+export const ATTRIBUTES_VERSION = 5
 
 export const ATTRIBUTE_TABLES = [
   'player_attributes',
@@ -42,6 +43,9 @@ const ESPN_ROSTERS = 'src_espn_rosters'
 const NCAA_ROSTERS = 'src_ncaa_team_rosters'
 const SCHEDULE = 'src_espn_schedule'
 const XWALK_TEAM = 'src_xwalk_team'
+const TEAM_BOX = 'src_espn_team_box'
+const TEAM_SEASON = 'src_espn_team_season'
+const STANDINGS = 'src_espn_standings'
 
 const firstOf = (have: Have, tables: readonly string[]): string | undefined =>
   tables.find((t) => have.tables.has(t))
@@ -556,6 +560,8 @@ export function teamAttributesSql(have: Have, league: League): string {
       : none({ team_id: 'BIGINT', season: 'INTEGER', city: 'VARCHAR' })
   const location = isCollege(league) ? 'NULL::VARCHAR' : 'l.location'
   const division1 = have.columns.get('team')?.has('division_i') ? 't.division_i' : 'NULL::BOOLEAN'
+  // The colours are ESPN's, joined by ESPN's team id: a `team` table without it reads them NULL.
+  const espnIds = have.columns.get('team')?.has('espn_team_id') === true
   return `CREATE OR REPLACE TABLE team_attributes AS
   WITH home AS (${home}),
   arena AS (
@@ -569,19 +575,123 @@ export function teamAttributesSql(have: Have, league: League): string {
     GROUP BY 1, 2
   ),
   coach AS (${coach}),
-  city AS (${city})
+  city AS (${city})${
+    espnIds
+      ? `,
+  colours AS (${coloursSql(have)}),
+  ${LENT_COLOURS}`
+      : ''
+  }
   SELECT t.team_id, t.season, t.code, t.name, t.conference, t.division,
          coalesce(c.city, ${location}) AS city,
          l.arena, p.arena_city, p.arena_state, p.arena_capacity,
          h.head_coach,
          min(t.season) OVER (PARTITION BY t.team_id) AS first_season,
-         ${division1} AS division_i
+         ${division1} AS division_i,
+         ${espnIds ? 'k.primary_colour, k.alternate_colour, k.colour_season' : 'NULL::VARCHAR AS primary_colour, NULL::VARCHAR AS alternate_colour, NULL::INTEGER AS colour_season'}
   FROM team t
   LEFT JOIN arena l ON l.team_id = t.team_id AND l.season = t.season
   LEFT JOIN place p ON p.team_id = t.team_id AND p.season = t.season
   LEFT JOIN coach h ON h.team_id = t.team_id AND h.season = t.season
   LEFT JOIN city c ON c.team_id = t.team_id AND c.season = t.season
+  ${espnIds ? 'LEFT JOIN kept k ON k.team_id = t.team_id AND k.season = t.season' : ''}
   ORDER BY t.team_id, t.season`
+}
+
+/**
+ * Where a team-season has no pair of its own, the pair of the same team's nearest season that has
+ * one (the manager's ruling of 2026-12-03). A season has none when no place gives it a primary, or
+ * when its pair is black on black (`000000/000000`): ESPN's filler for the NBA's games before 1999-2000
+ * and for Chicago's and Miami's until 2021-22, which would draw the Bulls of 1995-96 as a black team.
+ * A black primary with any other alternate is a real pair and stays (San Antonio), and so does an
+ * identical pair of another colour (Charlotte's 1d1060). The later season wins a tie. `colour_season`
+ * says which season's pair a row holds: its own, the one it was taken from, or NULL with no colour.
+ * A pair is borrowed only within one name (the manager's ruling of 2026-12-03): a team's colours
+ * belong to an identity, and the Washington Bullets in the Wizards' colours would be as wrong as a
+ * black Bulls. The team is the league's `team_id` under the `team` table's name for each season; a
+ * season with no name borrows nothing. A team-season with no season of its own under its name keeps
+ * what its own sources give (an alternate alone, or NULL).
+ */
+const LENT_COLOURS = `own AS (
+    SELECT t.team_id, t.season, t.name, k.primary_colour AS p, k.alternate_colour AS a,
+           coalesce(k.primary_colour IS NOT NULL
+             AND NOT (k.primary_colour = '000000' AND k.alternate_colour IS NOT DISTINCT FROM '000000'), false) AS mine
+    FROM team t LEFT JOIN colours k ON k.espn_team_id = t.espn_team_id AND k.season = t.season
+  ),
+  lent AS (
+    SELECT o.team_id, o.season, d.p, d.a, d.season AS colour_season
+    FROM own o JOIN own d ON d.team_id = o.team_id AND d.name = o.name AND d.mine AND NOT o.mine
+    QUALIFY row_number() OVER (
+      PARTITION BY o.team_id, o.season ORDER BY abs(d.season - o.season), d.season DESC) = 1
+  ),
+  kept AS (
+    SELECT o.team_id, o.season,
+           CASE WHEN l.team_id IS NULL THEN o.p ELSE l.p END AS primary_colour,
+           CASE WHEN l.team_id IS NULL THEN o.a ELSE l.a END AS alternate_colour,
+           CASE WHEN l.team_id IS NOT NULL THEN l.colour_season
+                WHEN o.p IS NOT NULL OR o.a IS NOT NULL THEN o.season END AS colour_season
+    FROM own o LEFT JOIN lent l ON l.team_id = o.team_id AND l.season = o.season
+  )`
+
+/** A published colour, six hex digits as ESPN writes them ("00471b", "0C479D"), lower-cased; else NULL. */
+const hex = (x: string): string =>
+  `CASE WHEN regexp_full_match(lower(trim(${x})), '[0-9a-f]{6}') THEN lower(trim(${x})) END`
+
+/**
+ * Each team's two colours by season (D56), as ESPN publishes them beside every team column. Three
+ * places carry them, read in this order (policy 5):
+ *
+ * 1. The games: the schedule's home and away colours and the team box score's, which agree on every
+ *    team-season of the 2026-12-03 load. They are written when the season's file is, so a team that
+ *    changed its colours has its old ones in its old seasons (Phoenix's 23006a to 29127a in 2022-23).
+ * 2. ESPN's team-season file, where no game carries a colour. It holds the colours of the day it was
+ *    written for every season it lists, not the season's own: it differs from the games for 213 of
+ *    the WNBA's 293 team-seasons, so it is read only where the games say nothing.
+ * 3. The standings, last.
+ *
+ * The pair is picked as published, never one colour from one row and the other from another: of the
+ * first place with a primary, the pair (primary, alternate) on most of its rows that season; a row
+ * with a primary and no alternate counts as its own pair, the primary alone. A tie goes to the smaller
+ * primary, then to a pair with an alternate, then to the smaller alternate, so two builds agree.
+ * Where no place has a primary, the most common alternate of the first place with one stands alone:
+ * the NBA's games before 1999-2000 carry an alternate but no primary. Such a season then takes another
+ * season's pair where the team has one (`LENT_COLOURS`). In the 2026-12-03 load every team-season has
+ * one pair per place but three (Utah's 2020-21 and 2021-22 and Orlando's 2020-21, whose alternate
+ * changed during the season).
+ */
+function coloursSql(have: Have): string {
+  const parts: string[] = []
+  const from = (rank: number, table: string, id: string, c: string, a: string): void => {
+    if (!have.tables.has(table)) return
+    parts.push(`SELECT ${rank} AS rank, ${column(have, table, 'x', id, 'BIGINT')} AS espn_team_id,
+      x.season AS season, ${hex(column(have, table, 'x', c, 'VARCHAR'))} AS c,
+      ${hex(column(have, table, 'x', a, 'VARCHAR'))} AS a FROM ${table} x`)
+  }
+  from(1, SCHEDULE, 'home_id', 'home_color', 'home_alternate_color')
+  from(1, SCHEDULE, 'away_id', 'away_color', 'away_alternate_color')
+  from(1, TEAM_BOX, 'team_id', 'team_color', 'team_alternate_color')
+  from(2, TEAM_SEASON, 'team_id', 'team_color', 'team_alternate_color')
+  from(3, STANDINGS, 'team_id', 'team_color', 'team_alternate_color')
+  if (parts.length === 0)
+    return none({
+      espn_team_id: 'BIGINT',
+      season: 'INTEGER',
+      primary_colour: 'VARCHAR',
+      alternate_colour: 'VARCHAR'
+    })
+  return `WITH feed AS (${parts.join(' UNION ALL ')}),
+    pairs AS (
+      SELECT espn_team_id, season, rank, c, a, count(*) AS n
+      FROM feed WHERE espn_team_id IS NOT NULL AND (c IS NOT NULL OR a IS NOT NULL)
+      GROUP BY ALL
+    ),
+    ranked AS (
+      SELECT *, row_number() OVER (
+        PARTITION BY espn_team_id, season
+        ORDER BY c IS NULL, rank, n DESC, c NULLS LAST, a IS NULL, a NULLS LAST) AS r
+      FROM pairs
+    )
+    SELECT espn_team_id, season, c AS primary_colour, a AS alternate_colour FROM ranked WHERE r = 1`
 }
 
 /** The tables the attributes cannot be built without: the identity tables. */

@@ -91,16 +91,31 @@ export async function seedProLeague(db: StatsDb): Promise<void> {
     (10, 2026, 2, 'Second Head', 'Head Coach', 2), (10, 2026, 1, 'First Head', 'Head Coach', 1),
     (10, 2026, 3, 'An Assistant', 'Assistant Coach', 3),
     (20, 2026, 4, 'Stand In', 'Interim Head Coach', 1)`)
+  // The colours as ESPN writes them: six hex digits, upper or lower case, beside each side (D56).
   await db.exec(`CREATE TABLE src_espn_schedule (season INTEGER, home_id INTEGER, neutral_site BOOLEAN,
     venue_full_name VARCHAR, venue_address_city VARCHAR, venue_address_state VARCHAR,
-    venue_capacity DOUBLE, home_location VARCHAR)`)
+    venue_capacity DOUBLE, home_location VARCHAR, home_color VARCHAR, home_alternate_color VARCHAR,
+    away_id INTEGER, away_color VARCHAR, away_alternate_color VARCHAR)`)
   await db.exec(`INSERT INTO src_espn_schedule VALUES
-    (2026, 1, false, 'Home Hall', 'Alphaville', 'AA', 18000, 'Alphaville'),
-    (2026, 1, false, 'Home Hall', 'Alphaville', 'AA', 18000, 'Alphaville'),
-    (2026, 1, false, 'Other Gym', 'Elsewhere', 'EE', 9000, 'Alphaville'),
-    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville'),
-    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville'),
-    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville')`)
+    (2026, 1, false, 'Home Hall', 'Alphaville', 'AA', 18000, 'Alphaville', 'C8102E', 'fdb927', 2, NULL, 'c4ced4'),
+    (2026, 1, false, 'Home Hall', 'Alphaville', 'AA', 18000, 'Alphaville', 'C8102E', 'fdb927', 2, 'not a colour', 'c4ced4'),
+    (2026, 1, false, 'Other Gym', 'Elsewhere', 'EE', 9000, 'Alphaville', 'c8102e', 'fdb927', NULL, NULL, NULL),
+    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', 'c8102e', 'fdb927', NULL, NULL, NULL),
+    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', NULL, NULL, NULL, NULL, NULL),
+    (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', NULL, NULL, NULL, NULL, NULL)`)
+  // The team box score, which agrees with the schedule on every team-season of a real load.
+  await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
+    team_alternate_color VARCHAR)`)
+  await db.exec(`INSERT INTO src_espn_team_box VALUES
+    (2026, 1, 'c8102e', 'FDB927'), (2026, 1, 'C8102E', 'fdb927'), (2026, 2, NULL, 'C4CED4')`)
+  // ESPN's team-season file, written with the colours of its day: read only where no game has one.
+  await db.exec(`CREATE TABLE src_espn_team_season (season INTEGER, team_id INTEGER, team_color VARCHAR,
+    team_alternate_color VARCHAR)`)
+  await db.exec(`INSERT INTO src_espn_team_season VALUES
+    (2025, 1, 'AAAAAA', NULL), (2026, 1, '111111', '222222')`)
+  await db.exec(`CREATE TABLE src_espn_standings (season INTEGER, team_id INTEGER, team_color VARCHAR,
+    team_alternate_color VARCHAR)`)
+  await db.exec(`INSERT INTO src_espn_standings VALUES (2026, 2, '000000', 'FFFFFF')`)
   await db.exec(
     `CREATE TABLE src_xwalk_team (season INTEGER, espn_team_id INTEGER, nba_team_city VARCHAR)`
   )

@@ -208,6 +208,83 @@ At the Stage 17 gate, 2026-11-30, on the load from nothing (`gate17-load`), ever
 - `check-stints.mjs`: the three metrics equal on 15,053 / 4,930 / 56,387 / 45,020 player-seasons; the colleges' rows equal to a recount on every row; time within 60 s of the box score 99.36 / 98.63 / 98.25 / 95.89 %.
 - `check-highs.mjs`: every high, threshold count, double-double and streak equal, none differing, blank, missing or extra (NBA regular season 108,890 highs, 109,551 thresholds, 84,270 streaks; NCAA Men every counted type 1,098,420, 1,189,955, 915,350).
 
+## Team colours and the theme (Stage 19, T1902)
+
+Measured on 2026-12-03 on a copy of the Stage 13 gate's four-league load (`gate13c`, loaded 2026-11-22), copy `~/.cache/metis-dev/t1902-colours`. Every team-season of every league each file holds (NBA 1993-94 to 2026-27, WNBA 1997 to 2026, the colleges 2021-22 to 2026-27), counted from `team_attributes` after the rebuild; the games from the `game` table, every type. `scripts/team-colours.mjs` reads them; `tests/renderer/lib/teamThemeReport.test.ts` measures them (run by hand, its header says how); `tests/renderer/lib/teamTheme.test.ts` checks every distinct colour pair of the load on every run (`tests/fixtures/team-colours.json`).
+
+**Where the colours come from.** ESPN's colours do change by season in the games' tables (Phoenix 23006a to 29127a in 2022-23, Miami 000000 to 98002e), and the schedule and the team box score agree on every team-season of the four leagues. ESPN's team-season file does not: it carries the colours of the day it was written into every season it lists, and differs from the games on 213 of the WNBA's 293 team-seasons both hold, so it is read only where no game has a colour (`team_attributes`, `stats-database.md`).
+
+| Team-seasons                         | NBA   | WNBA | NCAA Men | NCAA Women |
+| ------------------------------------ | ----- | ---- | -------- | ---------- |
+| In `team_attributes`                 | 1,005 | 380  | 4,287    | 3,760      |
+| Another season's pair (borrowed)     | 217   | 8    | 0        | 0          |
+| No colour                            | 0     | 43   | 1,158    | 533        |
+| One colour only                      | 4     | 12   | 935      | 1,125      |
+| Two, identical                       | 5     | 0    | 13       | 14         |
+| Two, near-identical (accents < 0.10) | 144   | 0    | 181      | 188        |
+| Division I with no colour            |       |      | 9        | 0          |
+| Teams (latest season) with no colour | 0     | 4    | 403      | 213        |
+
+Counted after the borrow (version 5, below). Before it the NBA had 170 team-seasons with one colour (every team of 1993-94 to 1998-99, whose games carry an alternate and no primary) and 56 identical (Chicago's and Miami's 000000/000000 and their like); the WNBA had 51 with no colour, its early seasons and folded teams. The colleges' are mostly teams outside Division I, which ESPN lists as opponents without colours.
+
+**One pair, not two modes.** A team-season takes the pair published in the most rows of its first source, as one row (the rule and its tie-break in `stats-database.md`). Three NBA team-seasons change their alternate during the season in the box scores: Utah's 2020-21 and 2021-22 and Orlando's 2020-21. Against the earlier pick, where each colour was the most common in its place apart, the pair rule changes no NBA, WNBA or NCAA Men team-season, and one NCAA Women team-season: Virginia's 2025-26, from 232d4b/232d4b to 232d4b/f84c1e. Step time with the pair rule: 268, 147, 619 and 529 ms.
+
+**Black, white and identical colours,** counted from the game tables (schedule and team box score), every season each file holds, by team-season:
+
+| Team-seasons in the game tables      | NBA   | WNBA | NCAA Men | NCAA Women |
+| ------------------------------------ | ----- | ---- | -------- | ---------- |
+| All                                  | 1,070 | 424  | 4,287    | 3,745      |
+| A primary or alternate 000000/ffffff | 253   | 37   | 1,376    | 1,558      |
+| Primary and alternate identical      | 56    | 0    | 13       | 14         |
+| Identical and black or white         | 51    | 0    | 0        | 0          |
+
+The NBA's identical black pairs are Chicago's and Miami's 000000/000000 in every season from 1999-2000 to 2021-22, and Portland's in 1999-2000, 2000-01 and 2019-20 to 2021-22. Those three teams' games publish red from 2022-23 (Chicago ce1141, Miami 98002e, Portland e03a3e) with black as the alternate. The manager ruled those black-on-black pairs ESPN's filler (2026-12-03): `team_attributes` gives such a season another season's pair (below), and the source tables keep them as published. A black primary with another alternate is a real pair and stays. Black primaries elsewhere in the NBA are San Antonio's and, for some seasons, Brooklyn's, Philadelphia's (000000/f1f2f3 in 2001-02 to 2018-19, and 000000/e01234) and Utah's 2023-24 and 2024-25. White appears only as an alternate (Boston, Brooklyn, New Jersey). The identical non-black pairs are Charlotte's 1d1060 in 2019-20 to 2021-22, Golden State's 1d428a and Utah's fff21f in 2022-23. In the WNBA, black is an alternate (Golden State, Las Vegas, New York, Portland) or a primary with a silver alternate (Las Vegas 2018 to 2022, San Antonio 2003 to 2017); none is identical. The colleges' identical pairs are Minnesota's 981a31 in 2021-22 (and 2022-23 for the women), San Diego's 2f99d4 and Wright State's cba052 in every season.
+
+**A season without a pair of its own** (no primary after the three places, or black on black) takes the pair of the nearest season in which the same team has the same name and a pair of its own, the later on a tie, and `colour_season` names the season it was published for (`stats-database.md`). A pair never crosses a change of name (the manager's ruling of 2026-12-03). Rebuilt at version 5 on the copy, the step took 271, 150, 605 and 594 ms.
+
+| Team-seasons                   | NBA | WNBA | NCAA Men | NCAA Women |
+| ------------------------------ | --- | ---- | -------- | ---------- |
+| Borrowed                       | 217 | 8    | 0        | 0          |
+| Left without because of a name | 4   | 10   | 0        | 5          |
+
+The gap in seasons, NBA: 1 to 6 seasons for 169 (31, 30, 28, 28, 26, 26), 7 and 8 for 3 each, 9 to 29 for 2 each; the largest is 29, Chicago's and Miami's 1993-94, which take their 2022-23 pair. WNBA: 1 to 7 seasons (2, 1, 1, 1, 1, 1, 1).
+
+The NBA's, by team, with the season the pair is taken from: every team of 1993-94 to 1998-99 takes its 1999-2000 pair (Atlanta, Boston, Charlotte Hornets, Cleveland, Dallas, Denver, Detroit, Golden State, Houston, Indiana, the Clippers, the Lakers, Milwaukee, Minnesota, New Jersey, New York, Orlando, Philadelphia, Phoenix, Sacramento, San Antonio, Seattle, Utah, the Washington Wizards of 1997-98 and 1998-99; and Toronto and Vancouver, whose first season is 1995-96), but Chicago and Miami, whose 1993-94 to 2021-22 all take 2022-23 (ce1141/000000, 98002e/000000), and Portland, whose 1993-94 to 2000-01 take 2001-02 (000000/bac3c9), 2019-20 takes 2018-19, and 2020-21 and 2021-22 take 2022-23 (e03a3e/000000).
+
+**Left without because of a name:** the Washington Bullets of 1993-94 to 1996-97 keep their own alternate, 002b5c, used as the primary (the Wizards' pair was the nearest); the WNBA's Orlando Miracle of 1999 to 2002 and Utah Starzz of 1997 to 2002 have no colour of their own and take the WNBA's (Connecticut's and San Antonio's pairs were the nearest); and five NCAA Women teams whose `team` row has no name in 2024-25 (William Woods, Stillman, Biola, Louisiana Christian and William Carey in their other seasons) borrow nothing, since a season with no name matches none. Vancouver and Memphis, Seattle and Oklahoma City, New Jersey and Brooklyn, and Charlotte and New Orleans borrowed nothing across their moves before the rule either.
+
+**Spelling variants.** No borrow is held apart by a spelling variant of one name: every team-season the name rule changed is one of the above, real renames and moves. One team's names that differ only in case, punctuation or spacing, or read alike (Jaro-Winkler over 0.9), are in `team` all the same: the NBA's Charlotte Bobcats and Hornets, the WNBA's San Antonio Silver Stars and Stars (both real names), and 178 men's and 127 women's college pairs, such as Miami (OH) RedHawks and Redhawks, or Hawai'i and Hawaiʻi Hilo Vulcans. None of those colleges borrows today; one that needed to would borrow only within one spelling.
+
+**The attribute step,** each league's whole step (three tables) timed twice on the copy, before (version 2) and after (version 3): NBA 262 and 213 ms, then 230 and 230; WNBA 156 and 108, then 130 and 111; NCAA Men 935 and 534, then 573 and 588; NCAA Women 618 and 533, then 560 and 570. The files' sizes did not change after a checkpoint: 5,338,836,992, 851,980,288, 4,308,086,784 and 4,085,002,240 bytes.
+
+**Contrast,** of every distinct colour pair (NBA 118, WNBA 31, NCAA Men 626, NCAA Women 596 before the borrow; 96, 31, 626 and 595 after it) in both themes and the three intensities: no failure. Checked: the accent 3:1 and its ink 4.5:1 against paper, panel and panel-2 as tinted; the second colour 3:1; the ink on the hero fill 4.5:1; the fill at least 1.4:1 from the page; the theme's three inks at 4.5:1 on the tinted surfaces (`--fg-3` reads 4.64:1 at the least, its value on the neutral surfaces). In Vivid, of the distinct pairs, the accent was moved on the dark theme for 75 NBA, 14 WNBA, 487 and 462 college pairs, and on the light one for 15, 5, 66 and 64; the hero was within 1.4:1 of the page, and lifted and edged, for 33, 3, 133 and 129 on the dark theme and 4, 1, 4 and 3 on the light one; the fill was moved so its ink reads for 6, 3, 20 and 18 (the same in both themes).
+
+**What the canvas's working rule got wrong, and what replaced it** (`project/HardCases.dc.html`, `Team.dc.html`, `Game.dc.html`):
+
+- **The accent was mixed toward white or black.** That drains the colour as it lifts it: a navy and a black become one grey on the dark theme, and with accents mixed that way the distance below caught 1,899 of the NBA's 3,883 pairings at the canvas's 0.12. The accent is now moved in oklab lightness alone, hue and chroma kept (cut only where the screen cannot show them), and written as a hex; every shade from it is still mixed in CSS in oklab.
+- **The accent was fitted against the panel only.** It is fitted against paper, panel and panel-2.
+- **The ink on the hero was the better of white and near-black, unchecked.** For 6 NBA, 3 WNBA and 38 college pairs neither reached 4.5:1 (a mid grey, some reds and oranges); the fill now moves the least step that lets one do.
+- **Immersive tinted the surfaces with the accent** (8 to 32 %). On a white or pale team's dark theme that took `--fg-3` to 3.17:1. Each surface is now tinted with the team's hue at the surface's own lightness (light 60/40/60/60 %, dark 50 % of paper, panel, panel-2, line), which changes its hue and not its lightness, so every ink keeps its contrast.
+- **The 1.4:1 for the hero** was kept: a band is a large surface, not a graphic needing 3:1, and the band within reach of the page is edged with the second colour, fitted to 3:1.
+
+**Two teams on one screen.** The distance is the Euclidean distance in oklab between the two primaries' accents, the least of the light and the dark theme's (a navy and a black are 0.26 apart on the light theme and under 0.10 on the dark). Pairings of colours over all games:
+
+| Pairings (games) under | NBA            | WNBA        | NCAA Men        | NCAA Women      |
+| ---------------------- | -------------- | ----------- | --------------- | --------------- |
+| All                    | 3,681 (45,602) | 485 (7,029) | 19,758 (37,118) | 18,857 (35,072) |
+| 0.06                   | 732 (9,113)    | 43 (829)    | 2,797 (5,482)   | 2,637 (5,032)   |
+| 0.08                   | 1,030 (12,239) | 69 (1,066)  | 3,933 (7,631)   | 3,691 (7,070)   |
+| **0.10**               | 1,342 (16,370) | 95 (1,698)  | 5,012 (9,671)   | 4,721 (9,066)   |
+| 0.12                   | 1,578 (19,065) | 119 (2,035) | 6,179 (11,858)  | 5,820 (11,184)  |
+
+**0.10 is the threshold** (`CLASH_DISTANCE`). Read on samples of every band: under 0.08 the pairs are the same colour to the eye (Golden State and Dallas's blues, 0.05; Seattle and Boston's greens, 0.06; Cleveland's wine and Houston's red in 2026-27, 0.07; Las Vegas and Portland in 2026, 0.02; Louisville and the Winthrop red, 0.04); from 0.08 to 0.10 they are close on one theme (Indiana's navy and Philadelphia's black, 0.09; Dallas's royal blue and Phoenix's purple, 0.08; Minnesota's blue and Utah's black in 2024-25, 0.10, on the dark theme). Above it they are told apart (New York's blue and Utah's purple in 2025-26, 0.12; Indiana and San Antonio, 0.11; Los Angeles and Toronto in the WNBA's 2026, 0.11), which the canvas's 0.12 would have swapped.
+
+What the rule did at 0.10, by pairing (NBA, WNBA, NCAA Men, NCAA Women), after the borrow: kept both 2,339, 390, 14,746, 14,136; the away side's alternate 1,126, 91, 4,111, 3,920; the home side's alternate where the away side has none that helps 180, 4, 753, 661; the away side in a neutral grey where neither has one 12, 0, 83, 69; unresolved, both kept and told apart by name and place, 24, 0, 65, 71. Before the borrow the NBA's were 2,460, 1,086, 182, 109 and 46. The NBA's 24 unresolved colour pairings, each listed by the first season it occurs, are navies and blues whose alternates are close too: in 1993-94 Golden State against the Bullets' 002b5c (both ways) and the Bullets against Sacramento; in 1995-96 Vancouver against Golden State, Sacramento, Utah and the Bullets, and Golden State, Utah and the Bullets against Vancouver; in 1997-98 the Wizards against Golden State and Vancouver (both ways) and Sacramento; in 2001-02 Atlanta against Indiana and San Antonio, and Indiana and San Antonio against Atlanta; in 2019-20 Memphis and Washington against Charlotte's 1d1060/1d1060, and Washington against Golden State; in 2022-23 Memphis against Golden State's 1d428a/1d428a and Sacramento. The home-alternate, neutral and unresolved steps are T1902's, not D56's.
+
+**Kept results.** `teamTheme` and `gameColours` keep each result by its inputs (the pair, theme and intensity; the two pairs), at most 4,096 of each, the oldest dropped first. Timed on the NBA's 118 distinct pairs in WSL, three runs: a theme 0.21 to 0.24 ms the first time and 0.001 ms after; a game 1.0 to 1.1 ms before the change, and over 1,000 games drawn from those pairs 0.10 ms a game the first time (its themes shared between games) and 0.001 ms after.
+
+**Not checked here:** any screen (T1905 to T1907 draw with these tokens); the league colours, which are the canvas's third-party values marked unconfirmed until T1905.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".
