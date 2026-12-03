@@ -314,7 +314,8 @@ describe('the image cache (D57)', () => {
   })
 
   it('drops what waits when pictures are turned off', async () => {
-    const pacer = createPacer({ concurrency: 1, gapMs: 50 })
+    // A long gap: the three behind the first are still waiting however slow the machine.
+    const pacer = createPacer({ concurrency: 1, gapMs: 5000 })
     const c = createImageCache({
       dir,
       fetcher: createImageFetcher({ origin: host.origin, userAgent: 'test' }),
@@ -337,10 +338,10 @@ describe('the image cache (D57)', () => {
     const c = cache({ log: (m) => said.push(m) })
     await c.init()
     chmodSync(dir, 0o500)
-    expect(await c.get(`${host.origin}/ok/w1.png`, 'team', 's', 'now')).toBeNull()
-    expect(await c.get(`${host.origin}/ok/w2.png`, 'team', 's', 'now')).toBeNull()
-    expect(hitsOf('/ok/w1.png')).toBe(1)
-    expect(hitsOf('/ok/w2.png')).toBe(0)
+    expect(await c.get(`${host.origin}/ok/unwritable-1.png`, 'team', 's', 'now')).toBeNull()
+    expect(await c.get(`${host.origin}/ok/unwritable-2.png`, 'team', 's', 'now')).toBeNull()
+    expect(hitsOf('/ok/unwritable-1.png')).toBe(1)
+    expect(hitsOf('/ok/unwritable-2.png')).toBe(0)
     expect(c.counts().stopped).toBe(true)
     expect(said.filter((m) => m.includes('no more pictures are fetched'))).toHaveLength(1)
   })
