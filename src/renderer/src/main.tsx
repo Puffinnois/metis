@@ -5,21 +5,11 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { AppearanceProvider } from './components/settings/AppearanceProvider'
 import { api } from './lib/api'
-import {
-  applyToRoot,
-  LEGACY_THEME_KEY,
-  resolveAppearance,
-  startingAppearance,
-  systemPrefs
-} from './lib/appearance'
+import { applyToRoot, resolveAppearance, systemPrefs } from './lib/appearance'
 
-// Before the first render, so the page never flashes other options; a 1.4 profile's theme is
-// carried into metis.db here, once.
-const initial = startingAppearance(
-  () => api.appearance.initial(),
-  () => localStorage.getItem(LEGACY_THEME_KEY),
-  (patch) => void api.appearance.set(patch).catch(() => undefined)
-)
+// The preload marked the root before the first paint and carried 1.4's theme over (D58); this marks
+// it again from the same options, in case the page started without the preload's marks.
+const initial = api.appearance.initial()
 applyToRoot(resolveAppearance(initial, systemPrefs()))
 
 createRoot(document.getElementById('root')!).render(

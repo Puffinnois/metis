@@ -5,6 +5,7 @@
 // steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {hover:"exact text"} {type:"text"}
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
+//        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -116,6 +117,20 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
       mobile: false
     })
   if (s.media) await send('Emulation.setEmulatedMedia', { features: s.media })
+  if (s.newDocument) {
+    await send('Page.enable', {})
+    console.log(
+      'newDocument',
+      JSON.stringify(
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: s.newDocument })
+      ).slice(0, 200)
+    )
+  }
+  if (s.reload)
+    console.log(
+      'reload',
+      JSON.stringify(await send('Page.reload', { ignoreCache: false })).slice(0, 200)
+    )
   if (s.wait) await sleep(s.wait)
   if (s.click)
     console.log(

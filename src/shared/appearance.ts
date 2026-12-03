@@ -58,3 +58,107 @@ export function cleanPatch(raw: unknown): AppearancePatch {
   if (typeof r.leagueStyles === 'boolean') out.leagueStyles = r.leagueStyles
   return out
 }
+
+/*
+ * The resolution, shared by the preload (which sets the document root as <html> is made, before the
+ * first paint) and the renderer (`lib/appearance.ts`, which keeps it current). The marks it gives
+ * are the contract with the league styles, listed at the top of `lib/appearance.ts`.
+ */
+
+export const DEFAULT_THEME: Exclude<ThemeChoice, 'system'> = 'light'
+export const DEFAULT_INTENSITY: IntensityChoice = 'vivid'
+export const DEFAULT_SHINE = true
+export const DEFAULT_LEAGUE_STYLES = true
+
+/** Where 1.4 kept its theme: the renderer's local storage, before the theme moved to `metis.db`. */
+export const LEGACY_THEME_KEY = 'metis.theme'
+
+/** What the system says, read from its media queries. */
+export interface SystemPrefs {
+  dark: boolean
+  reducedMotion: boolean
+}
+
+/** The options as applied: every one with a value, motion null while the system's is followed. */
+export interface AppliedAppearance {
+  dark: boolean
+  intensity: IntensityChoice
+  shine: boolean
+  motion: MotionChoice | null
+  leagueStyles: boolean
+}
+
+export function resolveAppearance(
+  stored: StoredAppearance,
+  system: SystemPrefs
+): AppliedAppearance {
+  const theme = stored.theme ?? DEFAULT_THEME
+  return {
+    dark: theme === 'system' ? system.dark : theme === 'dark',
+    intensity: stored.intensity ?? DEFAULT_INTENSITY,
+    shine: stored.shine ?? DEFAULT_SHINE,
+    motion: stored.motion,
+    leagueStyles: stored.leagueStyles ?? DEFAULT_LEAGUE_STYLES
+  }
+}
+
+/** The motion in effect: the one chosen, or the system's until then. */
+export function effectiveMotion(stored: StoredAppearance, system: SystemPrefs): MotionChoice {
+  return stored.motion ?? (system.reducedMotion ? 'reduced' : 'full')
+}
+
+/** The root's attributes for the applied options; a null removes the attribute. */
+export function rootAttributes(a: AppliedAppearance): Record<string, string | null> {
+  return {
+    'data-intensity': a.intensity,
+    'data-shine': a.shine ? 'on' : 'off',
+    'data-motion': a.motion,
+    'data-league-styles': a.leagueStyles ? 'on' : 'off'
+  }
+}
+
+/**
+ * The theme to carry over from 1.4's local storage, once: only while `metis.db` has none, and only
+ * a value 1.4 could have written. Null when there is nothing to carry.
+ */
+export function carriedTheme(stored: StoredAppearance, legacy: string | null): ThemeChoice | null {
+  if (stored.theme !== null) return null
+  return legacy === 'dark' || legacy === 'light' ? legacy : null
+}
+
+/**
+ * The options at start: as kept, with 1.4's theme carried over when `metis.db` has none yet (kept
+ * there at once, so it is carried only once). A read that fails starts from the defaults.
+ */
+export function startingAppearance(
+  initial: () => StoredAppearance,
+  legacy: () => string | null,
+  keep: (patch: AppearancePatch) => void
+): StoredAppearance {
+  let stored: StoredAppearance
+  try {
+    stored = initial()
+  } catch {
+    stored = { theme: null, intensity: null, shine: null, motion: null, leagueStyles: null }
+  }
+  let old: string | null = null
+  try {
+    old = legacy()
+  } catch {
+    // No storage: nothing to carry.
+  }
+  const theme = carriedTheme(stored, old)
+  if (theme === null) return stored
+  keep({ theme })
+  return withPatch(stored, { theme })
+}
+
+/** The nav's toggle: the other of the two themes as shown now, chosen outright. */
+export function toggledTheme(stored: StoredAppearance, system: SystemPrefs): 'light' | 'dark' {
+  return resolveAppearance(stored, system).dark ? 'light' : 'dark'
+}
+
+/** The stored options with a change applied, before the main process answers. */
+export function withPatch(stored: StoredAppearance, patch: AppearancePatch): StoredAppearance {
+  return { ...stored, ...patch }
+}

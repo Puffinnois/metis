@@ -72,8 +72,9 @@ export interface Api {
     onChanged(listener: (state: PicturesState) => void): () => void
   }
   /**
-   * The Appearance options (D58), kept in `metis.db`. `initial` answers at once, before the first
-   * render, so the window never paints with options it does not have.
+   * The Appearance options (D58), kept in `metis.db`. `initial` is what the preload read
+   * synchronously as the page started, and set on the root before the first paint; it does not
+   * change after, and the renderer keeps the current options itself.
    */
   appearance: {
     initial(): StoredAppearance
