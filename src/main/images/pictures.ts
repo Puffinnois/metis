@@ -15,6 +15,8 @@ export const SETTING_PICTURES = 'pictures'
 
 /** How long ids asked for together wait to be read in one worker request. */
 const BATCH_MS = 15
+/** How long the logo addresses after a refresh may take to read before the prefetch is skipped. */
+export const LOGO_READ_TIMEOUT_MS = 5000
 
 export interface PicturesDeps {
   /** The build has pictures (`PICTURES_IN_BUILD`). */
@@ -123,7 +125,22 @@ export function createPictures(deps: PicturesDeps): Pictures {
     read: () => Promise<StatsPictureAddress[]>
   ): Promise<number> => {
     if (!on() || !deps.league(league).logosAfterRefresh) return 0
-    const rows = await read()
+    const started = Date.now()
+    let rows: StatsPictureAddress[]
+    try {
+      rows = await new Promise<StatsPictureAddress[]>((resolve, reject) => {
+        setTimer(
+          () => reject(new Error(`no answer in ${LOGO_READ_TIMEOUT_MS / 1000} s`)),
+          LOGO_READ_TIMEOUT_MS
+        )
+        read().then(resolve, reject)
+      })
+    } catch (err) {
+      // Skipped: the logos come when first shown.
+      log(`pictures: the ${league} logo addresses could not be read after a refresh; skipped`, err)
+      return 0
+    }
+    const readMs = Date.now() - started
     let asked = 0
     for (const row of rows) {
       known.set(`${league}/team/${row.id}`, row.url)
@@ -134,7 +151,9 @@ export function createPictures(deps: PicturesDeps): Pictures {
       // A page's size brings the row's with it, in one request.
       void deps.cache.get(row.url, 'team', 'm', 'later').catch(() => null)
     }
-    log(`pictures: ${league} logos after a refresh: ${rows.length} teams, ${asked} to fetch`)
+    log(
+      `pictures: ${league} logos after a refresh: ${rows.length} teams, ${asked} to fetch, addresses read in ${readMs} ms`
+    )
     return asked
   }
 

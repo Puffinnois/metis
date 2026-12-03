@@ -33,8 +33,10 @@ export interface LeagueControlDeps {
   /** Tells the window a league's data or downloads changed. */
   onChanged: (league: LeagueId) => void
   /**
-   * After a refresh that wrote rows, with the league's worker still held: the pictures read its logo
-   * addresses then, so they never open or reopen a worker of their own (D57, D22).
+   * After a refresh that wrote rows, handed the refresh's own worker: the pictures read its logo
+   * addresses through it, so they never open or reopen a worker of their own (D57, D22). Not waited
+   * for: the window is told first. It holds the worker while it reads, so a heavy step's turn is given
+   * back once that read ends (the pictures give up after 5 s) or after FREE_WAIT_MS at the most.
    */
   afterWrite?: (league: LeagueId, client: StatsClient) => Promise<unknown>
   free?: (path: string) => number | null
@@ -202,12 +204,16 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
         const result = await client.refresh(options)
         const wrote = result.steps.some((s) => s.rowsWritten > 0)
         pool.refreshed(league, wrote)
+        deps.onChanged(league)
         if (wrote && deps.afterWrite) {
-          await deps
+          // Not waited for: it runs beside the links step, holding the worker only while it reads (the
+          // pictures give up after 5 s), so the window is told first and nothing reopens a worker.
+          const releasePictures = pool.hold(league)
+          void deps
             .afterWrite(league, client)
             .catch((err) => log(`the ${league} pictures after a refresh failed`, err))
+            .finally(releasePictures)
         }
-        deps.onChanged(league)
         told = true
         await linkAfter(league, client)
       } catch (err) {

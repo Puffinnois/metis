@@ -31,6 +31,8 @@ export const HOLD_MIN_MS = 60 * 60 * 1000
 export const HOLD_MAX_MS = 24 * 60 * 60 * 1000
 /** A kept picture older than this is asked for again, conditionally, when next shown. */
 export const RECHECK_AFTER_MS = 30 * 24 * 60 * 60 * 1000
+/** How long a failed rename waits before its one retry (a scanner may hold a new file a moment). */
+export const RENAME_RETRY_MS = 100
 /** How long the state file's writes wait to be gathered into one. */
 const SAVE_DELAY_MS = 1000
 
@@ -49,6 +51,8 @@ export interface ImageCacheOptions {
   pacer: Pacer
   /** False when nothing may be fetched (pictures off): checked before queuing and before sending. */
   fetching?: () => boolean
+  /** Renames a written file into place; tests make it fail. */
+  renameFile?: (from: string, to: string) => Promise<void>
   now?: () => number
   log?: (message: string, err?: unknown) => void
 }
@@ -138,6 +142,7 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
   const cap = options.capBytes ?? IMAGE_CACHE_CAP_BYTES
   const log = options.log ?? ((): void => undefined)
   const fetching = options.fetching ?? ((): boolean => true)
+  const renameFile = options.renameFile ?? rename
   const entries = new Map<string, Entry>()
   const misses = new Map<string, Miss>()
   const kept = new Map<string, Kept>()
@@ -240,11 +245,15 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
   }
 
   /**
-   * Writes one size under a name of its own and renames it into place. A rename that fails where the
-   * file already exists leaves that file standing as the kept one (on Windows a file open for reading
-   * cannot be renamed over). Any other failure stops fetching: the folder cannot be written.
+   * Writes one size under a name of its own and renames it into place, trying the rename once more
+   * after a moment. `written` when it landed; `existing` when it did not but the file was already
+   * there, which stands as the kept one (on Windows a file open for reading cannot be renamed over);
+   * false when nothing could be kept, which stops fetching: the folder cannot be written.
    */
-  const writeKept = async (name: string, bytes: Buffer): Promise<boolean> => {
+  const writeKept = async (
+    name: string,
+    bytes: Buffer
+  ): Promise<'written' | 'existing' | false> => {
     const path = join(options.dir, name)
     const temp = `${path}.${++tempSeq}.part`
     try {
@@ -254,20 +263,25 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
       stop('the pictures folder cannot be written', err)
       return false
     }
-    try {
-      await rename(temp, path)
-      register(name, bytes.length)
-      return true
-    } catch (err) {
-      await rm(temp, { force: true }).catch(() => undefined)
-      const there = await stat(path).catch(() => null)
-      if (there) {
-        register(name, there.size)
-        return true
+    let failure: unknown = null
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await renameFile(temp, path)
+        register(name, bytes.length)
+        return 'written'
+      } catch (err) {
+        failure = err
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, RENAME_RETRY_MS))
       }
-      stop('the pictures folder cannot be written', err)
-      return false
     }
+    await rm(temp, { force: true }).catch(() => undefined)
+    const there = await stat(path).catch(() => null)
+    if (there) {
+      register(name, there.size)
+      return 'existing'
+    }
+    stop('the pictures folder cannot be written', failure)
+    return false
   }
 
   /** Counts what a request came to; true when one was sent. */
@@ -319,7 +333,11 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
     }
   }
 
-  /** Writes the sizes made from an answer, the ones already kept left alone unless `replace`. */
+  /**
+   * Writes the sizes made from an answer, the ones already kept left alone unless `replace`. `kept`
+   * when the picture is on disk; `stale` when a replacement did not land over a file kept before,
+   * which then keeps its old record and waits like a failed check; false when nothing was kept.
+   */
   const keep = async (
     url: string,
     outcome: Extract<FetchOutcome, { kind: 'ok' }>,
@@ -327,10 +345,10 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
     sizes: PictureSize[],
     replace: boolean,
     gen: number
-  ): Promise<boolean> => {
+  ): Promise<'kept' | 'stale' | false> => {
     const base = baseName(url)
     const todo = replace ? sizes : sizes.filter((s) => !entries.has(`${base}-${s}.png`))
-    if (todo.length === 0) return true
+    if (todo.length === 0) return 'kept'
     const resized = options.resize(outcome.bytes, kind, todo)
     if (!resized || todo.some((s) => !resized[s])) {
       // Answered as an image but not one: the request counts as broken, not as a picture.
@@ -345,17 +363,26 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
     // Cleared while it was fetched: nothing of it is kept.
     if (gen !== generation || stopped) return false
     const written = new Set<string>()
+    let landed = true
     for (const size of todo) {
       const name = `${base}-${size}.png`
-      if (!(await writeKept(name, resized[size] as Buffer))) return false
+      const result = await writeKept(name, resized[size] as Buffer)
+      if (!result) return false
+      if (result === 'existing') landed = false
       written.add(name)
+    }
+    if (replace && !landed) {
+      // The old picture still stands: its old validators stay, so the next check fetches the new one.
+      recheckFailed.set(url, now())
+      await evict(written)
+      return 'stale'
     }
     if (replace || !kept.has(base)) {
       kept.set(base, { at: now(), etag: outcome.etag, lastModified: outcome.lastModified })
     }
     save()
     await evict(written)
-    return true
+    return 'kept'
   }
 
   /** Starts the one request for an address, open to the sizes asked until its answer is in. */
@@ -469,6 +496,7 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
         stop('the pictures folder cannot be read', err)
         return
       }
+      let changed = false
       try {
         const saved = JSON.parse(
           await readFile(join(options.dir, STATE_FILE), 'utf8')
@@ -476,14 +504,21 @@ export function createImageCache(options: ImageCacheOptions): ImageCache {
         if (typeof saved.heldUntil === 'number' && saved.heldUntil > now()) {
           heldUntil = Math.min(saved.heldUntil, now() + HOLD_MAX_MS)
         }
-        for (const [url, miss] of Object.entries(saved.misses ?? {})) misses.set(url, miss)
-        for (const [base, info] of Object.entries(saved.kept ?? {})) kept.set(base, info)
+        // A stamp later than now (a clock that was ahead) is brought back to now, and written back,
+        // so nothing waits for the clock to catch up.
+        for (const [url, miss] of Object.entries(saved.misses ?? {})) {
+          if (miss.at > now()) changed = true
+          misses.set(url, miss.at > now() ? { ...miss, at: now() } : miss)
+        }
+        for (const [base, info] of Object.entries(saved.kept ?? {})) {
+          if (info.at > now()) changed = true
+          kept.set(base, info.at > now() ? { ...info, at: now() } : info)
+        }
       } catch {
         // None yet, or unreadable: every address is tried again.
       }
       // A kept picture with no record (the state file lost or unreadable) starts its 30 days now, so
       // losing the state never asks for every picture again at once.
-      let changed = false
       for (const name of entries.keys()) {
         const base = name.slice(0, 24)
         if (!kept.has(base)) {

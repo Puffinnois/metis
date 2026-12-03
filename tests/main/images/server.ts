@@ -24,6 +24,23 @@ export function png(width = 64, height = 64, fill = 7): Buffer {
 
 export const PNG = png()
 
+/**
+ * A JPEG's start, an APP0 segment, then a baseline frame of the size given. `stray` puts a stray byte
+ * between the two, which a decoder skips but the header reader cannot read past.
+ */
+export function jpeg(width: number, height: number, stray = false): Buffer {
+  const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, ...Buffer.alloc(14)])
+  const sof = Buffer.alloc(19)
+  sof.writeUInt8(0xff, 0)
+  sof.writeUInt8(0xc0, 1)
+  sof.writeUInt16BE(17, 2)
+  sof.writeUInt8(8, 4)
+  sof.writeUInt16BE(height, 5)
+  sof.writeUInt16BE(width, 7)
+  const gap = stray ? Buffer.from([0x00]) : Buffer.alloc(0)
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, gap, sof, Buffer.alloc(10)])
+}
+
 export interface ImageHost {
   origin: string
   /** Requests received, by path, in order. */

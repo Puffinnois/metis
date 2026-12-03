@@ -9,14 +9,17 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   createImageCache,
+  FAILED_RETRY_MS,
   fileName,
   HOLD_MAX_MS,
   HOLD_MIN_MS,
   MISS_RETRY_MS,
   RECHECK_AFTER_MS,
+  RENAME_RETRY_MS,
   type Resizer
 } from '@main/images/cache'
 import { createImageFetcher } from '@main/images/fetch'
@@ -68,6 +71,7 @@ function cache(
     resizeBytes?: number
     resizeCalls?: PictureSize[][]
     fetching?: () => boolean
+    renameFile?: (from: string, to: string) => Promise<void>
     log?: (message: string) => void
   } = {}
 ): ReturnType<typeof createImageCache> {
@@ -78,6 +82,7 @@ function cache(
     resize: fakeResize(options.resizeBytes, options.resizeCalls),
     pacer: createPacer({ concurrency: 2, gapMs: 0 }),
     fetching: options.fetching,
+    renameFile: options.renameFile,
     now: () => clock,
     log: options.log
   })
@@ -347,6 +352,24 @@ describe('the image cache (D57)', () => {
     expect(said.filter((m) => m.includes('no more pictures are fetched'))).toHaveLength(1)
   })
 
+  it('tries a failed rename once more before stopping, so one held file stops nothing', async () => {
+    let failures = 1
+    const c = cache({
+      renameFile: async (from, to) => {
+        if (failures-- > 0) throw new Error('EBUSY: held by a scanner')
+        await rename(from, to)
+      }
+    })
+    await c.init()
+    const started = Date.now()
+    expect(await c.get(`${host.origin}/ok/held-once.png`, 'team', 's', 'now')).not.toBeNull()
+    expect(Date.now() - started).toBeGreaterThanOrEqual(RENAME_RETRY_MS - 5)
+    expect(c.counts().stopped).toBe(false)
+    expect(c.has(`${host.origin}/ok/held-once.png`, 's')).toBe(true)
+    expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([])
+    expect(await c.get(`${host.origin}/ok/held-after.png`, 'team', 's', 'now')).not.toBeNull()
+  })
+
   it('stops fetching when the folder cannot be made', async () => {
     const said: string[] = []
     const file = join(dir, 'a-file')
@@ -454,6 +477,85 @@ describe('a kept picture checked again after 30 days', () => {
     const s = readFileSync(join(dir, fileName(url(), 's')))
     expect(s[s.length - 1]).toBe(2)
     expect(c.counts()).toMatchObject({ cacheFiles: 2, cacheBytes: 200 })
+  })
+
+  it('keeps the old record when a new picture could not be renamed over the old, and checks again later', async () => {
+    const url = (): string => `${host.origin}/etag/face-e.png`
+    const path = '/etag/face-e.png'
+    let failing = false
+    let refused = 0
+    const c = cache({
+      renameFile: async (from, to) => {
+        if (failing) {
+          refused += 1
+          throw new Error('EPERM: open for reading')
+        }
+        await rename(from, to)
+      }
+    })
+    await c.init()
+    const old = await c.get(url(), 'player', 's', 'now')
+    await c.flushed()
+    const base = fileName(url(), 's').replace(/-s\.png$/, '')
+    const before = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).kept[base]
+    expect(before.etag).toBe('"v1"')
+    host.etag.version = 2
+    failing = true
+    clock += RECHECK_AFTER_MS + 1
+    expect(await c.get(url(), 'player', 's', 'now')).toEqual(old)
+    await vi.waitFor(() => expect(c.counts().ok).toBe(2))
+    // Both tries of the rename refused, and the new file given up.
+    await vi.waitFor(() => expect(refused).toBe(2))
+    await vi.waitFor(() => expect(readdirSync(dir).filter((f) => f.endsWith('.part'))).toEqual([]))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(await c.get(url(), 'player', 's', 'now')).toEqual(old)
+    await c.flushed()
+    // The old file stands, so its old validators and old stamp stay: not the new picture's.
+    expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).kept[base]).toEqual(before)
+    expect(c.counts().stopped).toBe(false)
+    // Not asked again within 10 minutes; after them, asked with the old validators: the new picture.
+    clock += FAILED_RETRY_MS - 1000
+    await c.get(url(), 'player', 's', 'now')
+    expect(hitsOf(path)).toBe(2)
+    failing = false
+    clock += 2000
+    await c.get(url(), 'player', 's', 'now')
+    await vi.waitFor(() => expect(c.counts().ok).toBe(3))
+    expect(c.counts().notModified).toBe(0)
+    await vi.waitFor(() => expect(c.get(url(), 'player', 's', 'now')).resolves.not.toEqual(old))
+    await c.flushed()
+    expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).kept[base]).toMatchObject({
+      at: clock,
+      etag: '"v2"'
+    })
+  })
+
+  it('brings a stamp later than now back to now when it starts (a clock that was ahead)', async () => {
+    const url = `${host.origin}/etag/face-f.png`
+    const missing = `${host.origin}/missing/ahead.png`
+    const c = cache()
+    await c.init()
+    await c.get(url, 'player', 's', 'now')
+    await c.flushed()
+    const base = fileName(url, 's').replace(/-s\.png$/, '')
+    const saved = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+    const ahead = clock + 365 * 24 * 60 * 60 * 1000
+    saved.kept[base].at = ahead
+    saved.misses = { [missing]: { at: ahead, kind: 'notFound' } }
+    writeFileSync(join(dir, 'state.json'), JSON.stringify(saved))
+    const again = cache()
+    await again.init()
+    await again.flushed()
+    const fixed = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+    expect(fixed.kept[base].at).toBe(clock)
+    expect(fixed.misses[missing].at).toBe(clock)
+    // Each waits from now, not from the year ahead.
+    clock += RECHECK_AFTER_MS + 1
+    await again.get(url, 'player', 's', 'now')
+    await vi.waitFor(() => expect(again.counts().notModified).toBe(1))
+    clock += MISS_RETRY_MS
+    await again.get(missing, 'team', 's', 'now')
+    expect(hitsOf('/missing/ahead.png')).toBe(1)
   })
 
   it('keeps the old picture when the check fails, and does not check again at once', async () => {

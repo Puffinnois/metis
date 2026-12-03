@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ImageCache } from '@main/images/cache'
-import { createPictures, type PicturesDeps } from '@main/images/pictures'
+import { createPictures, LOGO_READ_TIMEOUT_MS, type PicturesDeps } from '@main/images/pictures'
 import { PICTURE_IDS_MAX } from '@main/stats/pictureReads'
 import type { LeagueId } from '@shared/leagues'
 import type { PictureRequest } from '@shared/pictures'
@@ -212,6 +212,34 @@ describe('after a refresh', () => {
       'later'
     )
     expect(deps.addresses).not.toHaveBeenCalled()
+  })
+
+  it('gives up on a read that has not answered in 5 s, fetching nothing and saying so once', async () => {
+    const log = vi.fn()
+    const { deps, cache, timers } = setup({ log })
+    const hung = vi.fn(() => new Promise<{ id: string; url: string }[]>(() => undefined))
+    const pending = createPictures(deps).logosAfterRefresh('nba', hung)
+    expect(LOGO_READ_TIMEOUT_MS).toBe(5000)
+    expect(timers).toHaveLength(1)
+    timers.shift()?.()
+    expect(await pending).toBe(0)
+    expect(cache.asked).toEqual([])
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log.mock.calls[0][0]).toContain('could not be read after a refresh; skipped')
+  })
+
+  it('skips the logos when the read fails, and a slow read that answers in time is used', async () => {
+    const log = vi.fn()
+    const { deps, cache } = setup({ log })
+    const p = createPictures(deps)
+    expect(await p.logosAfterRefresh('nba', async () => Promise.reject(new Error('closed')))).toBe(
+      0
+    )
+    expect(log).toHaveBeenCalledTimes(1)
+    const slow = (): Promise<{ id: string; url: string }[]> =>
+      new Promise((resolve) => setTimeout(() => resolve(teams()), 30))
+    expect(await p.logosAfterRefresh('nba', slow)).toBe(2)
+    expect(cache.asked).toHaveLength(2)
   })
 
   it('leaves the colleges’ logos to be fetched when first shown, reading nothing', async () => {
