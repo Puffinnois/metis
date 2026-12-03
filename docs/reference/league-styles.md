@@ -43,17 +43,26 @@ Read on 2026-12-03 with a plain request, never through stats.nba.com and never w
 
 ## Contrast, measured
 
-Measured in the built app on 2026-12-03 (`scripts/drive.mjs`, the colours read from the rendered tokens, WCAG ratios): every league, both themes, the three intensities, styles on and off, 40 combinations. The smallest ratio of each pair:
+Measured in the built app on 2026-12-03 (`scripts/drive.mjs`, the colours read from the rendered tokens, WCAG ratios): every league, both themes, the three intensities, styles on and off, 48 combinations. The smallest ratio of each pair, over every combination:
 
-| Pair                                                   | Smallest           | Needs |
-| ------------------------------------------------------ | ------------------ | ----- |
-| Third ink on paper / panel / second panel              | 4.98 / 5.07 / 4.68 | 4.5   |
-| Second ink on panel                                    | 6.69               | 4.5   |
-| Accent ink on panel / paper (large figures, rules)     | 4.07 / 3.90        | 3     |
-| Second accent ("All →") on panel                       | 5.11               | 4.5   |
-| Text on the accent ("League leader", the range switch) | 4.70               | 4.5   |
-| Band text and sub-line on the band                     | 4.70 / 4.70        | 4.5   |
-| The figures switch's label on its fill                 | 4.70               | 4.5   |
-| NBA band text and sub-line on its navy                 | 11.66 / 7.39       | 4.5   |
+| Pair                                                                                  | Smallest     | Needs |
+| ------------------------------------------------------------------------------------- | ------------ | ----- |
+| Third ink on paper, panel, second panel                                               | 4.68         | 4.5   |
+| Second ink on panel                                                                   | 6.69         | 4.5   |
+| Accent ink (`--cobalt`, small text) on paper, panel, second panel and `--cobalt-soft` | 4.52         | 4.5   |
+| Large-figure accent (`--lg-accent-figure`, 18 px and up) on panel, paper              | 3.90         | 3     |
+| Second accent ("All →") on paper, panel, second panel                                 | 4.56         | 4.5   |
+| Green (`--good`) on paper, panel, second panel and `--good-s`                         | 4.59         | 4.5   |
+| Red (`--bad`) on paper, panel, second panel and `--bad-s`                             | 4.56         | 4.5   |
+| Amber (`--warn`) on paper, panel, second panel and `--warn-s`                         | 4.62         | 4.5   |
+| Favourite gold (`--fav`, the star) on paper, panel, second panel                      | 3.02         | 3     |
+| Text on the accent ("League leader", the range switch)                                | 4.70         | 4.5   |
+| Band text and sub-line on the band                                                    | 4.70 / 4.70  | 4.5   |
+| The figures switch's label on its fill                                                | 4.70         | 4.5   |
+| NBA band text and sub-line on its navy                                                | 11.66 / 7.39 | 4.5   |
+| First ink on the deepest heat shades, green / red                                     | 6.28 / 7.86  | 4.5   |
+| The faintest heat shades against the panel, green / red                               | 1.02 / 1.04  | —     |
 
 Two fixes came from the first measurement: the colleges' band sub-line went from `#EEF4FA` (4.24:1) to white, and Immersive's third ink was drawn nearer the first (it measured 3.61 to 4.38 on tinted surfaces).
+
+The review's measurement found the accent and the four meaning colours short of their ratio on the tinted surfaces, most of all in light Immersive, and the meaning colours short on their own soft tints. Each is now drawn toward the first ink by a fit, `--fit-cobalt`, `--fit-good`, `--fit-bad`, `--fit-warn` and `--fit-fav`, set per league, theme and intensity in `main.css`: the least that reaches the ratio on every ground, measured, plus two points. The neutral style (styles off, or no league) has its own fits. The second ink measured 3.61:1 on the deepest dark heat shade, so a shaded cell now always takes the first ink. The faintest shades (the 60th to 75th percentile, and the 25th to 40th) are barely apart from the panel in light Immersive; the figure is the content and the shade only a hint, so they are left as they are.

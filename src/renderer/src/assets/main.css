@@ -25,18 +25,18 @@
   --fg: oklch(0.19 0.012 255);
   --fg-2: oklch(0.42 0.014 255);
   --fg-3: oklch(0.54 0.014 255);
-  --cobalt: oklch(0.52 0.2 262);
+  --cobalt-base: oklch(0.52 0.2 262);
   --on-cobalt: oklch(1 0 0);
   --cobalt-soft: oklch(0.52 0.2 262 / 0.09);
-  --good: oklch(0.5 0.14 150);
-  --bad: oklch(0.53 0.19 25);
-  --warn: oklch(0.56 0.13 70);
+  --good-base: oklch(0.5 0.14 150);
+  --bad-base: oklch(0.53 0.19 25);
+  --warn-base: oklch(0.56 0.13 70);
   --good-s: oklch(0.5 0.14 150 / 0.13);
   --bad-s: oklch(0.53 0.19 25 / 0.12);
   --warn-s: oklch(0.56 0.13 70 / 0.14);
   /* Favourites (D49): one gold, a star's fill. Measured 3.66:1 on --panel, 3.59:1 on --paper, 3.15:1
      on --sel (WCAG's 3:1 for a graphic); yellower than --warn (hue 88 against 70). */
-  --fav: oklch(0.62 0.14 88);
+  --fav-base: oklch(0.62 0.14 88);
   --on-pos: oklch(0.99 0 0);
   --scrim: rgba(40, 28, 14, 0.32);
   --shadow-c: rgba(20, 30, 50, 0.12);
@@ -84,18 +84,18 @@
   --fg: oklch(0.96 0.004 255);
   --fg-2: oklch(0.77 0.01 255);
   --fg-3: oklch(0.62 0.012 255);
-  --cobalt: oklch(0.7 0.15 262);
+  --cobalt-base: oklch(0.7 0.15 262);
   --on-cobalt: oklch(0.16 0.03 262);
   --cobalt-soft: oklch(0.7 0.15 262 / 0.16);
-  --good: oklch(0.76 0.15 150);
-  --bad: oklch(0.72 0.17 25);
-  --warn: oklch(0.85 0.13 90);
+  --good-base: oklch(0.76 0.15 150);
+  --bad-base: oklch(0.72 0.17 25);
+  --warn-base: oklch(0.85 0.13 90);
   --good-s: oklch(0.76 0.15 150 / 0.15);
   --bad-s: oklch(0.7 0.17 25 / 0.16);
   --warn-s: oklch(0.85 0.13 90 / 0.15);
   /* 9.36:1 on --panel, 9.77:1 on --paper, 7.90:1 on --sel; deeper and more orange than --warn's pale
      yellow (hue 78 against 90, chroma 0.16 against 0.13). */
-  --fav: oklch(0.79 0.16 78);
+  --fav-base: oklch(0.79 0.16 78);
   --on-pos: oklch(0.16 0.01 60);
   --scrim: rgba(0, 0, 0, 0.55);
   --shadow-c: rgba(0, 0, 0, 0.5);
@@ -108,6 +108,24 @@
   --s1: #5d8ff2;
   --s2: #26a092;
   --s3: #e47fb8;
+}
+
+/*
+ * The accent and the meaning colours as drawn: each its base, drawn nearer the ink by a fit where a
+ * league's or an intensity's ground would take it under its contrast (T1905; 4.5:1 for text, 3:1 for
+ * the favourite's mark). With no fit set, each is its base exactly.
+ */
+:root {
+  --fit-cobalt: 0%;
+  --fit-fav: 0%;
+  --fit-good: 0%;
+  --fit-bad: 0%;
+  --fit-warn: 0%;
+  --cobalt: color-mix(in oklab, var(--cobalt-base) calc(100% - var(--fit-cobalt)), var(--fg));
+  --fav: color-mix(in oklab, var(--fav-base) calc(100% - var(--fit-fav)), var(--fg));
+  --good: color-mix(in oklab, var(--good-base) calc(100% - var(--fit-good)), var(--fg));
+  --bad: color-mix(in oklab, var(--bad-base) calc(100% - var(--fit-bad)), var(--fg));
+  --warn: color-mix(in oklab, var(--warn-base) calc(100% - var(--fit-warn)), var(--fg));
 }
 
 /*
@@ -199,6 +217,8 @@
   /* Rules and frames: the accent, except where a style keeps its structure in another colour. */
   --lg-structure: var(--lg-accent);
   --lg-on-accent: var(--on-cobalt);
+  /* Large figures only (26 px and up), held to 3:1: the accent unfitted. Never text under 18 px. */
+  --lg-accent-figure: var(--lg-accent-ink);
   --lg-accent-ink: var(--cobalt);
   --lg-second-ink: var(--cobalt);
   --lg-hue: var(--cobalt);
@@ -432,7 +452,7 @@
   --fg-3: var(--lg-fg-3);
   --hover: color-mix(in oklab, var(--lg-fg) 5%, var(--panel));
   --sel: color-mix(in oklab, var(--lg-accent-ink) 14%, var(--panel));
-  --cobalt: var(--lg-accent-ink);
+  --cobalt: color-mix(in oklab, var(--lg-accent-ink) calc(100% - var(--fit-cobalt)), var(--fg));
   --on-cobalt: var(--lg-on-accent-ink);
   --cobalt-soft: color-mix(in oklab, var(--lg-accent-ink) 12%, transparent);
 }
@@ -456,17 +476,118 @@
 }
 :root[data-league-styles='off'][data-intensity='immersive'],
 :root[data-intensity='immersive']:not([data-league]) {
-  --paper: color-mix(in oklab, var(--cobalt) var(--league-tint-paper), oklch(0.993 0.002 250));
-  --panel: color-mix(in oklab, var(--cobalt) var(--league-tint-panel), oklch(1 0 0));
-  --panel-2: color-mix(in oklab, var(--cobalt) var(--league-tint-panel-2), oklch(0.972 0.004 250));
+  --paper: color-mix(in oklab, var(--cobalt-base) var(--league-tint-paper), oklch(0.993 0.002 250));
+  --panel: color-mix(in oklab, var(--cobalt-base) var(--league-tint-panel), oklch(1 0 0));
+  --panel-2: color-mix(
+    in oklab,
+    var(--cobalt-base) var(--league-tint-panel-2),
+    oklch(0.972 0.004 250)
+  );
   --fg-3: color-mix(in oklab, oklch(0.54 0.014 255) 40%, oklch(0.42 0.014 255));
 }
 :root.dark[data-league-styles='off'][data-intensity='immersive'],
 :root.dark[data-intensity='immersive']:not([data-league]) {
-  --paper: color-mix(in oklab, var(--cobalt) var(--league-tint-paper), oklch(0.165 0.008 255));
-  --panel: color-mix(in oklab, var(--cobalt) var(--league-tint-panel), oklch(0.19 0.009 255));
-  --panel-2: color-mix(in oklab, var(--cobalt) var(--league-tint-panel-2), oklch(0.22 0.01 255));
+  --paper: color-mix(in oklab, var(--cobalt-base) var(--league-tint-paper), oklch(0.165 0.008 255));
+  --panel: color-mix(in oklab, var(--cobalt-base) var(--league-tint-panel), oklch(0.19 0.009 255));
+  --panel-2: color-mix(
+    in oklab,
+    var(--cobalt-base) var(--league-tint-panel-2),
+    oklch(0.22 0.01 255)
+  );
   --fg-3: color-mix(in oklab, oklch(0.62 0.012 255) 40%, oklch(0.77 0.01 255));
+}
+/*
+ * The fits, measured in the built app (T1905): for each league, theme and intensity, the least that
+ * brings each colour to its contrast, plus two points, on paper, panel and second panel, and on its own
+ * soft tint (the accent on --cobalt-soft, green on --good-s and so on). "off" is the neutral style:
+ * league styles off, or no league named.
+ */
+:root:not(.dark):not([data-league]):not([data-intensity='immersive']),
+:root:not(.dark)[data-league-styles='off']:not([data-intensity='immersive']) {
+  --fit-warn: 12%;
+}
+:root:not(.dark):not([data-league])[data-intensity='immersive'],
+:root:not(.dark)[data-league-styles='off'][data-intensity='immersive'] {
+  --fit-fav: 4%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 22%;
+}
+:root.dark:not([data-league])[data-intensity='immersive'],
+:root.dark[data-league-styles='off'][data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-bad: 12%;
+}
+:root:not(.dark)[data-league='nba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-good: 6%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 8%;
+  --fit-fav: 10%;
+  --fit-good: 20%;
+  --fit-bad: 20%;
+  --fit-warn: 28%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 8%;
+  --fit-fav: 6%;
+  --fit-good: 12%;
+  --fit-bad: 10%;
+  --fit-warn: 20%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-fav: 12%;
+  --fit-good: 18%;
+  --fit-bad: 16%;
+  --fit-warn: 26%;
+}
+:root.dark[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 20%;
+  --fit-bad: 18%;
+}
+:root:not(.dark)[data-league='ncaam']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 12%;
+  --fit-good: 4%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 18%;
+  --fit-fav: 6%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 24%;
+}
+:root.dark[data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-bad: 16%;
+}
+:root:not(.dark)[data-league='ncaaw']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 8%;
+  --fit-good: 4%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-fav: 6%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 24%;
+}
+:root.dark[data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 20%;
+  --fit-bad: 16%;
 }
 /* The league's hero band: flooded in Vivid and Immersive, a panel ruled in the accent in Subtle. */
 :root {

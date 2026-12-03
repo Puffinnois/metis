@@ -229,6 +229,19 @@ describe('the scope bar', () => {
     expect(within(type).getByRole('option', { name: 'Regular season and after' })).toBeTruthy()
   })
 
+  it('names the league once in the league menu with pictures off (T1905)', async () => {
+    renderApp()
+    await screen.findAllByText('Luka Dončić')
+    const button = screen.getByRole('button', { name: 'League: NBA' })
+    // No picture: the mark draws nothing beside the name, so the name is not written twice.
+    expect(button.textContent).toBe('NBA')
+    fireEvent.keyDown(button, { key: 'Enter' })
+    const item = await screen.findByRole('menuitemradio', { name: /^WNBA/ })
+    // In the menu's tile a monogram stands in, never the name again.
+    expect(item.querySelector('[data-picture-fallback="monogram"]')?.textContent).toBe('W')
+    expect(item.textContent?.match(/WNBA/g)).toHaveLength(1)
+  })
+
   it('reads a date range, inside the season', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')

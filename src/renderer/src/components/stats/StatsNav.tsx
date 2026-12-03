@@ -3,7 +3,7 @@ import { BackButton, Mark, VersionTag } from '@/components/edition'
 import { LeagueMenu } from '@/components/stats/LeagueMenu'
 import { UpdatePill } from '@/components/UpdatePill'
 import type { NavLocation } from '@/lib/navHistory'
-import { freshness } from '@/lib/stats/scope'
+import { freshness, statusTone } from '@/lib/stats/scope'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import { cn } from '@/lib/utils'
 import type { StatsStatus } from '@shared/stats/types'
@@ -41,7 +41,7 @@ export function StatsNav({
   onToggleTheme,
   onOpenPage
 }: StatsNavProps): React.JSX.Element {
-  const trouble = status && !status.noData && (!status.available || status.noRoom)
+  const tone = statusTone(status)
   return (
     <nav
       className="relative z-[3] flex h-[52px] shrink-0 items-center gap-4 bg-panel pr-3.5 pl-5 max-[1199px]:gap-2.5"
@@ -86,21 +86,30 @@ export function StatsNav({
       <div className="ml-auto flex min-w-0 items-center gap-2 text-[13px] leading-none font-medium text-fg-2">
         <button
           type="button"
+          // The drive scripts find the status line by this, since its title carries the status.
+          data-status-line=""
           title={`${freshness(status)}. Opens the Data panel.`}
           aria-current={current === 'data' ? 'page' : undefined}
           onClick={() => onNavigate('data')}
           className={cn(
             'flex h-[30px] min-w-0 cursor-pointer items-center gap-[7px] rounded-[var(--lg-pill)] px-2.5 text-[12px] font-normal text-fg-3 hover:bg-hover hover:text-fg',
-            trouble && 'text-bad'
+            tone === 'warn' && 'text-warn'
           )}
         >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'size-1.5 shrink-0 rounded-full',
-              trouble ? 'bg-bad' : status?.busy ? 'animate-pulse bg-cobalt' : 'bg-good'
-            )}
-          />
+          {tone && (
+            <span
+              aria-hidden="true"
+              data-status-tone={tone}
+              className={cn(
+                'size-1.5 shrink-0 rounded-full',
+                tone === 'warn'
+                  ? 'bg-warn'
+                  : tone === 'busy'
+                    ? 'animate-pulse bg-cobalt'
+                    : 'bg-good'
+              )}
+            />
+          )}
           {/* Read aloud at every width; shown, cut short if need be, where there is room. */}
           <span className="truncate max-[1099px]:sr-only">{freshness(status)}</span>
         </button>

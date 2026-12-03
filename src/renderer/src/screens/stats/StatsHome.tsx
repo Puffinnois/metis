@@ -26,6 +26,14 @@ import type { StatsTeam, StatsView } from '@shared/stats/types'
 const DISPLAY = 'lg-display'
 const CARD_RULE = 'max(1px, calc(var(--lg-rule) - 0.5px)) solid var(--line)'
 
+/**
+ * The logo's accessible name and title: on a team board the team's code, which the row no longer
+ * writes beside the name; on a player's row their team's name.
+ */
+function logoName(row: BoardRow, entity: FavouriteKind, team: StatsTeam | undefined): string {
+  return entity === 'team' ? (row.team ?? row.name) : (team?.name ?? row.team ?? '')
+}
+
 function LeaderRow({
   row,
   entity,
@@ -44,7 +52,7 @@ function LeaderRow({
     <TeamLogo
       league={league}
       teamId={entity === 'team' ? row.id : (team?.id ?? null)}
-      name={entity === 'team' ? row.name : (team?.name ?? row.team ?? '')}
+      name={logoName(row, entity, team)}
       code={row.team}
       size={size}
       tile={tile}
@@ -77,7 +85,7 @@ function LeaderRow({
       <span className="flex min-w-0 flex-col gap-[3px]">
         <span className="flex items-baseline gap-2.5">
           <span
-            className={cn(DISPLAY, 'leading-[0.92] text-[var(--lg-accent-ink)]')}
+            className={cn(DISPLAY, 'leading-[0.92] text-[var(--lg-accent-figure)]')}
             style={{ fontSize: 'var(--lg-lead-figure)' }}
           >
             {row.value}
@@ -145,7 +153,7 @@ function Row({
         <TeamLogo
           league={league}
           teamId={entity === 'team' ? row.id : (team?.id ?? null)}
-          name={entity === 'team' ? row.name : (team?.name ?? row.team ?? '')}
+          name={logoName(row, entity, team)}
           code={row.team}
           size={16}
         />
@@ -281,7 +289,7 @@ function Figures({
           aria-checked={o.on}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-[30px] cursor-pointer rounded-[var(--lg-pill)] px-4 text-[13px]',
+            'group h-[30px] cursor-pointer rounded-[var(--lg-pill)] px-4 text-[13px] outline-none',
             o.on ? 'font-bold' : 'font-semibold'
           )}
           style={
@@ -294,7 +302,10 @@ function Figures({
               : { color: 'var(--lg-hero-fg)' }
           }
         >
-          <span className="lg-unskew">{o.label}</span>
+          {/* The focus ring is the label's, set straight, never the skewed button's. */}
+          <span className="lg-unskew rounded-[2px] outline-offset-2 group-focus-visible:outline-2 group-focus-visible:outline-[var(--lg-hero-fg)] group-focus-visible:outline-solid">
+            {o.label}
+          </span>
         </button>
       ))}
     </div>
@@ -377,7 +388,7 @@ export function StatsHome({
   const chip = 'inline-flex h-7 cursor-pointer items-center rounded-[var(--lg-pill)] px-3'
   return (
     <div className="flex flex-col">
-      <div role="toolbar" aria-label="Scope" className="border-b border-line-2 bg-paper px-5 py-2">
+      <div className="border-b border-line-2 bg-paper px-5 py-2">
         <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} labelled />
       </div>
       <header

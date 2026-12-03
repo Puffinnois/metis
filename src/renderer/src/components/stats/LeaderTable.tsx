@@ -15,14 +15,15 @@ import { fmtZ, zTitle } from '@/lib/stats/zScores'
 import { cn } from '@/lib/utils'
 import type { LeaderboardBoard, MetricInfo, StatsResultColumn, StatsRow } from '@shared/stats/types'
 
+// A shaded cell takes the full ink: the second ink falls under 4.5:1 on the deepest dark shades.
 const HEAT: Record<Heat, string> = {
-  h3: 'bg-h3 font-semibold',
-  h2: 'bg-h2',
-  h1: 'bg-h1',
+  h3: 'bg-h3 font-semibold text-fg',
+  h2: 'bg-h2 text-fg',
+  h1: 'bg-h1 text-fg',
   n: '',
-  l1: 'bg-l1',
-  l2: 'bg-l2',
-  l3: 'bg-l3 font-semibold'
+  l1: 'bg-l1 text-fg',
+  l2: 'bg-l2 text-fg',
+  l3: 'bg-l3 font-semibold text-fg'
 }
 
 /** A cell's shade for its heat, the leaderboard's: other tables tinted on the same scale use it. */

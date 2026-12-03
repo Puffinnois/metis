@@ -13,9 +13,36 @@ import { LEAGUE_COLOURS, LEAGUE_IDS, LEAGUES, type LeagueId } from '@shared/leag
  * A league's mark: the picture where ESPN has one, and for the colleges, which have none, the
  * letters NCAA on a chip of the league's colour framed in court blue, as the design draws them (D58).
  */
-function Mark({ id, size }: { id: LeagueId; size: number }): React.JSX.Element {
+function Mark({
+  id,
+  size,
+  monogram = false
+}: {
+  id: LeagueId
+  size: number
+  /** In the menu's tile, a small monogram stands in for a missing picture; in the button, nothing. */
+  monogram?: boolean
+}): React.JSX.Element {
   const l = LEAGUES[id]
-  if (!id.startsWith('ncaa')) return <LeagueMark league={id} name={l.name} size={size} />
+  // The name is written beside the mark, so a mark with no picture never repeats it.
+  if (!id.startsWith('ncaa'))
+    return (
+      <LeagueMark
+        league={id}
+        name={l.name}
+        size={size}
+        fallback={
+          monogram ? (
+            <span
+              data-picture-fallback="monogram"
+              className="font-cond text-[13px] font-bold text-fg-3"
+            >
+              {l.name.slice(0, 1)}
+            </span>
+          ) : null
+        }
+      />
+    )
   return (
     <span
       role="img"
@@ -123,7 +150,7 @@ export function LeagueMenu({
                     aria-hidden="true"
                     className="flex size-9 shrink-0 items-center justify-center rounded-[var(--lg-pill)] bg-panel-2 shadow-[0_0_0_1px_var(--line-2)]"
                   >
-                    <Mark id={id} size={26} />
+                    <Mark id={id} size={26} monogram />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                     <span className="leading-none font-semibold text-fg">{l.name}</span>

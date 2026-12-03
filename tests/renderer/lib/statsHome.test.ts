@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { homeWord, leaderLine, teamsByCode } from '@/lib/stats/home'
 import { applyLeague, setLeague } from '@/lib/stats/league'
+import { statusTone } from '@/lib/stats/scope'
 import { LEAGUES } from '@shared/leagues'
-import type { StatsSeason } from '@shared/stats/types'
+import type { StatsSeason, StatsStatus } from '@shared/stats/types'
 
 afterEach(() => setLeague('nba'))
 
@@ -55,5 +56,50 @@ describe('the league on the root', () => {
     expect(document.documentElement.dataset.league).toBe('ncaaw')
     setLeague('wnba')
     expect(document.documentElement.dataset.league).toBe('wnba')
+  })
+})
+
+describe('the status dot', () => {
+  const loaded: StatsStatus = {
+    available: true,
+    through: { season: 2026, date: '2026-04-12' },
+    updatedAt: '2026-04-13T08:00:00Z',
+    builtAt: '2026-04-13T08:00:00Z',
+    busy: false,
+    progress: null,
+    paused: false,
+    noRoom: null
+  }
+  const none: StatsStatus = { ...loaded, through: null, updatedAt: null, builtAt: null }
+  const room = { neededBytes: 9e9, freeBytes: 1e9 }
+
+  it('is green only when the tables are loaded and nothing is wrong', () => {
+    expect(statusTone(loaded)).toBe('good')
+    expect(statusTone({ ...loaded, paused: true })).toBe('good')
+  })
+
+  it('pulses while a load runs', () => {
+    expect(statusTone({ ...loaded, busy: true })).toBe('busy')
+    expect(statusTone({ ...none, busy: true })).toBe('busy')
+    expect(statusTone({ ...none, noData: 'derived', busy: true })).toBe('busy')
+  })
+
+  it('warns for every state that keeps the stats off the screens', () => {
+    // "No WNBA stats yet": the league is off, with no worker.
+    expect(statusTone({ ...none, available: false, noData: 'off' })).toBe('warn')
+    // "Not enough disk space", with or without tables.
+    expect(statusTone({ ...none, noData: 'derived', noRoom: room })).toBe('warn')
+    expect(statusTone({ ...loaded, noRoom: room })).toBe('warn')
+    // "Loading paused" before the first tables.
+    expect(statusTone({ ...none, noData: 'derived', paused: true, busy: true })).toBe('warn')
+    expect(statusTone({ ...none, paused: true })).toBe('warn')
+    // Files loaded with no tables, nothing loaded, and the worker down.
+    expect(statusTone({ ...none, noData: 'derived' })).toBe('warn')
+    expect(statusTone(none)).toBe('warn')
+    expect(statusTone({ ...loaded, available: false })).toBe('warn')
+  })
+
+  it('draws no dot before the status arrives', () => {
+    expect(statusTone(null)).toBeNull()
   })
 })

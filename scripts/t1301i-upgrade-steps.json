@@ -54,7 +54,7 @@
     "shot": "league-05-standings"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NBA') && section('WNBA')); const nba = section('NBA')?.innerText ?? ''; const wnba = section('WNBA')?.innerText ?? ''; return check('the Data panel groups both leagues; the WNBA is off and downloads nothing', /On ·/.test(nba) && /Off ·/.test(wnba) && /Not downloaded/.test(wnba), { nba: nba.split('\\n').filter(Boolean)[1], wnba: wnba.split('\\n').filter(Boolean).slice(1, 3) }) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NBA') && section('WNBA')); const nba = section('NBA')?.innerText ?? ''; const wnba = section('WNBA')?.innerText ?? ''; return check('the Data panel groups both leagues; the WNBA is off and downloads nothing', /On ·/.test(nba) && /Off ·/.test(wnba) && /Not downloaded/.test(wnba), { nba: nba.split('\\n').filter(Boolean)[1], wnba: wnba.split('\\n').filter(Boolean).slice(1, 3) }) })()"
   },
   {
     "shot": "t1301d-02-data-before"

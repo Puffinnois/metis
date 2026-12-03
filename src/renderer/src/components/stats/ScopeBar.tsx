@@ -107,12 +107,15 @@ export function ScopeBar({
               disabled={o.value === 'dates' && !season}
               onClick={() => !on && pickRange(o.value)}
               className={cn(
-                'h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-50',
+                'group h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50',
                 !on && 'text-fg-2 hover:text-fg'
               )}
               style={on ? ON_ACCENT : undefined}
             >
-              <span className="lg-unskew">{o.label}</span>
+              {/* The focus ring is the label's, set straight, never the skewed button's. */}
+              <span className="lg-unskew rounded-[2px] outline-offset-2 group-focus-visible:outline-2 group-focus-visible:outline-[var(--fg)] group-focus-visible:outline-solid">
+                {o.label}
+              </span>
             </button>
           )
         })}

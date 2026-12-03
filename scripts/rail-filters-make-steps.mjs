@@ -133,7 +133,7 @@ const steps = [
 
   // The Data panel's "Update now".
   run(
-    `document.querySelector('nav button[title="See what is loaded"]').click(); await until(() => dataSection('${NAME}'), 10000); await sleep(2500); return { line: dataLine('${NAME}'), update: !!dataButton('${NAME}', 'Update now'), all: !!dataButton('${NAME}', 'Update all') || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Update all'), fetched: await fetched(), status: await window.api.stats.status('${LEAGUE}') }`
+    `document.querySelector('nav button[data-status-line]').click(); await until(() => dataSection('${NAME}'), 10000); await sleep(2500); return { line: dataLine('${NAME}'), update: !!dataButton('${NAME}', 'Update now'), all: !!dataButton('${NAME}', 'Update all') || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Update all'), fetched: await fetched(), status: await window.api.stats.status('${LEAGUE}') }`
   ),
   shot('data-1-before'),
   run(
