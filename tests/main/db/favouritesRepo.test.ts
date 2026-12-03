@@ -100,7 +100,7 @@ describe('favourites repo', () => {
       },
       't'
     )
-    expect(migrate(db)).toBe(4)
+    expect(migrate(db)).toBe(5)
     expect(listStatsViews(db, 'nba').map((v) => v.name)).toEqual(['Guards'])
     expect(listFavouriteRows(db)).toEqual([])
   })
