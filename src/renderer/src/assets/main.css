@@ -111,7 +111,9 @@
 /*
  * Appearance (D58): the colour intensity, shine and motion, set on <html> as data attributes by the
  * Appearance settings (T1904). With none set: Vivid, shine on, full motion unless the system asks for
- * less. A team's or a league's own colours are set on its page by `lib/teamTheme.ts`.
+ * less. A team's or a league's own colours are set on its page by `lib/teamTheme.ts`. League styles
+ * are `data-league-styles` (`on`, `off`), always set; the league styles (T1905) key their one
+ * neutral style on `:root[data-league-styles='off']`. The full list is at the top of `lib/appearance.ts`.
  */
 :root {
   /* How much of the team's hue tints each surface (Immersive only); `TINTS` in teamTheme.ts mirrors

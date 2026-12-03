@@ -32,6 +32,10 @@ const api: Api = {
       }
     }
   },
+  appearance: {
+    initial: () => ipcRenderer.sendSync(IPC.appearanceInitial),
+    set: (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch)
+  },
   dev: {
     mode: () => ipcRenderer.invoke(IPC.devMode),
     setMode: (on) => ipcRenderer.invoke(IPC.devSetMode, on),

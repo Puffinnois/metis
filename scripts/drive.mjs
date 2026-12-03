@@ -4,6 +4,7 @@
 // usage: node drive.mjs <profile dir> <steps.json> <shots dir>
 // steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {hover:"exact text"} {type:"text"}
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
+//        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -114,6 +115,7 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
       deviceScaleFactor: 1,
       mobile: false
     })
+  if (s.media) await send('Emulation.setEmulatedMedia', { features: s.media })
   if (s.wait) await sleep(s.wait)
   if (s.click)
     console.log(

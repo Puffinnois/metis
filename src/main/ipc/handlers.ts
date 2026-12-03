@@ -2,6 +2,7 @@ import { app, dialog, ipcMain, type BrowserWindow } from 'electron'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Db } from '@main/db/connection'
+import { readAppearance, writeAppearance } from '@main/db/repos/appearance'
 import { deleteStatsView, listStatsViews, saveStatsView } from '@main/db/repos/statsViews'
 import { readFavourites, starFavourite, unstarFavourite, type PairedIds } from '@main/favourites'
 import type { LeagueControl } from '@main/stats/leagueControl'
@@ -9,6 +10,7 @@ import type { StatsReads } from '@main/stats/offline'
 import type { Pictures } from '@main/images/pictures'
 import type { installAutoUpdater } from '@main/updater'
 import type { PictureCounts, PicturesState } from '@shared/pictures'
+import { cleanPatch, NOTHING_CHOSEN, type StoredAppearance } from '@shared/appearance'
 import type { FavouriteKind, FavouritesByLeague } from '@shared/favourites'
 import { IPC } from '@shared/ipc'
 import { leagueOf, type LeagueId } from '@shared/leagues'
@@ -83,6 +85,17 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.picturesSet, (_e, on: unknown): PicturesState => ctx.pictures.set(on === true))
   ipcMain.handle(IPC.picturesCounts, (): PictureCounts => ctx.pictures.counts())
   ipcMain.handle(IPC.picturesClear, (): Promise<PictureCounts> => ctx.pictures.clear())
+  // Answered synchronously, once, before the first render (D58); a read that fails paints defaults.
+  ipcMain.on(IPC.appearanceInitial, (e) => {
+    try {
+      e.returnValue = readAppearance(ctx.db)
+    } catch {
+      e.returnValue = NOTHING_CHOSEN
+    }
+  })
+  ipcMain.handle(IPC.appearanceSet, (_e, patch: unknown): StoredAppearance =>
+    writeAppearance(ctx.db, cleanPatch(patch))
+  )
   // Every stats call names its league first; the renderer holds the current league in one place.
   ipcMain.handle(IPC.statsStatus, (_e, league: LeagueId): Promise<StatsStatus> =>
     readsFor(ctx, league).status()

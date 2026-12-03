@@ -1,3 +1,4 @@
+import type { AppearancePatch, StoredAppearance } from './appearance'
 import type { LeagueId } from './leagues'
 import type { PictureCounts, PicturesState } from './pictures'
 import type { DevNote, NewNote, NoteError, NoteStatus } from './devNotes'
@@ -69,6 +70,15 @@ export interface Api {
     /** Removes every kept picture (the Data panel's "Clear pictures"); the counts after. */
     clear(): Promise<PictureCounts>
     onChanged(listener: (state: PicturesState) => void): () => void
+  }
+  /**
+   * The Appearance options (D58), kept in `metis.db`. `initial` answers at once, before the first
+   * render, so the window never paints with options it does not have.
+   */
+  appearance: {
+    initial(): StoredAppearance
+    /** Keeps the options given; what is kept after. */
+    set(patch: AppearancePatch): Promise<StoredAppearance>
   }
   /** The developer tools; only the mode itself works when it is off. */
   dev: {
@@ -328,5 +338,7 @@ export const IPC = {
   picturesSet: 'pictures:set',
   picturesCounts: 'pictures:counts',
   picturesClear: 'pictures:clear',
-  picturesChanged: 'pictures:changed'
+  picturesChanged: 'pictures:changed',
+  appearanceInitial: 'appearance:initial',
+  appearanceSet: 'appearance:set'
 } as const
