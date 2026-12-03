@@ -1,0 +1,9 @@
+{
+  "name": "metis-ui",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "description": "The Metis renderer's components as a library, built only for the design sync. The app does not use it.",
+  "module": "dist/index.js",
+  "types": "dist/types/index.d.ts"
+}

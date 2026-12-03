@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.web.json",
+  "include": ["index.ts", "../../src/renderer/src/env.d.ts", "../../src/preload/*.d.ts"],
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist/types",
+    "rootDir": "../..",
+    "baseUrl": "../..",
+    "paths": {
+      "@/*": ["src/renderer/src/*"],
+      "@shared/*": ["src/shared/*"]
+    }
+  }
+}

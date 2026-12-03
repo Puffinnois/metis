@@ -1,0 +1,48 @@
+// The library entry the design sync builds: every component the renderer has, re-exported as it is.
+// Nothing here is a reimplementation; a component added to the app is added here by one line.
+// First, before anything reads `window.api`: see bridge.ts.
+import './bridge'
+import '@/assets/main.css'
+
+// Not components: what a caller needs to give some of them their props or their context.
+export { FavouritesContext } from '@/lib/stats/favourites'
+export { PLOT, scales } from '@/lib/stats/chart'
+
+export * from '@/components/ui/badge'
+export * from '@/components/ui/button'
+export * from '@/components/ui/card'
+export * from '@/components/ui/dialog'
+export * from '@/components/ui/input'
+export * from '@/components/ui/table'
+
+export * from '@/components/edition'
+export * from '@/components/UpdateDialog'
+export * from '@/components/UpdatePill'
+
+export * from '@/components/stats/AssistNetwork'
+export * from '@/components/stats/CareerStrip'
+export * from '@/components/stats/CategoryBar'
+export * from '@/components/stats/CategorySections'
+export * from '@/components/stats/ColumnPicker'
+export * from '@/components/stats/controls'
+export * from '@/components/stats/FavouriteStar'
+export * from '@/components/stats/FiltersControl'
+export * from '@/components/stats/FirstRunLeagues'
+export * from '@/components/stats/GameChart'
+export * from '@/components/stats/GameFlowChart'
+export * from '@/components/stats/LeaderTable'
+export * from '@/components/stats/LeagueMenu'
+export * from '@/components/stats/MetricCard'
+export * from '@/components/stats/parts'
+export * from '@/components/stats/PlayerHighs'
+export * from '@/components/stats/PlayerRail'
+export * from '@/components/stats/RatingHistoryChart'
+export * from '@/components/stats/Scatter'
+export * from '@/components/stats/ScopeBar'
+export * from '@/components/stats/ShotChart'
+export * from '@/components/stats/StatLines'
+export * from '@/components/stats/StatsNav'
+export * from '@/components/stats/StatusChip'
+export * from '@/components/stats/TeamChooser'
+export * from '@/components/stats/TrendChart'
+export * from '@/components/stats/ViewsMenu'

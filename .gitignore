@@ -11,6 +11,13 @@ out
 *.tsbuildinfo
 *.log*
 
+# Design sync: staged scripts, build output and machine state (the rest of .design-sync/ is committed)
+.ds-sync/
+ds-bundle/
+.design-sync/.cache/
+.design-sync/learnings/
+.design-sync/node_modules
+
 # Editor and agent state
 .DS_Store
 Thumbs.db
