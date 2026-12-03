@@ -145,10 +145,11 @@ describe('the image cache (D57)', () => {
     const url = `${host.origin}/ok/grow.png`
     await c.get(url, 'player', 's', 'now')
     const sPath = join(dir, fileName(url, 's'))
-    const before = statSync(sPath).mtimeMs
+    // A rewrite renames a new file into place, a new inode; using a file only touches its times.
+    const before = statSync(sPath).ino
     await c.get(url, 'player', 'l', 'now')
     expect(calls).toEqual([['s'], ['l']])
-    expect(statSync(sPath).mtimeMs).toBe(before)
+    expect(statSync(sPath).ino).toBe(before)
     expect(c.counts()).toMatchObject({ requests: 2, cacheFiles: 2, cacheBytes: 200 })
   })
 
