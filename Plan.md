@@ -33,24 +33,25 @@ Measured 2026-11-05. Details are in `docs/reference/nba-data-sources.md`.
 
 **Each stage ends with something the owner can use.** The earlier draft of this plan built in layers, with the data first and every screen last, so nothing could be judged until the end. Now each stage takes a slice from the data through to the screen, then the next one adds depth.
 
-| Stage              | At the end, the owner can…                                    | Data added      | Tag           |
-| ------------------ | ------------------------------------------------------------- | --------------- | ------------- |
-| 1, 2 Archive, base | Open an empty app (done)                                      |                 |               |
-| 3 Clean slate      | See one clear project on GitHub, with Windows packaging run   |                 | `v0.1-stage3` |
-| 4 Data foundation  | Load everything, quit, resume, and read the agreement report  | All 1,554 MB    | `v0.2-stage4` |
-| 5 First usable app | Rank anyone on any box-score stat, 1993-94 to now             | Core in use     | `v0.3-stage5` |
-| 6 Dashboards       | Open a player, a team or a game                               | Core in use     | `v0.4-stage6` |
-| 7 Published depth  | See tracking, hustle, play types, matchups, impact, combine   | 214 MB in use   | `v0.5-stage7` |
-| 8 Explore          | Chart any stat against another, compare, follow a career      |                 | `v0.6-stage8` |
-| 9 Play level       | Split by clutch or quarter, read shot charts, on/off, lineups | 1,239 MB in use | `v0.7.0`      |
-| 10 Ratings         | See Elo, SRS, playoff odds, PER, Win Shares, stability        |                 | `v0.8.0`      |
-| 11 Ship            | Install it on any Windows machine                             |                 | `v1.0.0`      |
-| 12 After 1.0       | Read research answers; qualify leaders by the NBA's minimums  |                 | `v1.1.0`      |
-| 13 More leagues    | Switch to the WNBA and NCAA; follow a player college to pro   | 1,867 MB        | `v1.2.0`      |
-| 14 Own measures    | Read research on Metis's own impact metrics and video stats   |                 | Not set       |
-| 15 EuroLeague      | Switch the app to the EuroLeague                              |                 | Not set       |
-| 16 Favourites      | Keep favourite players and teams; read research on pictures   |                 | `v1.3.0`      |
-| 17 Filters, depth  | Filter on any attribute, browse by category, read more stats  |                 | Not set       |
+| Stage              | At the end, the owner can…                                             | Data added      | Tag           |
+| ------------------ | ---------------------------------------------------------------------- | --------------- | ------------- |
+| 1, 2 Archive, base | Open an empty app (done)                                               |                 |               |
+| 3 Clean slate      | See one clear project on GitHub, with Windows packaging run            |                 | `v0.1-stage3` |
+| 4 Data foundation  | Load everything, quit, resume, and read the agreement report           | All 1,554 MB    | `v0.2-stage4` |
+| 5 First usable app | Rank anyone on any box-score stat, 1993-94 to now                      | Core in use     | `v0.3-stage5` |
+| 6 Dashboards       | Open a player, a team or a game                                        | Core in use     | `v0.4-stage6` |
+| 7 Published depth  | See tracking, hustle, play types, matchups, impact, combine            | 214 MB in use   | `v0.5-stage7` |
+| 8 Explore          | Chart any stat against another, compare, follow a career               |                 | `v0.6-stage8` |
+| 9 Play level       | Split by clutch or quarter, read shot charts, on/off, lineups          | 1,239 MB in use | `v0.7.0`      |
+| 10 Ratings         | See Elo, SRS, playoff odds, PER, Win Shares, stability                 |                 | `v0.8.0`      |
+| 11 Ship            | Install it on any Windows machine                                      |                 | `v1.0.0`      |
+| 12 After 1.0       | Read research answers; qualify leaders by the NBA's minimums           |                 | `v1.1.0`      |
+| 13 More leagues    | Switch to the WNBA and NCAA; follow a player college to pro            | 1,867 MB        | `v1.2.0`      |
+| 14 Own measures    | Read research on Metis's own impact metrics and video stats            |                 | Not set       |
+| 15 EuroLeague      | Switch the app to the EuroLeague                                       |                 | Not set       |
+| 16 Favourites      | Keep favourite players and teams; read research on pictures            |                 | `v1.3.0`      |
+| 17 Filters, depth  | Filter on any attribute, browse by category, read more stats           |                 | Not set       |
+| 19 Redesign        | See team and league colours, logos and headshots; choose an appearance |                 | `v1.5.0`      |
 
 **Order:** 3 → 4 → 5 → 6, then 7 and 8 in either order, then 9 → 10 → 11.
 
@@ -475,6 +476,50 @@ The manager's cut to close Stage 17. Nothing of these is started; each keeps the
 - [x] **A button to update the data by hand (S).** The owner's words of 2026-12-02: "I also want to have a button to manually update the data." "Update now" on each league of the Data panel that is on and idle, "Update all" over two or more: the league's refresh asked at once and forced (`RefreshOptions.force`, which the sync already had), through the same worker and turns as the launch's. Check: the built app, the league's line and buttons sampled from the press to the end.
 
   _Done 2026-12-02_ (`stats-screens.md`, "Data panel", Update now; `LeagueControl.refreshNow`, `stats.refreshNow`). Driven on the same profile, twice: "On" to "Checking for new data" with the button held within 51 ms, "Loading: 1 of 8 files" with Pause in its place, and "On" again after 1.7 s, the families' latest fetch time moved to the press; paused, the league offers Resume and no Update now, and a call made anyway is refused. **Not checked:** "Update all" with two leagues on (one league on the profile); an update that brings a day's new games (the WNBA's season is over, so the eight files checked had not changed).
+
+## Stage 19: The redesign
+
+Set by the owner on 2026-12-03. The goal, in their words: the app "attractive both visually and in its usage", "easy to use and attractive for casual basketball fans but complete enough in terms of stats available and the possibility to dive deep into it for basketball analysts"; "a sleek modern design that uses colors in an attractive way"; "reactive, responsive, ergonomic with instant feedback and low latency"; team and player profiles in the team's colours and league-wide screens in the league's; the logos of each team and league, and player headshots, from ESPN; each league styled apart; "a bit of shine to colors"; and visuals and animations that reward the user "in moderation", the app still looking professional. The decisions are D56 (colours), D57 (pictures) and D58 (appearance, league styles, shine, motion, speed). Numbered 19 because Stage 18 is the list moved from Stage 17; neither waits for the other.
+
+**What must still be true at the end:** every statistic, filter, category and saved view of 1.4 reachable in as many clicks or fewer; no number changed; the data policy and the engine untouched but for the team colours and the image addresses read from tables already loaded.
+
+**The designs** are on a design canvas built on the Metis design system artifact (`.design-sync/`): "Metis redesign", https://claude.ai/artifact/N6gtoKnQmvF1GuyG6iAR8w. On 2026-12-03 it holds the team page in three colour stances (A Arena, B Courtside, C Tinted ground; their names are kept), logos on team colours, and the Leaderboards screen in the NBA's, the WNBA's and the colleges' styles. Its figures are typed by hand and its images were fetched for the mock-up; neither is the app's.
+
+**What the research found** (2026-12-03, web sources read by plain fetch; the claims not confirmed are in D58 and the tasks):
+
+- Neutral surfaces with the entity's colour as an accent that never carries body text; a page themed from two colours, the rest derived, mixed in oklab (mixing in oklch gives black and silver teams a pink cast in Chromium).
+- Under 100 ms reads as instant; a read under a second wants no spinner or skeleton, only the old rows held; prefetching on hover gains about 300 ms.
+- A summary of percentile bars above the full table, presets first and the builder a click away, serve the casual reader and the analyst with one design.
+- Reward that lasts is speed and true facts shown well; design built to be addictive is listed among the deceptive patterns, so streaks and manufactured surprise are out (D58).
+- No source found that licenses team logos to unofficial apps; the common practice is to fetch them from ESPN's host, which D57 does per user.
+
+**How the work is run:** this session manages (the plan, the decisions, the reviews, the merges); one worker session a task, on Opus 5.5 at medium effort, the owner's instruction of 2026-12-03. Workers never `git stash`. T1901 is design and merges nothing; T1902 and T1903 touch different processes and can run together; T1904 and T1905 follow T1902; T1906 and T1907 touch different screens and can run together after T1905; T1908 to T1910 follow them, one at a time, since each touches every screen. Sizes as before.
+
+**New dependencies expected,** each with its reason in its commit (rule 6): the bundled fonts of the league styles (T1905), a list virtualiser (T1909) and, only if measured worth it, a rolling-figures component (T1908). Motion itself is CSS and the browser's view transitions: no animation library.
+
+- [ ] **T1901 The designs, agreed (M, the canvas).** Every screen the stage rebuilds, drawn on the canvas with the real components where the design system has one: the shell and nav, the league home, a full leaderboard, the player page, the team page, a game with two teams, Standings, Explore's chart, Favourites, the Data panel, Settings with its Appearance tab, the first run. Each in both themes, the three intensities shown on one page, the three league styles on the league screens, and the hard cases drawn: a black, a yellow and a navy team, two teams of close colours in one game, a player with no headshot, a team with no logo or colour, a long name. A motion sheet: what moves, when and for how long. Check: the owner's word on the canvas, screen by screen, and their pick of the default intensity; what they change is redrawn before its screen is built.
+
+- [ ] **T1902 Colours and tokens (M).** D56 built: `team_attributes` gains the two colours by season from ESPN's columns (the builder's version raised, a fixture test); league colours in the registry; one theming module in `lib/` that turns two colours, the theme and the intensity into a page's tokens, with the lift for a colour near its ground and the clash rule for two teams; the appearance tokens (intensity, shine, the motion durations and easings) in `main.css`. Check: tests for the derivation and the clash rule; on a real load, the theme of every team of every league derived and its contrast measured in both themes, the failures listed and fixed or given a stated fallback, and the distance threshold for two teams written down with the pairs it catches; the attribute step's time and each file's size before and after.
+
+- [ ] **T1903 Pictures (L).** D57 built: an image cache in the main process (the addresses read from the loaded tables through the worker, fetched from `a.espncdn.com` by a plain client, resized, kept in the data folder under a cap), served to the renderer by the app's own protocol; one component for a team's logo and one for a player's headshot, each with its fallback and its tile; the professional leagues' logos fetched after a refresh, everything else when first shown; a switch that turns pictures off and a build flag that ships without them. `data-rights.md`, the credits, the README and the takedown paragraph updated in the same PR. Check: tests with a small local server for a refusal, a 404, a broken image and the cap; on a real load, each league's logos and a page of headshots fetched, the requests counted and paced, the cache's size against `image-disk-size.md`'s numbers; the built app with the network off (every fallback, no error), with pictures off, and a first run's memory and time unchanged. Not to be assumed: that Electron's own image code resizes well enough at the sizes drawn; if it does not, the dependency is named and its reason given.
+
+- [ ] **T1904 Settings and Appearance (M).** D58's options: a Settings button in the nav opening a dialog with an Appearance tab (theme, colour intensity, shine, motion, league styles, pictures), each applied at once and kept in `metis.db` (a migration; the theme toggle's setting carried over); the logic in `lib/`, tested. Check: `drive.mjs` through every option, a relaunch keeping each, an upgraded 1.4 profile keeping its theme, the system's reduced-motion setting followed until motion is chosen.
+
+- [ ] **T1905 The shell and the league styles (M).** The nav, the league menu with each league's mark, the scope bar and the league home in the new design; D58's token set per league for the NBA, the WNBA and the colleges (one style for men and women, the women's accent its own), in both themes, with league styles off falling back to one neutral style; the fonts bundled. The leagues' colour values confirmed from a first-party page or corrected, and written down with where they were read. Check: the drive in the four leagues, both themes, each intensity; the league switch keeping the screen (D35) and painting in the new league's style without a flash of the old; no proprietary font or mark in the bundle but ESPN's fetched images.
+
+- [ ] **T1906 Team and player pages (L).** The team page and the player page in the team's colours (D56): the hero with the logo or the headshot, the record or the headline numbers, the summary strip of percentile bars above the tabs, the tabs and category sections restyled; a player's colours those of their team in the season in scope, a traded player's the last team's; the results strip and the rail restyled. Check: the drive on a black, a yellow and a navy team, a team that moved (Seattle to Oklahoma City across seasons), a college team with no colour, a player from before 1996-97 with no roster line, a traded player, in both themes and the three intensities; every statistic of 1.4's pages still there (a count of metrics shown, before and after).
+
+- [ ] **T1907 Leaderboards, tables and games (L).** The league-wide screens in the league's colours: the full leaderboards (logos in the rows, the sticky header, the heat shading kept as it is), Standings, Games and the game page with both teams' colours and the clash rule, Explore, Favourites, the Glossary and the Data panel. Check: the drive through every screen in the four leagues and both themes; saved views of 1.4 reopened; a game between two close-coloured teams; row heights and column edges unchanged where a favourite's mark is drawn (T1601.2's check, rerun).
+
+- [ ] **T1908 Motion and reward (M).** D58's list built on the tokens of T1902: the press, the bars and the chart that animate once, the rolling headline figures, the star's pop, the row carried into its page, the hero's one sweep with shine on, the static marks for a career high and a league leader (true from the data, with the rule for each written down). Nothing on a keyboard action; reduced and off honoured everywhere. Check: the drive with motion full, reduced and off; a recording of frame times through each transition on the full database, no frame over 50 ms, written into `what-was-measured.md`; J and K through the rail and a sort by keyboard shown to animate nothing.
+
+- [ ] **T1909 Speed (M).** D58's budgets: an input acknowledged in its frame (the pressed state, the sort arrow, the chip) with the read following; the rows on screen held until the new ones arrive, dimmed only past 200 ms; results kept in the renderer by query and dropped when the tables are rebuilt (`status.builtAt`); a player's, a team's or a game's page read ahead when the pointer rests on its link; tabs, sort heads and rows acting on the press; the 1,000-row boards and the rail virtualised. Check: `stats-screens.md`'s speed table measured again, before and after, on the full database: every click acknowledged within 100 ms, a page already read shown within 100 ms, a new read inside the stage gate's 500 ms or its reason written; memory with the cache against 1.4's; a refresh shown to drop what was kept.
+
+- [ ] **T1910 Two readers (M).** For the casual reader without taking from the analyst: plain names on the league home and the heroes with the abbreviation and formula on hover (the Glossary's own text), and a jump box on Ctrl+K that finds any player, team, statistic or screen of the league (the manager's proposal from the research; the owner may strike it). Check: the drive: a first run to a player's page without a term unexplained on the way; the jump box finding a player past the first 1,000, a team, a metric and a screen, by keyboard alone, in each league.
+
+**The gate,** besides every stage's: the drive through every screen in the four leagues, both themes, the three intensities, with shine, league styles and pictures each on and off, and motion reduced; T1902's contrast report with no failure left unexplained; pictures on a clean profile from nothing, and the app with the network off; an upgraded 1.4 profile; the owner runs `/design-sync` so the design system artifact matches what was built; no NFL term, no fantasy feature, and none of the leagues' own typefaces in the bundle. Version `1.5.0`.
+
+**Not in this stage:** video; a second kind of player picture beyond ESPN's headshot; the EuroLeague's style (Stage 15); free-form themes; accounts, streaks, badges or notifications (D58); any new statistic, source or engine change.
 
 ## Optional
 
