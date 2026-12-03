@@ -25,7 +25,7 @@ import { column, inspect, modeSql, type Have } from './sql'
  */
 
 /** Bump when a table's columns or rules change, so the next refresh builds them with nothing downloaded. */
-export const ATTRIBUTES_VERSION = 4
+export const ATTRIBUTES_VERSION = 5
 
 export const ATTRIBUTE_TABLES = [
   'player_attributes',
@@ -606,18 +606,21 @@ export function teamAttributesSql(have: Have, league: League): string {
  * A black primary with any other alternate is a real pair and stays (San Antonio), and so does an
  * identical pair of another colour (Charlotte's 1d1060). The later season wins a tie. `colour_season`
  * says which season's pair a row holds: its own, the one it was taken from, or NULL with no colour.
- * A team with no season of its own keeps what its seasons read (an alternate alone, or NULL). The
- * team is the league's `team_id`, which follows a team that moved (Seattle to Oklahoma City).
+ * A pair is borrowed only within one name (the manager's ruling of 2026-12-03): a team's colours
+ * belong to an identity, and the Washington Bullets in the Wizards' colours would be as wrong as a
+ * black Bulls. The team is the league's `team_id` under the `team` table's name for each season; a
+ * season with no name borrows nothing. A team-season with no season of its own under its name keeps
+ * what its own sources give (an alternate alone, or NULL).
  */
 const LENT_COLOURS = `own AS (
-    SELECT t.team_id, t.season, k.primary_colour AS p, k.alternate_colour AS a,
+    SELECT t.team_id, t.season, t.name, k.primary_colour AS p, k.alternate_colour AS a,
            coalesce(k.primary_colour IS NOT NULL
              AND NOT (k.primary_colour = '000000' AND k.alternate_colour IS NOT DISTINCT FROM '000000'), false) AS mine
     FROM team t LEFT JOIN colours k ON k.espn_team_id = t.espn_team_id AND k.season = t.season
   ),
   lent AS (
     SELECT o.team_id, o.season, d.p, d.a, d.season AS colour_season
-    FROM own o JOIN own d ON d.team_id = o.team_id AND d.mine AND NOT o.mine
+    FROM own o JOIN own d ON d.team_id = o.team_id AND d.name = o.name AND d.mine AND NOT o.mine
     QUALIFY row_number() OVER (
       PARTITION BY o.team_id, o.season ORDER BY abs(d.season - o.season), d.season DESC) = 1
   ),

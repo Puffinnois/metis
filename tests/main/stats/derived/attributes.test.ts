@@ -343,13 +343,19 @@ describe("a season without a pair of its own takes the nearest season's (D56)", 
       SELECT season, id, id, 'T' || id, 'Team ' || id, NULL, NULL
       FROM (VALUES (1, 1996), (1, 2000), (1, 2023), (2, 2024), (2, 2025), (2, 2026), (3, 2025),
         (3, 2026), (4, 2026), (5, 2026), (6, 2026)) v(id, season)`)
+    // A team that changed its name: Bullets and Wizards, then Old and New.
+    await db.exec(`INSERT INTO team VALUES (1996, 7, 7, 'WSB', 'Bullets', NULL, NULL),
+      (2000, 7, 7, 'WAS', 'Wizards', NULL, NULL), (2000, 9, 9, 'OLD', 'Old', NULL, NULL),
+      (2001, 9, 9, 'NEW', 'New', NULL, NULL), (2005, 9, 9, 'NEW', 'New', NULL, NULL)`)
     await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
       team_alternate_color VARCHAR)`)
     await db.exec(`INSERT INTO src_espn_team_box VALUES
       (1996, 1, NULL, '000000'), (2000, 1, '000000', '000000'), (2023, 1, 'ce1141', '000000'),
       (2024, 2, 'aaaaaa', 'bbbbbb'), (2025, 2, NULL, 'eeeeee'), (2026, 2, 'cccccc', 'dddddd'),
       (2025, 3, NULL, 'c4ced4'), (2026, 3, '000000', 'c4ced4'),
-      (2026, 4, '000000', '000000'), (2026, 6, '1d1060', '1d1060')`)
+      (2026, 4, '000000', '000000'), (2026, 6, '1d1060', '1d1060'),
+      (1996, 7, NULL, '002b5c'), (2000, 7, '0e3764', '002b5c'),
+      (2000, 9, 'aaaaaa', 'bbbbbb'), (2001, 9, NULL, 'eeeeee'), (2005, 9, 'cccccc', 'dddddd')`)
     await buildAttributes(db, LEAGUES.nba)
   })
 
@@ -373,6 +379,19 @@ describe("a season without a pair of its own takes the nearest season's (D56)", 
     const black = { primary_colour: '000000', alternate_colour: 'c4ced4', colour_season: 2026 }
     expect(await colours(3, 2026)).toEqual(black)
     expect(await colours(3, 2025)).toEqual(black)
+  })
+
+  it('borrows only under the same name, however near another name is', async () => {
+    expect(await colours(7, 1996)).toEqual({
+      primary_colour: null,
+      alternate_colour: '002b5c',
+      colour_season: 1996
+    })
+    expect(await colours(9, 2001)).toEqual({
+      primary_colour: 'cccccc',
+      alternate_colour: 'dddddd',
+      colour_season: 2005
+    })
   })
 
   it('keeps what a team with no pair of its own reads, and says no season where it has no colour', async () => {
