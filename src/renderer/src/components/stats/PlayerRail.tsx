@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
+import type { FilterItem } from '@/lib/stats/filters'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
 import type { Heat } from '@/lib/stats/format'
 import type { OtherRow } from '@/lib/stats/otherPlayers'
 import { RAIL_POSITIONS, railMetrics, type RailPosition, type RailRow } from '@/lib/stats/player'
 import {
+  emptyRail,
   hiddenNote,
   MORE_HEADING,
   railCount,
@@ -16,7 +19,7 @@ import {
 import { TeamChooser } from '@/components/stats/TeamChooser'
 import { ALL_TEAMS, teamChoices } from '@/lib/stats/teamSearch'
 import { cn, scrollToNearest } from '@/lib/utils'
-import type { MetricInfo, StatsTeam } from '@shared/stats/types'
+import type { BoardMode, MetricInfo, StatsFilter, StatsTeam } from '@shared/stats/types'
 
 /** Rows the rail shows at first, and each "Show more" adds. */
 const PAGE = 25
@@ -45,8 +48,9 @@ const CURSOR = 'bg-hover shadow-[inset_2px_0_0_var(--cobalt)]'
 const POSITION_LABELS: Record<RailPosition, string> = { ALL: 'All', G: 'G', F: 'F', C: 'C' }
 
 /**
- * The list beside a player: a position, a search, a team, a rank-by metric, those who qualify best
- * first with the value in a shaded chip. ↑ / ↓ (or J / K) move the selection. A search also finds every
+ * The list beside a player: a position, a search with its Filters control, a team, a rank-by metric,
+ * those who qualify best first with the value in a shaded chip. With filters on (D51), the rows are
+ * those that pass, and the search reaches nobody beyond them. ↑ / ↓ (or J / K) move the selection. A search also finds every
  * other player with a page in the league, below the ranked rows and unranked (T1304.5), then the
  * paired league's linked players who have no page in this league, under their league's name, never
  * ranked among them (T1304.4). The keys reach those rows too: they rest on one and Enter opens it,
@@ -67,6 +71,7 @@ export function PlayerRail({
   byId,
   selected,
   onSelect,
+  filters,
   more,
   elsewhere
 }: {
@@ -86,6 +91,20 @@ export function PlayerRail({
   byId: ReadonlyMap<string, MetricInfo>
   selected: string | null
   onSelect: (id: string) => void
+  /** The Filters control beside the search: every attribute and metric the leaderboards filter on. */
+  filters?: {
+    items: readonly FilterItem[]
+    value: readonly StatsFilter[]
+    /** The page's mode: a metric's condition is compared in it. */
+    mode: BoardMode
+    /** The seasons in scope, for the lists of values an attribute holds. */
+    seasons: readonly number[]
+    /** A finished condition is applied: `rows` are those that pass. */
+    active: boolean
+    /** The rows left out for having no value, or why nothing can answer. */
+    note: string | null
+    onChange: (filters: StatsFilter[]) => void
+  }
   /** The league's players a search finds that the ranked rows do not hold, and opening one. */
   more?: {
     rows: (search: string, listed: ReadonlySet<string>) => MoreRows
@@ -106,8 +125,10 @@ export function PlayerRail({
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const shownRows = rows(search)
-  const found = more ? more.rows(search, new Set(shownRows.map((r) => r.id))) : NO_MORE
-  const otherRows = elsewhere ? elsewhere.rows(search) : []
+  // The index and the other league know nothing of the filters, so neither is listed under them.
+  const narrowed = filters?.active ?? false
+  const found = more && !narrowed ? more.rows(search, new Set(shownRows.map((r) => r.id))) : NO_MORE
+  const otherRows = elsewhere && !narrowed ? elsewhere.rows(search) : []
   // The selected player is listed, however far down they rank.
   const shown = Math.max(limit, shownRows.findIndex((r) => r.id === selected) + 1)
   const listed = shownRows.some((r) => r.id === selected)
@@ -199,26 +220,47 @@ export function PlayerRail({
             </button>
           ))}
         </div>
-        <label className="flex h-7 min-w-0 items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2 text-fg-3">
-          <Search className="size-[13px] shrink-0" />
-          <input
-            value={search}
-            onFocus={() => {
-              more?.onWant()
-              elsewhere?.onWant()
-            }}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setLimit(PAGE)
-              setCursor(null)
-              more?.onWant()
-              elsewhere?.onWant()
-            }}
-            placeholder="Player"
-            aria-label="Search players"
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
-          />
-        </label>
+        <div className="flex gap-1.5">
+          <label className="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2 text-fg-3">
+            <Search className="size-[13px] shrink-0" />
+            <input
+              value={search}
+              onFocus={() => {
+                more?.onWant()
+                elsewhere?.onWant()
+              }}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setLimit(PAGE)
+                setCursor(null)
+                more?.onWant()
+                elsewhere?.onWant()
+              }}
+              placeholder="Player"
+              aria-label="Search players"
+              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
+            />
+          </label>
+          {filters && (
+            // The panel is a portal, but its keys still bubble here through React: kept from the
+            // rail's own, so an arrow in a value's box does not move the selection.
+            <span className="flex shrink-0" onKeyDown={(e) => e.stopPropagation()}>
+              <FiltersControl
+                align="start"
+                items={filters.items}
+                filters={filters.value}
+                byId={byId}
+                mode={filters.mode}
+                seasons={filters.seasons}
+                onChange={(next) => {
+                  setLimit(PAGE)
+                  setCursor(null)
+                  filters.onChange(next)
+                }}
+              />
+            </span>
+          )}
+        </div>
         <div className="flex gap-1.5">
           <TeamChooser
             title="Team"
@@ -238,6 +280,20 @@ export function PlayerRail({
             className="w-[150px]"
           />
         </div>
+        {filters && filters.value.length > 0 && (
+          <FilterChips
+            filters={filters.value}
+            items={filters.items}
+            byId={byId}
+            mode={filters.mode}
+            onChange={filters.onChange}
+          />
+        )}
+        {filters?.active && filters.note && (
+          <div className="text-[11.5px] leading-[1.35] text-fg-3" data-filter-note="">
+            {filters.note}
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 justify-between gap-3 border-b border-line-2 px-3.5 py-2 font-mono text-[11px] leading-none text-fg-3">
         {/* One line that never wraps: it counts what is listed, the rows found beyond the ranked
@@ -309,11 +365,7 @@ export function PlayerRail({
           found.rows.length === 0 &&
           otherRows.length === 0 && (
             <div className="px-3.5 py-10 text-center text-[12.5px] text-fg-3">
-              {search
-                ? 'No player by that name.'
-                : code
-                  ? `No qualified ${code} player in this range.`
-                  : 'No qualified player in this range.'}
+              {emptyRail(search, code, narrowed)}
             </div>
           )}
         {more && found.rows.length > 0 && (

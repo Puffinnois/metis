@@ -97,6 +97,24 @@ export function railCount(
   return `${ranked} RANKED · ${more} MORE`
 }
 
+/**
+ * What the rail says over no row at all. With filters on, the rows are those that pass them and the
+ * search reaches nobody beyond them, so the line names the filters, not the name or the sample alone.
+ */
+export function emptyRail(
+  search: string,
+  team: string | null | undefined,
+  filtered: boolean
+): string {
+  if (filtered) {
+    return search.trim()
+      ? 'No player by that name passes the filters.'
+      : 'No qualified player passes the filters.'
+  }
+  if (search) return 'No player by that name.'
+  return team ? `No qualified ${team} player in this range.` : 'No qualified player in this range.'
+}
+
 /** The count under the rows when there are more than are listed. */
 export function hiddenNote(hidden: number): string | null {
   return hidden > 0 ? `${hidden} more. Type more of the name.` : null

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  emptyRail,
   hiddenNote,
   INDEX_ROWS,
   moreRows,
@@ -109,5 +110,15 @@ describe('where a row of the search opens', () => {
       player: { id: '4432573', position: null },
       season: 2025
     })
+  })
+})
+
+describe('the rail with no row', () => {
+  it('says why: the name, the sample, or the filters when they are on', () => {
+    expect(emptyRail('', null, false)).toBe('No qualified player in this range.')
+    expect(emptyRail('', 'BOS', false)).toBe('No qualified BOS player in this range.')
+    expect(emptyRail('flagg', 'BOS', false)).toBe('No player by that name.')
+    expect(emptyRail('', 'BOS', true)).toBe('No qualified player passes the filters.')
+    expect(emptyRail('flagg', null, true)).toBe('No player by that name passes the filters.')
   })
 })

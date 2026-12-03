@@ -59,6 +59,7 @@ const api: Api = {
     data: (league) => ipcRenderer.invoke(IPC.statsData, league),
     pause: (league) => ipcRenderer.invoke(IPC.statsPause, league),
     resume: (league) => ipcRenderer.invoke(IPC.statsResume, league),
+    refreshNow: (league) => ipcRenderer.invoke(IPC.statsRefreshNow, league),
     query: (league, query) => ipcRenderer.invoke(IPC.statsQuery, league, query),
     catalogue: (league) => ipcRenderer.invoke(IPC.statsCatalogue, league),
     seasons: (league) => ipcRenderer.invoke(IPC.statsSeasons, league),

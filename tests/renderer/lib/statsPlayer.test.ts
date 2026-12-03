@@ -280,6 +280,32 @@ describe('the rail', () => {
     ])
   })
 
+  it('numbers the rows that pass the filters, each shaded as in the whole rail (D51)', () => {
+    // The whole rail: four who qualify. The filters let the second and fourth through.
+    const whole = result([
+      row('1', { pts: value(30), min: value(2000) }),
+      row('2', { pts: value(25), min: value(1800) }),
+      row('3', { pts: value(20), min: value(1500) }),
+      row('4', { pts: value(10), min: value(1200) })
+    ])
+    const passed = result([
+      row('2', { pts: value(25), min: value(1800) }),
+      row('4', { pts: value(10), min: value(1200) })
+    ])
+    const unfiltered = railRows(whole, 'pts', byId, 'perGame', '', null)
+    const rows = railRows(passed, 'pts', byId, 'perGame', '', null, whole)
+    expect(rows.map((r) => [r.id, r.rank])).toEqual([
+      ['2', 1],
+      ['4', 2]
+    ])
+    // Ranked among the two alone, the last would read the bottom of two; they keep the rail's shade.
+    const heat = (id: string): string | undefined => unfiltered.find((r) => r.id === id)?.heat
+    expect(rows.map((r) => r.heat)).toEqual([heat('2'), heat('4')])
+    expect(heat('2')).not.toBe(heat('4'))
+    // A search under the filters finds only among the rows that pass.
+    expect(railRows(passed, 'pts', byId, 'perGame', 'player 1', null, whole)).toEqual([])
+  })
+
   it('keeps the player on screen, marked below the sample', () => {
     const rows = railRows(rail, 'pts', byId, 'perGame', '', '3')
     expect(rows.find((r) => r.id === '3')?.rank).toBeNull()

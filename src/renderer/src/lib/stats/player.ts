@@ -24,6 +24,7 @@ import {
   searchKey,
   tabOf
 } from './leaderboard'
+import { rankFiltered } from './filters'
 import { queryScope, shortDay, type StatsScope } from './scope'
 
 /** The player dashboard: a rail to pick from, a header, and one set of tabs for every position. */
@@ -310,11 +311,21 @@ export function railRows(
   byId: ReadonlyMap<string, MetricInfo>,
   mode: BoardMode,
   search: string,
-  selected: string | null
+  selected: string | null,
+  /**
+   * Given when `result` is the rail's filtered answer: the unfiltered one. A row that passes keeps the
+   * shading it has in the whole rail (D51), and the places count the rows that pass, 1 to n.
+   */
+  whole?: StatsResult | null
 ): RailRow[] {
   const tab = poolTab(null)
   // The places count the qualified rows listed, best first; the shading is the engine's in the colleges.
-  const ranked = engineRanksFor(tab) ? result : rankWithinTab(result, tab)
+  const ranked =
+    whole !== undefined
+      ? rankFiltered(result, whole, tab, engineRanksFor(tab))
+      : engineRanksFor(tab)
+        ? result
+        : rankWithinTab(result, tab)
   const info = byId.get(metric)
   const needle = searchKey(search.trim())
   // A metric with the NBA's minimum lists who qualifies for it, not who has the minutes (D33).

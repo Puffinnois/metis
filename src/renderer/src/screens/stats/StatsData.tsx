@@ -13,6 +13,7 @@ import { errorMessage, relativeTime } from '@/lib/format'
 import { CREDIT_LEAD, CREDIT_NOTES, CREDIT_TITLE, CREDIT_WHOSE } from '@/lib/stats/credit'
 import {
   byTier,
+  canUpdate,
   fmtBytes,
   fmtCount,
   leagueState,
@@ -74,6 +75,9 @@ interface LeagueSectionProps {
   read: LeagueRead
   onTurn: (on: boolean) => void
   onDelete: () => void
+  /** "Update now" was pressed, and the league's refresh has not answered yet. */
+  checking: boolean
+  onUpdate: () => void
   /** Opened on this league (a career strip's offer): scrolled to, its on/off button focused. */
   focused?: boolean
   onFocused?: () => void
@@ -86,6 +90,8 @@ function LeagueSection({
   read,
   onTurn,
   onDelete,
+  checking,
+  onUpdate,
   focused = false,
   onFocused
 }: LeagueSectionProps): React.JSX.Element {
@@ -105,10 +111,22 @@ function LeagueSection({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <h2 className="text-[14px] font-semibold">{league.name}</h2>
         <p className="text-[12.5px] text-fg-3">
-          {leagueState(download, status)} · {fmtCount(filesLoaded)} of {fmtCount(filesExpected)}{' '}
-          files · {download.hasFile ? fmtBytes(download.fileBytes) : 'nothing'} on disk
+          {leagueState(download, status, checking)} · {fmtCount(filesLoaded)} of{' '}
+          {fmtCount(filesExpected)} files ·{' '}
+          {download.hasFile ? fmtBytes(download.fileBytes) : 'nothing'} on disk
         </p>
         <div className="ml-auto flex gap-2">
+          {canUpdate(download, status) && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={checking}
+              title="Checks the source for new files now, without waiting for the daily refresh"
+              onClick={onUpdate}
+            >
+              Update now
+            </Button>
+          )}
           {download.on && (paused || status?.busy) && (
             <Button
               variant="outline"
@@ -233,6 +251,32 @@ export function StatsData({
   const [reads, setReads] = useState<Partial<Record<LeagueId, LeagueRead>>>({})
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<LeagueId | null>(null)
+  // Leagues whose "Update now" was pressed: until the league's refresh first reports, its line says
+  // it is checking and the button holds, so a second press starts nothing.
+  const [checking, setChecking] = useState<ReadonlySet<LeagueId>>(new Set())
+  const settled = useCallback((league: LeagueId) => {
+    setChecking((c) => {
+      if (!c.has(league)) return c
+      const next = new Set(c)
+      next.delete(league)
+      return next
+    })
+  }, [])
+  const updateNow = useCallback(
+    (league: LeagueId) => {
+      setChecking((c) => new Set(c).add(league))
+      // A refresh that started says so through `onChanged` (a step done, or its end). One that did
+      // not (the league turned off, paused or loading meanwhile) has nothing more to say.
+      void api.stats.refreshNow(league).then(
+        (started) => !started && settled(league),
+        (err) => {
+          settled(league)
+          setError(errorMessage(err))
+        }
+      )
+    },
+    [settled]
+  )
 
   const readLeague = useCallback((league: LeagueId) => {
     void Promise.all([api.stats.data(league), api.stats.status(league)]).then(
@@ -253,8 +297,9 @@ export function StatsData({
     return api.stats.onChanged((changed) => {
       readDownloads()
       readLeague(changed)
+      settled(changed)
     })
-  }, [readDownloads, readLeague])
+  }, [readDownloads, readLeague, settled])
 
   const settle = (league: LeagueId, change: Promise<LeagueDownloads>): void => {
     void change
@@ -272,6 +317,7 @@ export function StatsData({
   const sized = downloads.leagues.every((d) => reads[d.league] !== undefined)
   const used = downloads.leagues.reduce((sum, d) => sum + d.fileBytes, 0)
   const doomed = deleting ? downloads.leagues.find((d) => d.league === deleting) : undefined
+  const updatable = downloads.leagues.filter((d) => canUpdate(d, reads[d.league]?.status ?? null))
   return (
     <div className="mx-auto w-full max-w-[1000px] px-6 py-6">
       <div className="flex items-center gap-4">
@@ -280,6 +326,18 @@ export function StatsData({
           {fmtBytes(used)} on disk
           {downloads.freeBytes !== null && ` · ${fmtBytes(downloads.freeBytes)} free`}
         </p>
+        {updatable.length > 1 && (
+          <Button
+            variant="outline"
+            size="xs"
+            className="ml-auto"
+            disabled={updatable.every((d) => checking.has(d.league))}
+            title="Checks every league that is on for new files now"
+            onClick={() => updatable.forEach((d) => updateNow(d.league))}
+          >
+            Update all
+          </Button>
+        )}
       </div>
       {downloads.leagues.map((download) => (
         <LeagueSection
@@ -291,6 +349,8 @@ export function StatsData({
             settle(download.league, api.leagues.setDownloads({ [download.league]: on }))
           }
           onDelete={() => setDeleting(download.league)}
+          checking={checking.has(download.league)}
+          onUpdate={() => updateNow(download.league)}
           focused={sized && focus === download.league}
           onFocused={onFocused}
         />

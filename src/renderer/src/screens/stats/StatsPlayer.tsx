@@ -47,6 +47,14 @@ import {
 } from '@/lib/stats/categoryPage'
 import { boardCategories } from '@/lib/stats/categoryViews'
 import type { ExploreSubject } from '@/lib/stats/explore'
+import {
+  attributeItems,
+  engineFilters,
+  filteredQuery,
+  filterNote,
+  itemsByKey,
+  metricItems
+} from '@/lib/stats/filters'
 import { amongWords, fmtStat } from '@/lib/stats/format'
 import { qualifies, tabOf } from '@/lib/stats/leaderboard'
 import {
@@ -130,6 +138,7 @@ import type {
   BoardMode,
   StatsMatchupPair,
   StatsOtherCareer,
+  StatsFilter,
   StatsPlayerInfo,
   StatsResult,
   StatsRow
@@ -232,6 +241,26 @@ export function StatsPlayer({
     [railPosition, shownTeam, metric, scope, mode, data.byId]
   )
   const rail = useStatsQuery(rq, data.version)
+  // The rail's filters (D51, as the leaderboards'): every attribute of a player and every metric of
+  // the catalogue. The engine answers the rows that pass; the unfiltered rail stays the pool their
+  // shading is read against. Kept by league while the app is open.
+  const league = useLeague()
+  const [railFilters, setRailFilters] = useScreenState<StatsFilter[]>('player', 'railFilters', [])
+  const filterItems = useMemo(
+    () => [
+      ...attributeItems(league, 'player'),
+      ...metricItems(data.catalogue, tabOf('player', 'ALL'))
+    ],
+    [league, data.catalogue]
+  )
+  const itemOf = useMemo(() => itemsByKey(filterItems), [filterItems])
+  const frq = useMemo(
+    () => filteredQuery(rq, { filters: railFilters }, itemOf),
+    [rq, railFilters, itemOf]
+  )
+  const railFiltered = useStatsQuery(frq, data.version)
+  const railResult = frq ? railFiltered.result : rail.result
+  const railSeasons = useMemo(() => rq.scope.seasons ?? [], [rq])
   const sq = useMemo(() => selfQuery(player, scope), [player, scope])
   const self = useStatsQuery(sq, data.version, FRESH)
   const row = self.result?.rows.find((r) => r.id === player) ?? null
@@ -250,7 +279,7 @@ export function StatsPlayer({
   const career = useOtherCareer(settledFor === player ? player : null)
   const hint = stripHint(career.value)
   // The paired league, as the strip, the league menu and the search treat it.
-  const leagueId = useLeague().id
+  const leagueId = league.id
   const downloads = useLeagueDownloads()
   const other = pairedLeague(leagueId)
   const otherDownload = other && downloads ? downloadOf(downloads, other) : undefined
@@ -324,13 +353,34 @@ export function StatsPlayer({
         metric={metric}
         onMetric={setMetric}
         rows={(search) =>
-          rail.result ? railRows(rail.result, metric, data.byId, mode, search, player) : []
+          railResult
+            ? railRows(
+                railResult,
+                metric,
+                data.byId,
+                mode,
+                search,
+                player,
+                frq ? rail.result : undefined
+              )
+            : []
         }
         teams={teams}
         team={shownTeam}
         onTeam={setRailTeam}
-        loading={rail.loading}
-        error={rail.error}
+        loading={rail.loading || (frq !== null && railFiltered.loading)}
+        error={rail.error ?? (frq ? railFiltered.error : null)}
+        filters={{
+          items: filterItems,
+          value: railFilters,
+          mode,
+          seasons: railSeasons,
+          active: frq !== null,
+          note: frq
+            ? filterNote(railFiltered.result, engineFilters(railFilters, itemOf), itemOf, 'player')
+            : null,
+          onChange: setRailFilters
+        }}
         range={rangeLabel(scope)}
         byId={data.byId}
         selected={player}

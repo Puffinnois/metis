@@ -1,0 +1,140 @@
+[
+  {
+    "size": [1500, 950]
+  },
+  {
+    "wait": 9000
+  },
+  {
+    "eval": "\nwindow.sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nwindow.until = async (fn, ms = 20000, every = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(every) } return false };\nwindow.nav = async (name) => { const b = [...document.querySelectorAll('nav button')].find((x) => x.textContent.trim() === name); if (!b) return 'NO NAV ' + name; b.click(); await sleep(2500); return 'nav ' + name };\nwindow.trigger = () => document.querySelector('button[aria-label^=\"League: \"]');\nwindow.league = () => trigger()?.getAttribute('aria-label')?.replace('League: ', '') ?? null;\nwindow.items = () => [...document.querySelectorAll('[role=menuitemradio]')];\nwindow.switchTo = async (name) => { if (league() === name) return name; const t = trigger(); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await until(() => items().length > 0, 3000); const item = items().find((x) => x.textContent.startsWith(name)); if (!item) return 'NO ITEM ' + name; item.click(); await until(() => league() === name, 5000); await sleep(3000); return league() };\nwindow.rail = () => document.querySelector('aside[aria-label=Players]');\nwindow.heading = () => document.querySelector('main h1')?.textContent ?? null;\nwindow.rows = () => [...(rail()?.querySelectorAll('button') ?? [])].filter((b) => !b.closest('[role=group]') && b.className.includes('grid-cols-[24px_16px')).map((b) => { const s = b.querySelectorAll(':scope > span'); return { rank: s[0].textContent.trim(), name: s[2].querySelector('span').textContent.trim(), value: s[3].textContent.trim(), chip: s[3].className.split(' ').filter((c) => c.startsWith('bg-') || c.startsWith('text-')).join(' ') } });\nwindow.groups = () => [...(rail()?.querySelectorAll('[role=group]') ?? [])].map((g) => g.getAttribute('aria-label'));\nwindow.countLine = () => rail()?.querySelector(':scope > div:nth-child(2) span')?.textContent ?? null;\nwindow.emptyLine = () => [...(rail()?.querySelectorAll('div.text-center') ?? [])].map((d) => d.textContent).join(' | ') || null;\nwindow.chips = () => [...(rail()?.querySelectorAll('[data-chip]') ?? [])].map((c) => c.textContent);\nwindow.filterNote = () => rail()?.querySelector('[data-filter-note]')?.textContent ?? null;\nwindow.setInput = (el, text) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text); el.dispatchEvent(new Event('input', { bubbles: true })) };\nwindow.setSel = (el, value) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value); el.dispatchEvent(new Event('change', { bubbles: true })) };\nwindow.typeIn = (text) => setInput(document.querySelector('input[aria-label=\"Search players\"]'), text);\nwindow.panel = () => document.querySelector('div[aria-label=Filters]');\nwindow.openFilters = async () => { if (panel()) return true; rail().querySelector('button[title^=\"Filter the rows\"]').click(); return until(() => panel(), 3000) };\nwindow.closeFilters = async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await until(() => !panel(), 3000); await sleep(300) };\nwindow.addFilter = async (id, op, value) => { if (!(await openFilters())) return 'NO PANEL'; const before = panel().querySelectorAll('[data-condition]').length; const item = panel().querySelector('button[data-filter-item=\"' + id + '\"]'); if (!item) return 'NO ITEM ' + id; item.click(); await until(() => panel().querySelectorAll('[data-condition]').length > before, 3000); const c = [...panel().querySelectorAll('[data-condition=\"' + id + '\"]')].at(-1); if (op) { setSel(c.querySelector('select'), op); await sleep(300) } const box = [...panel().querySelectorAll('[data-condition=\"' + id + '\"]')].at(-1).querySelector('input'); setInput(box, String(value)); await sleep(2500); return { conditions: [...panel().querySelectorAll('[data-condition]')].map((x) => x.lastChild.textContent) } };\nwindow.season = () => Number(document.querySelector('select[title=Season]')?.value);\nwindow.engine = async (filters) => { const q = { entity: 'player', metrics: ['pts', 'min'], scope: { seasons: [season()], gameTypes: ['regular'] }, transform: 'perGame', sort: { metric: 'pts', dir: 'desc' }, limit: 1000, ...(filters ? { filters } : {}) }; const r = await window.api.stats.query('wnba', q); const own = r.columns.find((c) => c.id === 'pts')?.ownQualifier === true; return { names: r.rows.filter((x) => (own ? x.values.pts : x.values.min)?.qualified === true).map((x) => x.name), filtered: r.filtered ?? null } };\nwindow.same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);\nwindow.against = async (label, filters) => { const e = await engine(filters); const mine = rows().filter((r) => r.rank !== 'NQ'); const names = mine.map((r) => r.name); const numbered = mine.every((r, i) => r.rank === String(i + 1)); const shown = names.length; const ok = same(names, e.names.slice(0, shown)) && numbered && (shown === e.names.length || shown >= 25) && countLine().startsWith(e.names.length + ' PLAYERS'); return (ok ? 'OK ' : 'MISMATCH ') + label + ': rail ' + shown + ' listed, engine ' + e.names.length + ', numbered 1 to n ' + numbered + ', count line ' + JSON.stringify(countLine()) + ', left out ' + JSON.stringify(e.filtered) + ', first ' + JSON.stringify(names.slice(0, 3)) + (ok ? '' : ' engine first ' + JSON.stringify(e.names.slice(0, 3))) };\nwindow.dataSection = (name) => document.querySelector('section[aria-label=\"' + name + '\"]');\nwindow.dataLine = (name) => dataSection(name)?.querySelector('p')?.textContent ?? null;\nwindow.dataButton = (name, text) => [...(dataSection(name)?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === text);\nwindow.fetched = async () => { const d = await window.api.stats.data('wnba'); return d.families.filter((f) => f.fetchedAt).map((f) => f.fetchedAt).sort().at(-1) ?? null };\nwindow.theme = (dark) => { document.documentElement.classList.toggle('dark', dark); return dark ? 'dark' : 'light' };\n'helpers ready'"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const t0 = Date.now(); await sleep(20000); if ((await window.api.stats.status('wnba')).paused) await window.api.stats.resume('wnba'); await sleep(3000); await until(async () => { const s = await window.api.stats.status('wnba'); return !s.busy && s.builtAt !== null }, 45 * 60000, 5000); const s = await window.api.stats.status('wnba'); return { waitedMin: Math.round((Date.now() - t0) / 6000) / 10, busy: s.busy, builtAt: s.builtAt, through: s.through } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return { league: await switchTo('WNBA'), nav: await nav('Players'), heading: heading() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await until(() => rows().length > 0, 20000); return { season: season(), count: countLine() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('no filter', null) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { window.whole = new Map((await (async () => { const all = []; for (;;) { const more = [...rail().querySelectorAll('button')].find((b) => b.textContent.startsWith('Show ')); if (!more) break; more.click(); await sleep(150) } return rows() })()).map((r) => [r.name, r.chip])); return { wholeRail: whole.size } })()))()"
+  },
+  {
+    "shot": "rail-1-no-filter"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return addFilter('age', 'atMost', 24) })()))()"
+  },
+  {
+    "shot": "rail-2-age-panel"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeFilters(); return { chips: chips(), note: filterNote(), groups: groups() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('age at most 24', [{\"attribute\":\"age\",\"op\":\"atMost\",\"value\":24}]) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const mine = rows(); const off = mine.filter((r) => whole.has(r.name) && whole.get(r.name) !== r.chip).map((r) => r.name); return (off.length === 0 ? 'OK ' : 'MISMATCH ') + 'each filtered row shaded as in the whole rail: ' + mine.length + ' rows, ' + mine.filter((r) => whole.has(r.name)).length + ' compared, differing ' + JSON.stringify(off) })()))()"
+  },
+  {
+    "shot": "rail-3-age"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return addFilter('reb', null, 6) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeFilters(); return { chips: chips(), note: filterNote() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('age at most 24 and rebounds at least 6 a game', [{\"attribute\":\"age\",\"op\":\"atMost\",\"value\":24},{\"metric\":\"reb\",\"op\":\"atLeast\",\"value\":6}]) })()))()"
+  },
+  {
+    "shot": "rail-4-age-and-rebounds"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const was = heading(); await openFilters(); const box = panel().querySelector('[data-condition] input'); box.focus(); for (let i = 0; i < 3; i++) { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); await sleep(200) } await sleep(1200); const now = heading(); await closeFilters(); return (was === now ? 'OK ' : 'MISMATCH ') + 'arrows in the panel leave the page on ' + JSON.stringify(now) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const passing = rows().filter((r) => r.rank !== 'NQ')[0]?.name; const outside = [...whole.keys()].find((n) => !rows().some((r) => r.name === n)); typeIn(passing.split(' ').at(-1)); await sleep(1500); const hit = { searched: passing, rows: rows().map((r) => r.name), groups: groups() }; typeIn(outside.split(' ').at(-1)); await sleep(1500); const miss = { searched: outside, rows: rows().map((r) => r.name), groups: groups(), empty: emptyLine() }; return { hit, miss } })()))()"
+  },
+  {
+    "shot": "rail-5-search-outside-the-filters"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const text = document.querySelector('input[aria-label=\"Search players\"]').value; for (const b of [...rail().querySelectorAll('[data-chip] button')]) { rail().querySelector('[data-chip] button').click(); await sleep(400) } await sleep(1500); const r = { searched: text, chips: chips(), rows: rows().map((x) => x.name), groups: groups(), empty: emptyLine() }; typeIn(''); await sleep(1200); return r })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('filters removed', null) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await openFilters(); panel().querySelector('button[data-filter-item=\"birthCountry\"]').click(); await until(() => panel().querySelector('[data-value-picker] button'), 8000); await sleep(500); const picks = [...panel().querySelectorAll('[data-value-picker] button')].slice(1, 3); const chosen = picks.map((b) => b.querySelector('span:nth-child(2)').textContent); for (const b of picks) { b.click(); await sleep(300) } await sleep(2000); window.countries = chosen; return { chosen } })()))()"
+  },
+  {
+    "shot": "rail-6-country-panel"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeFilters(); return { chips: chips(), note: filterNote() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('birth country any of two', [{ attribute: 'birthCountry', op: 'anyOf', value: window.countries }]) })()))()"
+  },
+  {
+    "eval": "theme(true)"
+  },
+  {
+    "wait": 600
+  },
+  {
+    "shot": "rail-7-country-dark"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await openFilters(); await sleep(400); return 'open' })()))()"
+  },
+  {
+    "shot": "rail-8-panel-dark"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeFilters(); return theme(false) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const second = [...rail().querySelectorAll('button')].filter((b) => !b.closest('[role=group]') && b.className.includes('grid-cols-[24px_16px'))[1]; const name = rows()[1].name; second.click(); await until(() => (heading() ?? '').split(' ').join('') === name.split(' ').join(''), 20000); await sleep(1500); return { opened: name, heading: heading(), chips: chips(), count: countLine() } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return against('kept with another player opened', [{ attribute: 'birthCountry', op: 'anyOf', value: window.countries }]) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { document.querySelector('nav button[title=\"See what is loaded\"]').click(); await until(() => dataSection('WNBA'), 10000); await sleep(2500); return { line: dataLine('WNBA'), update: !!dataButton('WNBA', 'Update now'), all: !!dataButton('WNBA', 'Update all') || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Update all'), fetched: await fetched(), status: await window.api.stats.status('wnba') } })()))()"
+  },
+  {
+    "shot": "data-1-before"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const before = await fetched(); const seen = []; let last = null; const b = dataButton('WNBA', 'Update now'); const t0 = Date.now(); b.click(); let shotAt = null; const sample = () => { const btn = dataButton('WNBA', 'Update now'); const sig = JSON.stringify({ line: dataLine('WNBA')?.split(' · ')[0], button: btn ? (btn.disabled ? 'held' : 'ready') : 'gone', pause: !!dataButton('WNBA', 'Pause') }); if (sig !== last) { last = sig; seen.push({ ms: Date.now() - t0, ...JSON.parse(sig) }) } }; sample(); await sleep(50); sample(); const again = dataButton('WNBA', 'Update now'); if (again && !again.disabled) seen.push({ ms: Date.now() - t0, note: 'button not held after the press' }); window.sampler = setInterval(sample, 100); window.seen = seen; window.fetchedBefore = before; return seen })()))()"
+  },
+  {
+    "wait": 400
+  },
+  {
+    "shot": "data-2-checking"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await sleep(3000); const done = await until(async () => { const s = await window.api.stats.status('wnba'); const btn = dataButton('WNBA', 'Update now'); return !s.busy && btn && !btn.disabled }, 30 * 60000, 1000); await sleep(1500); clearInterval(window.sampler); const s = await window.api.stats.status('wnba'); return { done, seen: window.seen, line: dataLine('WNBA'), fetchedBefore: window.fetchedBefore, fetchedAfter: await fetched(), status: s } })()))()"
+  },
+  {
+    "shot": "data-3-after"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await window.api.stats.pause('wnba'); await sleep(2500); const paused = { line: dataLine('WNBA')?.split(' · ')[0], update: !!dataButton('WNBA', 'Update now'), resume: !!dataButton('WNBA', 'Resume'), refused: await window.api.stats.refreshNow('wnba') }; return paused })()))()"
+  },
+  {
+    "shot": "data-4-paused"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await window.api.stats.resume('wnba'); await sleep(4000); return { line: dataLine('WNBA')?.split(' · ')[0] } })()))()"
+  }
+]
