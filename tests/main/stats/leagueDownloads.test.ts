@@ -671,3 +671,74 @@ describe('pairedIds, for favourites (D49)', () => {
     expect(await leagues.pairedIds('nba', ['1'])).toEqual(new Map())
   })
 })
+
+describe('a refresh asked by hand', () => {
+  function byHand(
+    status: Record<string, unknown> = {},
+    failing = false
+  ): { leagues: LeagueControl; asked: unknown[]; changed: LeagueId[] } {
+    const { db, dataDir } = profile(['stats-nba.duckdb'])
+    const asked: unknown[] = []
+    const changed: LeagueId[] = []
+    const leagues = createLeagueControl({
+      db,
+      dataDir,
+      start: () => {
+        if (failing) throw new Error('no worker')
+        return {
+          refresh: vi.fn(async (options?: unknown) => {
+            asked.push(options)
+            return { steps: [] }
+          }),
+          status: vi.fn(async () => ({
+            available: true,
+            builtAt: 'b',
+            busy: false,
+            paused: false,
+            noRoom: null,
+            ...status
+          })),
+          close: vi.fn(async () => {})
+        } as unknown as StatsClient
+      },
+      onChanged: (league) => changed.push(league),
+      free,
+      log: () => {}
+    })
+    return { leagues, asked, changed }
+  }
+
+  it('forces the refresh of a league that is on and idle, and the daily one stays unforced', async () => {
+    const { leagues, asked, changed } = byHand()
+    expect(await leagues.refreshNow('nba')).toBe(true)
+    await flush()
+    await flush()
+    expect(asked).toEqual([{ force: true }])
+    expect(changed).toContain('nba')
+    leagues.refresh('nba')
+    await flush()
+    await flush()
+    expect(asked).toEqual([{ force: true }, undefined])
+  })
+
+  it('starts nothing for a league that is off, paused or already loading', async () => {
+    const off = byHand()
+    expect(await off.leagues.refreshNow('wnba')).toBe(false)
+    const paused = byHand({ paused: true })
+    expect(await paused.leagues.refreshNow('nba')).toBe(false)
+    const busy = byHand({ busy: true })
+    expect(await busy.leagues.refreshNow('nba')).toBe(false)
+    await flush()
+    await flush()
+    expect([...off.asked, ...paused.asked, ...busy.asked]).toEqual([])
+  })
+
+  it('answers even when no worker could open, so the panel never waits on it', async () => {
+    const { leagues, asked, changed } = byHand({}, true)
+    await leagues.refreshNow('nba')
+    await flush()
+    await flush()
+    expect(asked).toEqual([])
+    expect(changed).toContain('nba')
+  })
+})

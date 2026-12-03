@@ -464,16 +464,17 @@ export function FilterChips({
             data-chip={conditionId(f)}
             title={item?.reason ?? text}
             className={cn(
-              'flex h-6 items-center gap-1 rounded-full border pr-1 pl-2.5 text-[12px]',
+              // Never wider than its row: in the player rail a long condition is cut, whole on hover.
+              'flex h-6 max-w-full min-w-0 items-center gap-1 rounded-full border pr-1 pl-2.5 text-[12px]',
               off ? 'border-dashed border-line text-fg-3' : 'border-line bg-panel text-fg'
             )}
           >
-            {text}
+            <span className="min-w-0 truncate">{text}</span>
             <button
               type="button"
               aria-label={`Remove ${text}`}
               onClick={() => onChange(filters.filter((_, j) => j !== i))}
-              className="flex size-4 cursor-pointer items-center justify-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+              className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
             >
               <X className="size-3" />
             </button>

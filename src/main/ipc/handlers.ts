@@ -302,6 +302,14 @@ export function registerIpcHandlers(ctx: AppContext): void {
     ctx.leagues.refresh(league)
     ctx.statsChanged(league)
   })
+  // The Data panel's "Update now": the daily refresh, asked by hand and forced.
+  ipcMain.handle(IPC.statsRefreshNow, async (_e, league: LeagueId): Promise<boolean> => {
+    const started = await ctx.leagues.refreshNow(leagueOf(league).id)
+    // One that started tells the window itself, at each step and when it ends; one that did not has
+    // the window read the league again, so its button and line show why.
+    if (!started) ctx.statsChanged(league)
+    return started
+  })
   // Which leagues download (D35): read through one call, for the first run and the Data panel.
   ipcMain.handle(IPC.leagueDownloads, (): LeagueDownloads => ctx.leagues.downloads())
   ipcMain.handle(IPC.leagueOnScreen, (_e, league: LeagueId): void =>

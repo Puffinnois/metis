@@ -130,10 +130,16 @@ export function roomProblem(
 }
 
 /** A league's line in the Data panel: whether it downloads, and what it is doing now. */
-export function leagueState(download: LeagueDownload, status: StatsStatus | null): string {
+export function leagueState(
+  download: LeagueDownload,
+  status: StatsStatus | null,
+  /** "Update now" was pressed and the refresh has not yet said how far it is. */
+  checking = false
+): string {
   if (!download.on) return download.hasFile ? 'Off: kept, not refreshed' : 'Off'
   if (status?.noRoom) return 'Not enough disk space'
   if (status?.paused) return 'Paused'
+  if (checking && !status?.progress) return 'Checking for new data'
   if (status?.busy) {
     const waiting = waitingWords(status)
     if (waiting) return waiting
@@ -142,4 +148,12 @@ export function leagueState(download: LeagueDownload, status: StatsStatus | null
       : 'Loading'
   }
   return 'On'
+}
+
+/**
+ * Whether a league's "Update now" is offered: it downloads, and is neither paused (Resume is its
+ * button then) nor already loading (Pause is).
+ */
+export function canUpdate(download: LeagueDownload, status: StatsStatus | null): boolean {
+  return download.on && status !== null && !status.paused && !status.busy
 }

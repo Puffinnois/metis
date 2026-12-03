@@ -127,6 +127,11 @@ export interface Api {
     /** Stops a running load and holds off any other, across launches, until `resume`. */
     pause(league: LeagueId): Promise<void>
     resume(league: LeagueId): Promise<void>
+    /**
+     * Checks a league's source for new files now, without waiting for the daily refresh. Resolves to
+     * whether a refresh started: false for a league that is off, paused or already loading.
+     */
+    refreshNow(league: LeagueId): Promise<boolean>
     /** One query of the catalogue; rejects with a readable message. */
     query(league: LeagueId, query: StatsQuery): Promise<StatsResult>
     catalogue(league: LeagueId): Promise<MetricInfo[]>
@@ -266,6 +271,7 @@ export const IPC = {
   statsData: 'stats:data',
   statsPause: 'stats:pause',
   statsResume: 'stats:resume',
+  statsRefreshNow: 'stats:refreshNow',
   statsQuery: 'stats:query',
   statsCatalogue: 'stats:catalogue',
   statsSeasons: 'stats:seasons',

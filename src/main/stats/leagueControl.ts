@@ -10,6 +10,7 @@ import type {
   StatsStatus
 } from '@shared/stats/types'
 import type { StatsClient } from './client'
+import type { RefreshOptions } from './protocol'
 import { withPairedFamilies } from './families'
 import { statsFilePath } from './files'
 import { createLinksControl, linksTempDir, type LinksControl } from './links/control'
@@ -64,6 +65,12 @@ export interface LeagueControl {
   open(): void
   /** Refreshes a league if it is on; each file still decides if it is due. */
   refresh(league: LeagueId): void
+  /**
+   * A refresh asked by hand, from the Data panel: forced, so the current seasons and the files of all
+   * seasons are checked even if tried within the day (each file's ETag still decides whether it loads).
+   * False, and nothing started, for a league that is off, paused or already loading.
+   */
+  refreshNow(league: LeagueId): Promise<boolean>
   refreshAll(): void
   /** Saves the choice, starts what was turned on and stops refreshing what was turned off. */
   setDownloads(choice: Partial<Record<LeagueId, boolean>>): Promise<LeagueDownloads>
@@ -179,23 +186,28 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
     }
   }
 
-  const refresh = (league: LeagueId): void => {
+  const refresh = (league: LeagueId, options?: RefreshOptions): void => {
     if (!stateOf(league).on) return
     const release = pool.hold(league)
     void (async () => {
+      let told = false
       try {
         const client = await acquire(league)
         if (!client) return
-        const result = await client.refresh()
+        const result = await client.refresh(options)
         pool.refreshed(
           league,
           result.steps.some((s) => s.rowsWritten > 0)
         )
         deps.onChanged(league)
+        told = true
         await linkAfter(league, client)
       } catch (err) {
         log(`the ${league} stats refresh failed`, err)
       } finally {
+        // One asked by hand always answers, even when it failed or no worker could open: the Data
+        // panel holds its button until it hears.
+        if (options?.force && !told) deps.onChanged(league)
         release()
         // However it ended, the league holds no turn after it: the next waiting league takes it, once
         // the worker that built has given its memory back.
@@ -284,7 +296,17 @@ export function createLeagueControl(deps: LeagueControlDeps): LeagueControl {
     open() {
       this.refreshAll()
     },
-    refresh,
+    refresh: (league) => refresh(league),
+    async refreshNow(id) {
+      const league = leagueOf(id).id
+      if (!stateOf(league).on) return false
+      const status = await this.reads(league)
+        .status()
+        .catch(() => null)
+      if (!status || status.paused || status.busy) return false
+      refresh(league, { force: true })
+      return true
+    },
     refreshAll() {
       for (const state of downloads().leagues) if (state.on) refresh(state.league)
     },

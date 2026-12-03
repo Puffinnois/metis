@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   byTier,
+  canUpdate,
   defaultChoice,
   firstRunRows,
   fmtBytes,
@@ -137,6 +138,25 @@ describe('which leagues download', () => {
     expect(leagueState(dl('wnba', { hasFile: true }), status)).toBe('Off: kept, not refreshed')
     expect(leagueState(dl('nba', { on: true }), status)).toBe('On')
     expect(leagueState(dl('nba', { on: true }), { ...status, paused: true })).toBe('Paused')
+    // "Update now" pressed: checking until the refresh says how far it is, never over a pause.
+    expect(leagueState(dl('nba', { on: true }), status, true)).toBe('Checking for new data')
+    expect(leagueState(dl('nba', { on: true }), { ...status, busy: true }, true)).toBe(
+      'Checking for new data'
+    )
+    expect(leagueState(dl('nba', { on: true }), { ...status, paused: true }, true)).toBe('Paused')
+    expect(
+      leagueState(
+        dl('nba', { on: true }),
+        { ...status, busy: true, progress: { done: 3, total: 40 } },
+        true
+      )
+    ).toBe('Loading: 3 of 40 files')
+    // The button: a league that downloads and is neither paused nor loading.
+    expect(canUpdate(dl('nba', { on: true }), status)).toBe(true)
+    expect(canUpdate(dl('nba', { on: true }), null)).toBe(false)
+    expect(canUpdate(dl('nba', { on: true }), { ...status, busy: true })).toBe(false)
+    expect(canUpdate(dl('nba', { on: true }), { ...status, paused: true })).toBe(false)
+    expect(canUpdate(dl('wnba', { hasFile: true }), status)).toBe(false)
     expect(
       leagueState(dl('nba', { on: true }), {
         ...status,
