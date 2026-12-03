@@ -278,10 +278,14 @@ describe('the games screen', () => {
     expect(await screen.findByText('No games on the schedule for 2024-25.')).toBeTruthy()
   })
 
-  it('opens the team', async () => {
+  it('opens the team, from the header and from its box score', async () => {
     await openGames()
     await screen.findByRole('table', { name: 'BOS box score' })
-    fireEvent.click(screen.getByRole('button', { name: 'Boston Celtics' }))
+    // The header draws each side in its colours: the home side holds its team's tokens.
+    const home = document.querySelector('[data-game-side="home"]') as HTMLElement
+    expect(home.style.getPropertyValue('--team-hero-bg')).not.toBe('')
+    const box = within(screen.getByRole('region', { name: 'BOS box score' }))
+    fireEvent.click(box.getByRole('button', { name: 'Boston Celtics' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
   })
 

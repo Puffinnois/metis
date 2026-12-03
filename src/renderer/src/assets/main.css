@@ -921,3 +921,20 @@ html[data-dev-capture] [data-dev-overlay] {
   --lg-display-tracking: 0.03em;
   --lg-display-case: uppercase;
 }
+
+/* T1907: a side of the game header, in its team's colours. `teamTheme` sets the --team-* tokens on the
+   side itself; the intensity says how far they reach: Subtle rules the panel, Vivid fills it with a
+   foot rule, Immersive adds a soft light over the fill. */
+.game-side {
+  background: var(--team-hero-bg);
+  color: var(--team-hero-fg);
+  box-shadow: inset 0 -4px 0 var(--team-hero-edge);
+}
+:root[data-intensity='subtle'] .game-side {
+  box-shadow: inset 0 4px 0 var(--team-hero-edge);
+}
+:root[data-intensity='immersive'] .game-side {
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgb(255 255 255 / 0.14), transparent 60%),
+    var(--team-hero-bg);
+}

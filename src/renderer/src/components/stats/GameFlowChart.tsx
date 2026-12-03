@@ -96,8 +96,17 @@ export function GameFlowChart({
             >
               {away} ahead
             </text>
-            <path d={geo.area} clipPath="url(#flow-above)" className="fill-cobalt/20" />
-            <path d={geo.area} clipPath="url(#flow-below)" className="fill-bad/20" />
+            {/* Each side's lead in its team's colour where the game page sets them (T1907). */}
+            <path
+              d={geo.area}
+              clipPath="url(#flow-above)"
+              style={{ fill: 'color-mix(in oklab, var(--h-team, var(--cobalt)) 30%, transparent)' }}
+            />
+            <path
+              d={geo.area}
+              clipPath="url(#flow-below)"
+              style={{ fill: 'color-mix(in oklab, var(--a-team, var(--bad)) 30%, transparent)' }}
+            />
             <path d={geo.path} fill="none" className="stroke-fg" strokeWidth={1.25} />
             {geo.changes.map((c, i) => (
               <circle key={i} cx={c.x} cy={c.y} r={2.5} className="fill-fg" />
