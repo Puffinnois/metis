@@ -325,6 +325,75 @@ describe('team colours from the box score (D56)', () => {
   })
 })
 
+describe("a season without a pair of its own takes the nearest season's (D56)", () => {
+  const colours = async (team: number, season: number): Promise<Row> =>
+    (await db.get<Row>(
+      `SELECT primary_colour, alternate_colour, colour_season FROM team_attributes
+       WHERE team_id = ? AND season = ?`,
+      [team, season]
+    )) ?? {}
+
+  beforeEach(async () => {
+    db = await openTestDb()
+    await db.exec(`CREATE TABLE player (player_id BIGINT, name VARCHAR, first_season INTEGER,
+      last_season INTEGER)`)
+    await db.exec(`CREATE TABLE team (season INTEGER, team_id BIGINT, espn_team_id INTEGER,
+      code VARCHAR, name VARCHAR, conference VARCHAR, division VARCHAR)`)
+    await db.exec(`INSERT INTO team
+      SELECT season, id, id, 'T' || id, 'Team ' || id, NULL, NULL
+      FROM (VALUES (1, 1996), (1, 2000), (1, 2023), (2, 2024), (2, 2025), (2, 2026), (3, 2025),
+        (3, 2026), (4, 2026), (5, 2026), (6, 2026)) v(id, season)`)
+    await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
+      team_alternate_color VARCHAR)`)
+    await db.exec(`INSERT INTO src_espn_team_box VALUES
+      (1996, 1, NULL, '000000'), (2000, 1, '000000', '000000'), (2023, 1, 'ce1141', '000000'),
+      (2024, 2, 'aaaaaa', 'bbbbbb'), (2025, 2, NULL, 'eeeeee'), (2026, 2, 'cccccc', 'dddddd'),
+      (2025, 3, NULL, 'c4ced4'), (2026, 3, '000000', 'c4ced4'),
+      (2026, 4, '000000', '000000'), (2026, 6, '1d1060', '1d1060')`)
+    await buildAttributes(db, LEAGUES.nba)
+  })
+
+  it('fills an alternate alone, and black on black, from the nearest season with a pair', async () => {
+    const red = { primary_colour: 'ce1141', alternate_colour: '000000', colour_season: 2023 }
+    expect(await colours(1, 1996)).toEqual(red)
+    expect(await colours(1, 2000)).toEqual(red)
+    expect(await colours(1, 2023)).toEqual(red)
+  })
+
+  it('takes the later season on a tie', async () => {
+    expect(await colours(2, 2025)).toEqual({
+      primary_colour: 'cccccc',
+      alternate_colour: 'dddddd',
+      colour_season: 2026
+    })
+    expect((await colours(2, 2024)).colour_season).toBe(2024)
+  })
+
+  it('keeps a black team black, and lends its pair', async () => {
+    const black = { primary_colour: '000000', alternate_colour: 'c4ced4', colour_season: 2026 }
+    expect(await colours(3, 2026)).toEqual(black)
+    expect(await colours(3, 2025)).toEqual(black)
+  })
+
+  it('keeps what a team with no pair of its own reads, and says no season where it has no colour', async () => {
+    expect(await colours(4, 2026)).toEqual({
+      primary_colour: '000000',
+      alternate_colour: '000000',
+      colour_season: 2026
+    })
+    expect(await colours(5, 2026)).toEqual({
+      primary_colour: null,
+      alternate_colour: null,
+      colour_season: null
+    })
+    expect(await colours(6, 2026)).toEqual({
+      primary_colour: '1d1060',
+      alternate_colour: '1d1060',
+      colour_season: 2026
+    })
+  })
+})
+
 describe('a league with little loaded', () => {
   it('reads the colours NULL, and builds, when the team table has no ESPN id', async () => {
     db = await openTestDb()
