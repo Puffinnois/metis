@@ -88,15 +88,50 @@ describe('reading through the service', () => {
         code: 'BOS',
         name: 'Boston Celtics',
         conference: 'east',
-        division: 'atlantic'
+        division: 'atlantic',
+        primary: null,
+        alternate: null
       },
       {
         id: String(LAL),
         code: 'LAL',
         name: 'Los Angeles Lakers',
         conference: 'west',
-        division: 'pacific'
+        division: 'pacific',
+        primary: null,
+        alternate: null
       }
+    ])
+  })
+
+  it("gives each season's teams their colours where the attributes carry them (D56)", async () => {
+    const s = await open()
+    await addTables(s)
+    await s.read(`CREATE TABLE team_attributes AS
+      SELECT team_id, season,
+             CASE WHEN code = 'BOS' THEN '007a33' END AS primary_colour,
+             CASE WHEN code = 'BOS' THEN 'ffffff' END AS alternate_colour
+      FROM team`)
+    const [season] = await s.seasons()
+    expect(season.teams.find((t) => t.code === 'BOS')).toMatchObject({
+      primary: '007a33',
+      alternate: 'ffffff'
+    })
+    // A team with none published has neither: its page takes the league's colours.
+    expect(season.teams.find((t) => t.code === 'LAL')).toMatchObject({
+      primary: null,
+      alternate: null
+    })
+  })
+
+  it('reads no colours from an attributes table built before the columns (D56)', async () => {
+    const s = await open()
+    await addTables(s)
+    await s.read(`CREATE TABLE team_attributes AS SELECT team_id, season FROM team`)
+    const [season] = await s.seasons()
+    expect(season.teams.map((t) => [t.code, t.primary, t.alternate])).toEqual([
+      ['BOS', null, null],
+      ['LAL', null, null]
     ])
   })
 
