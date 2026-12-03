@@ -216,8 +216,8 @@ function Board({
         className="mt-2 flex-col gap-[3px]"
         style={{ display: 'var(--lg-paint)' }}
       >
-        <div className="mb-[3px] h-[3px] bg-[var(--lg-accent)]" />
-        <div className="h-[3px] bg-[var(--lg-accent)]" />
+        <div className="mb-[3px] h-[3px] bg-[var(--lg-structure)]" />
+        <div className="h-[3px] bg-[var(--lg-structure)]" />
       </div>
       <div
         className={cn(
@@ -393,7 +393,8 @@ export function StatsHome({
           className="pointer-events-none absolute inset-y-0 left-0 w-[30%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.24)_50%,transparent_85%)]"
           style={{
             display: 'var(--lg-hero-sheen)',
-            animation: 'lg-sheen 600ms var(--motion-ease-out) 160ms 1 both'
+            opacity: 'var(--motion-travel)',
+            animation: 'lg-sheen var(--motion-chart) var(--motion-ease-out) 160ms 1 both'
           }}
         />
         <div className="relative flex flex-wrap items-end gap-8">

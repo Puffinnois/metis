@@ -11,7 +11,7 @@ import { LEAGUE_COLOURS, LEAGUE_IDS, LEAGUES, type LeagueId } from '@shared/leag
 
 /**
  * A league's mark: the picture where ESPN has one, and for the colleges, which have none, the
- * letters NCAA on a chip of the league's colour, as the design draws them (D58).
+ * letters NCAA on a chip of the league's colour framed in court blue, as the design draws them (D58).
  */
 function Mark({ id, size }: { id: LeagueId; size: number }): React.JSX.Element {
   const l = LEAGUES[id]
@@ -21,11 +21,14 @@ function Mark({ id, size }: { id: LeagueId; size: number }): React.JSX.Element {
       role="img"
       aria-label={l.name}
       title={l.name}
-      className="inline-flex flex-none items-center justify-center text-white"
+      className="inline-flex flex-none items-center justify-center"
       style={{
         width: Math.round(size * 1.15),
         height: Math.round(size * 0.77),
+        // Court blue frames both; the women's orange takes near-black letters (white is 3.1:1 on it).
         background: `#${LEAGUE_COLOURS[id].primary}`,
+        color: id === 'ncaaw' ? '#1b1b1b' : '#ffffff',
+        boxShadow: `inset 0 0 0 1.5px #${LEAGUE_COLOURS.ncaam.primary}`,
         fontFamily: "'Graduate', serif",
         fontSize: Math.max(7, Math.round(size * 0.35))
       }}

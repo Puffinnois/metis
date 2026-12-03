@@ -196,6 +196,8 @@
 :root {
   /* The neutral Metis style: the palette above, Geist, soft corners, no skew. */
   --lg-accent: var(--cobalt);
+  /* Rules and frames: the accent, except where a style keeps its structure in another colour. */
+  --lg-structure: var(--lg-accent);
   --lg-on-accent: var(--on-cobalt);
   --lg-accent-ink: var(--cobalt);
   --lg-second-ink: var(--cobalt);
@@ -374,7 +376,7 @@
   --lg-h3: 17px;
   --lg-lead-figure: 28px;
   --lg-row-figure: 15px;
-  --lg-hero-bg-vivid: var(--lg-accent);
+  --lg-hero-bg-vivid: var(--lg-structure);
   --lg-hero-fg-vivid: #ffffff;
   /* White: the softer #eef4fa measured 4.24:1 on the blue band (T1905). */
   --lg-hero-sub-vivid: #ffffff;
@@ -398,18 +400,25 @@
   --lg-second-ink: #8fcdf2;
   --lg-seg-on-fg-vivid: #0a5e9c;
 }
-/* The women's colleges: the same style, their own accent (a stand-in, unconfirmed: league-styles.md). */
+/*
+ * The women's colleges (manager's ruling, 2026-12-03): the same style, court blue for its structure
+ * (the band, the rules, the mark's frame), and the NCAA palette's orange (PMS 152) only as the accent.
+ * White on #e3731a is 3.1:1, so text on the orange is near-black, and orange text on a light ground is
+ * deepened to #b4530c (5.0:1 on white).
+ */
 :root[data-league='ncaaw']:not([data-league-styles='off']) {
-  --lg-accent-ink: #6b3fa0;
-  --lg-second-ink: #5a3489;
-  --lg-accent: #6b3fa0;
-  --lg-hue: #6b3fa0;
-  --lg-seg-on-fg-vivid: #5a3489;
+  --lg-structure: #0077c8;
+  --lg-accent-ink: #b4530c;
+  --lg-on-accent-ink: #ffffff;
+  --lg-accent: #e3731a;
+  --lg-on-accent: #1b1b1b;
+  --lg-seg-on-vivid: #e3731a;
+  --lg-seg-on-fg-vivid: #1b1b1b;
 }
 :root.dark[data-league='ncaaw']:not([data-league-styles='off']) {
-  --lg-accent-ink: #b79be0;
-  --lg-second-ink: #b79be0;
-  --lg-seg-on-fg-vivid: #5a3489;
+  --lg-accent-ink: #e3731a;
+  --lg-on-accent-ink: #10151b;
+  --lg-seg-on-fg-vivid: #1b1b1b;
 }
 /* A league style takes over the palette's surfaces, inks and accent; every screen reads them. */
 :root[data-league]:not([data-league-styles='off']) {
@@ -484,7 +493,10 @@
   --lg-hero-paint: none;
   --lg-hero-ribbon: none;
 }
-/* The band's gloss and its one sheen on arrival; neither in Subtle or with the shine off. */
+/*
+ * The band's gloss and its one sheen on arrival; neither in Subtle or with the shine off. The sheen
+ * reads motion through the tokens (T1904's contract): it travels only while --motion-travel is 1.
+ */
 :root {
   --lg-hero-gloss: linear-gradient(
     180deg,
@@ -509,10 +521,6 @@
 :root[data-intensity='subtle'],
 :root[data-shine='off'] {
   --lg-hero-gloss: none;
-  --lg-hero-sheen: none;
-}
-:root[data-motion='reduced'],
-:root[data-motion='off'] {
   --lg-hero-sheen: none;
 }
 @keyframes lg-sheen {

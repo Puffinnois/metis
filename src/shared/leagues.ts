@@ -1419,33 +1419,33 @@ export interface LeagueColours {
  * Each league's colours: a league-wide screen's, and those of a team with no colour of its own (D56).
  * T1905 read them on 2026-12-03 (docs/reference/league-styles.md says where): the colleges' blue is
  * the NCAA's own, from its style guide; the NBA's and the WNBA's are still the design canvas's,
- * because no page of the league's own that a plain request reaches states a value. The women's
- * college accent is a stand-in until the owner rules on one.
+ * because the leagues' sites refuse a plain client and nothing was worked around. The women's
+ * college accent is the NCAA palette's orange, the manager's ruling of 2026-12-03.
  */
 export const LEAGUE_COLOURS: Record<LeagueId, LeagueColours> = {
   nba: {
     primary: 'c8102e',
     alternate: '1d428a',
     confirmed: false,
-    from: 'Design canvas, LeagueNBA board (third-party values); no first-party page states them'
+    from: "Design canvas, LeagueNBA board (third-party values); the league's site refuses a plain client, nothing worked around"
   },
   wnba: {
     primary: 'ff5a1f',
     alternate: '111111',
     confirmed: false,
-    from: 'Design canvas, LeagueWNBA board (third-party values); no first-party page states them'
+    from: "Design canvas, LeagueWNBA board (third-party values); the league's site refuses a plain client, nothing worked around"
   },
   ncaam: {
     primary: '0077c8',
-    alternate: null,
+    alternate: '009cde',
     confirmed: true,
-    from: 'NCAA style guide (ncaaorg.s3.amazonaws.com/about/d3/D3_StyleGuide.pdf): PMS 3005, read 2026-12-03'
+    from: 'NCAA style guide (ncaaorg.s3.amazonaws.com/about/d3/D3_StyleGuide.pdf): PMS 3005, and PMS 2925 for large graphics, read 2026-12-03'
   },
   ncaaw: {
-    primary: '6b3fa0',
-    alternate: null,
-    confirmed: false,
-    from: "Design canvas, LeagueNCAA board: a stand-in until the women's accent is ruled on"
+    primary: 'e3731a',
+    alternate: '0077c8',
+    confirmed: true,
+    from: "NCAA palette orange (PMS 152, NCAA style guide), read 2026-12-03; the Women's March Madness mark uses orange (ncaa.org, 2023-02-02). Manager's ruling, 2026-12-03"
   }
 }
 
