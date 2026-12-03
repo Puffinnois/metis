@@ -85,7 +85,10 @@ export function LeagueMenu({
           className="flex h-8 cursor-pointer items-center gap-2 rounded-[var(--lg-pill)] border border-line bg-panel-2 pr-2 pl-1.5 text-[12.5px] leading-none font-semibold text-fg hover:bg-hover data-[state=open]:bg-hover"
         >
           <Mark id={league.id} size={20} />
-          <span className="lg-display text-[13px]">{league.name}</span>
+          {/* The narrowest windows show the mark alone; the button's label still names the league. */}
+          <span className="lg-display text-[13px] whitespace-nowrap max-[1099px]:sr-only">
+            {league.name}
+          </span>
           <ChevronDown className="size-3.5 text-fg-3" aria-hidden="true" />
         </button>
       </DropdownMenu.Trigger>

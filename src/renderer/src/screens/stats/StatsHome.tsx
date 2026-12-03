@@ -301,14 +301,19 @@ function Figures({
   )
 }
 
-/** The colleges' court lines on the band, drawn as if painted (D58). */
+/**
+ * The colleges' court lines on the band, drawn as if painted (D58). They have a box of their own at
+ * the band's right, beside the text and clipped to it, so a line never passes behind a word at any
+ * width of the window.
+ */
 function CourtPaint(): React.JSX.Element {
   const line = '3px solid rgb(255 255 255 / 0.85)'
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0"
-      style={{ display: 'var(--lg-hero-paint)', filter: 'url(#lg-paint-edge)' }}
+      data-court-paint=""
+      className="pointer-events-none relative -mt-6 -mr-8 -mb-[22px] w-[230px] shrink-0 self-stretch overflow-hidden"
+      style={{ display: 'var(--lg-hero-paint)' }}
     >
       <svg width="0" height="0" className="absolute">
         <filter id="lg-paint-edge" x="-10%" y="-10%" width="120%" height="120%">
@@ -328,18 +333,20 @@ function CourtPaint(): React.JSX.Element {
           />
         </filter>
       </svg>
-      <div
-        className="absolute top-[30px] right-[-3px] h-[120px] w-[190px]"
-        style={{ border: line, borderRight: 0 }}
-      />
-      <div
-        className="absolute top-[30px] right-[127px] size-[120px] rounded-full"
-        style={{ border: line }}
-      />
-      <div
-        className="absolute top-[-170px] right-[-240px] size-[520px] rounded-full"
-        style={{ border: line }}
-      />
+      <div className="absolute inset-0" style={{ filter: 'url(#lg-paint-edge)' }}>
+        <div
+          className="absolute top-[30px] right-[-3px] h-[110px] w-[140px]"
+          style={{ border: line, borderRight: 0 }}
+        />
+        <div
+          className="absolute top-[30px] right-[82px] size-[110px] rounded-full"
+          style={{ border: line }}
+        />
+        <div
+          className="absolute top-[-170px] right-[-250px] size-[470px] rounded-full"
+          style={{ border: line }}
+        />
+      </div>
     </div>
   )
 }
@@ -382,7 +389,6 @@ export function StatsHome({
           className="absolute inset-[-6px] bottom-0"
           style={{ background: 'var(--lg-hero-bg)' }}
         />
-        <CourtPaint />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
@@ -397,56 +403,59 @@ export function StatsHome({
             animation: 'lg-sheen var(--motion-chart) var(--motion-ease-out) 160ms 1 both'
           }}
         />
-        <div className="relative flex flex-wrap items-end gap-8">
-          <h1
-            className={cn(DISPLAY, 'm-0 max-w-[600px] leading-[0.84]')}
-            style={{ fontSize: 'var(--lg-h1)' }}
-          >
-            {homeWord(league)}
-          </h1>
-          <div className="flex flex-col gap-[7px] pb-0.5">
-            <div className={DISPLAY} style={{ fontSize: 'var(--lg-h3)' }}>
-              The leaders · {scopeLabel(scope)}
+        <div className="relative flex gap-6">
+          <div data-hero-text="" className="flex min-w-0 flex-1 flex-wrap items-end gap-8">
+            <h1
+              className={cn(DISPLAY, 'm-0 max-w-[600px] leading-[0.84]')}
+              style={{ fontSize: 'var(--lg-h1)' }}
+            >
+              {homeWord(league)}
+            </h1>
+            <div className="flex flex-col gap-[7px] pb-0.5">
+              <div className={DISPLAY} style={{ fontSize: 'var(--lg-h3)' }}>
+                The leaders · {scopeLabel(scope)}
+              </div>
+              {perGame && (
+                <div className="text-[12.5px]" style={{ color: 'var(--lg-hero-sub)' }}>
+                  {perGameQualifier(scope.season, league)}
+                </div>
+              )}
+              <Figures perGame={perGame} onChange={setPerGame} />
             </div>
-            {perGame && (
-              <div className="text-[12.5px]" style={{ color: 'var(--lg-hero-sub)' }}>
-                {perGameQualifier(scope.season, league)}
-              </div>
-            )}
-            <Figures perGame={perGame} onChange={setPerGame} />
-          </div>
-          <div className="ml-auto flex max-w-[420px] flex-col items-end gap-2">
-            {views.length > 0 && (
-              <div className="text-[12px] font-semibold" style={{ color: 'var(--lg-hero-sub)' }}>
-                Saved views
-              </div>
-            )}
-            <div className="flex flex-wrap justify-end gap-1.5 text-[13px]">
-              {views.map((v) => (
+            <div className="ml-auto flex max-w-[420px] flex-col items-end gap-2">
+              {views.length > 0 && (
+                <div className="text-[12px] font-semibold" style={{ color: 'var(--lg-hero-sub)' }}>
+                  Saved views
+                </div>
+              )}
+              <div className="flex flex-wrap justify-end gap-1.5 text-[13px]">
+                {views.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => onOpenView(v)}
+                    className={cn(chip, 'font-medium hover:underline')}
+                    style={{
+                      background: 'var(--lg-hero-chip)',
+                      border: '1px solid var(--lg-hero-line)',
+                      color: 'var(--lg-hero-fg)'
+                    }}
+                  >
+                    {v.name}
+                  </button>
+                ))}
                 <button
-                  key={v.id}
                   type="button"
-                  onClick={() => onOpenView(v)}
-                  className={cn(chip, 'font-medium hover:underline')}
-                  style={{
-                    background: 'var(--lg-hero-chip)',
-                    border: '1px solid var(--lg-hero-line)',
-                    color: 'var(--lg-hero-fg)'
-                  }}
+                  onClick={() => onOpenBoard(BOARDS[0], null, perGame)}
+                  className={cn(chip, 'font-semibold hover:underline')}
+                  style={{ color: 'var(--lg-hero-fg)' }}
                 >
-                  {v.name}
+                  Full leaderboards →
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => onOpenBoard(BOARDS[0], null, perGame)}
-                className={cn(chip, 'font-semibold hover:underline')}
-                style={{ color: 'var(--lg-hero-fg)' }}
-              >
-                Full leaderboards →
-              </button>
+              </div>
             </div>
           </div>
+          <CourtPaint />
         </div>
       </header>
       <div

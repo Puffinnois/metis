@@ -44,18 +44,21 @@ export function StatsNav({
   const trouble = status && !status.noData && (!status.available || status.noRoom)
   return (
     <nav
-      className="relative z-[3] flex h-[52px] shrink-0 items-center gap-4 bg-panel pr-3.5 pl-5"
+      className="relative z-[3] flex h-[52px] shrink-0 items-center gap-4 bg-panel pr-3.5 pl-5 max-[1199px]:gap-2.5"
       style={{ borderBottom: 'var(--lg-rule) solid var(--line)' }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <BackButton enabled={canGoBack} onBack={onBack} />
         <Mark />
         <span className="lg-display text-[16px] leading-none">Metis</span>
-        <VersionTag version={version} />
+        {/* At the narrowest windows the version gives way, so every screen's name stays in view. */}
+        <span className="max-[1099px]:hidden">
+          <VersionTag version={version} />
+        </span>
       </div>
       <LeagueMenu onOpenPage={onOpenPage} />
       <DevChip />
-      <div className="flex items-stretch gap-0.5 self-stretch text-[13px] leading-none">
+      <div className="flex shrink-0 items-stretch gap-0.5 self-stretch text-[13px] leading-none">
         {NAV_ITEMS.map(({ id, label }) => {
           // Players and Teams open the dashboards; the leaderboards are under them.
           const on =
@@ -69,7 +72,7 @@ export function StatsNav({
               aria-current={on ? 'page' : undefined}
               onClick={() => onNavigate(id)}
               className={cn(
-                'flex cursor-pointer items-center border-b-2 px-[9px] transition-colors duration-[var(--motion-fast)]',
+                'flex cursor-pointer items-center border-b-2 px-[9px] whitespace-nowrap max-[1199px]:px-1.5 transition-colors duration-[var(--motion-fast)]',
                 on
                   ? 'border-[var(--lg-accent-ink)] font-semibold text-fg'
                   : 'border-transparent font-medium text-fg-2 hover:text-fg'
@@ -80,25 +83,26 @@ export function StatsNav({
           )
         })}
       </div>
-      <div className="ml-auto flex items-center gap-2 text-[13px] leading-none font-medium text-fg-2">
+      <div className="ml-auto flex min-w-0 items-center gap-2 text-[13px] leading-none font-medium text-fg-2">
         <button
           type="button"
-          title="Opens the Data panel"
+          title={`${freshness(status)}. Opens the Data panel.`}
           aria-current={current === 'data' ? 'page' : undefined}
           onClick={() => onNavigate('data')}
           className={cn(
-            'flex h-[30px] cursor-pointer items-center gap-[7px] rounded-[var(--lg-pill)] px-2.5 text-[12px] font-normal text-fg-3 hover:bg-hover hover:text-fg',
+            'flex h-[30px] min-w-0 cursor-pointer items-center gap-[7px] rounded-[var(--lg-pill)] px-2.5 text-[12px] font-normal text-fg-3 hover:bg-hover hover:text-fg',
             trouble && 'text-bad'
           )}
         >
           <span
             aria-hidden="true"
             className={cn(
-              'size-1.5 rounded-full',
+              'size-1.5 shrink-0 rounded-full',
               trouble ? 'bg-bad' : status?.busy ? 'animate-pulse bg-cobalt' : 'bg-good'
             )}
           />
-          {freshness(status)}
+          {/* Read aloud at every width; shown, cut short if need be, where there is room. */}
+          <span className="truncate max-[1099px]:sr-only">{freshness(status)}</span>
         </button>
         <UpdatePill state={update} onOpen={onOpenUpdate} />
         <button
