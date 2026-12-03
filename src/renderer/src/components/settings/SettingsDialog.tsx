@@ -39,7 +39,10 @@ const THEME_ICON: Record<string, string> = {
   system: 'M3 5h18v11H3zM8 20h8M12 16v4'
 }
 
-/** The nav's Settings button: a gear beside the theme toggle, opening the dialog. */
+/**
+ * The nav's Settings button: a gear beside the theme toggle, opening the dialog. It takes the theme
+ * toggle's shape in the league's style: square in the NBA and the colleges, a pill in the WNBA.
+ */
 export function SettingsButton({ onOpenData }: { onOpenData: () => void }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   return (
@@ -50,7 +53,7 @@ export function SettingsButton({ onOpenData }: { onOpenData: () => void }): Reac
         aria-label="Settings"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="flex size-[30px] cursor-pointer items-center justify-center rounded-[7px] border border-line text-fg-2 hover:bg-hover hover:text-fg"
+        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--lg-pill)] border border-line bg-panel-2 text-fg-2 hover:bg-hover hover:text-fg"
       >
         <svg
           aria-hidden="true"
@@ -322,7 +325,7 @@ export function SettingsDialog({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[3px]" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed top-16 left-1/2 z-50 w-[min(780px,calc(100%-48px))] -translate-x-1/2 overflow-hidden rounded-[14px] bg-panel text-[13px] text-fg shadow-[0_0_0_1px_var(--line),0_28px_72px_var(--shadow-c)]"
+          className="fixed top-16 left-1/2 z-50 w-[min(780px,calc(100%-48px))] -translate-x-1/2 overflow-hidden rounded-[var(--lg-radius)] bg-panel text-[13px] text-fg shadow-[0_0_0_1px_var(--line),0_28px_72px_var(--shadow-c)]"
         >
           <div className="flex items-center gap-3 pt-[18px] pr-5 pl-7">
             <DialogPrimitive.Title className="m-0 text-[18px] font-[650] tracking-[-0.01em]">

@@ -4,6 +4,8 @@
 @import '@fontsource/barlow-condensed/600.css';
 @import '@fontsource/barlow-condensed/700.css';
 @import '@fontsource/barlow-condensed/800.css';
+@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource/graduate/400.css';
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -23,18 +25,18 @@
   --fg: oklch(0.19 0.012 255);
   --fg-2: oklch(0.42 0.014 255);
   --fg-3: oklch(0.54 0.014 255);
-  --cobalt: oklch(0.52 0.2 262);
+  --cobalt-base: oklch(0.52 0.2 262);
   --on-cobalt: oklch(1 0 0);
   --cobalt-soft: oklch(0.52 0.2 262 / 0.09);
-  --good: oklch(0.5 0.14 150);
-  --bad: oklch(0.53 0.19 25);
-  --warn: oklch(0.56 0.13 70);
+  --good-base: oklch(0.5 0.14 150);
+  --bad-base: oklch(0.53 0.19 25);
+  --warn-base: oklch(0.56 0.13 70);
   --good-s: oklch(0.5 0.14 150 / 0.13);
   --bad-s: oklch(0.53 0.19 25 / 0.12);
   --warn-s: oklch(0.56 0.13 70 / 0.14);
   /* Favourites (D49): one gold, a star's fill. Measured 3.66:1 on --panel, 3.59:1 on --paper, 3.15:1
      on --sel (WCAG's 3:1 for a graphic); yellower than --warn (hue 88 against 70). */
-  --fav: oklch(0.62 0.14 88);
+  --fav-base: oklch(0.62 0.14 88);
   --on-pos: oklch(0.99 0 0);
   --scrim: rgba(40, 28, 14, 0.32);
   --shadow-c: rgba(20, 30, 50, 0.12);
@@ -82,18 +84,18 @@
   --fg: oklch(0.96 0.004 255);
   --fg-2: oklch(0.77 0.01 255);
   --fg-3: oklch(0.62 0.012 255);
-  --cobalt: oklch(0.7 0.15 262);
+  --cobalt-base: oklch(0.7 0.15 262);
   --on-cobalt: oklch(0.16 0.03 262);
   --cobalt-soft: oklch(0.7 0.15 262 / 0.16);
-  --good: oklch(0.76 0.15 150);
-  --bad: oklch(0.72 0.17 25);
-  --warn: oklch(0.85 0.13 90);
+  --good-base: oklch(0.76 0.15 150);
+  --bad-base: oklch(0.72 0.17 25);
+  --warn-base: oklch(0.85 0.13 90);
   --good-s: oklch(0.76 0.15 150 / 0.15);
   --bad-s: oklch(0.7 0.17 25 / 0.16);
   --warn-s: oklch(0.85 0.13 90 / 0.15);
   /* 9.36:1 on --panel, 9.77:1 on --paper, 7.90:1 on --sel; deeper and more orange than --warn's pale
      yellow (hue 78 against 90, chroma 0.16 against 0.13). */
-  --fav: oklch(0.79 0.16 78);
+  --fav-base: oklch(0.79 0.16 78);
   --on-pos: oklch(0.16 0.01 60);
   --scrim: rgba(0, 0, 0, 0.55);
   --shadow-c: rgba(0, 0, 0, 0.5);
@@ -106,6 +108,24 @@
   --s1: #5d8ff2;
   --s2: #26a092;
   --s3: #e47fb8;
+}
+
+/*
+ * The accent and the meaning colours as drawn: each its base, drawn nearer the ink by a fit where a
+ * league's or an intensity's ground would take it under its contrast (T1905; 4.5:1 for text, 3:1 for
+ * the favourite's mark). With no fit set, each is its base exactly.
+ */
+:root {
+  --fit-cobalt: 0%;
+  --fit-fav: 0%;
+  --fit-good: 0%;
+  --fit-bad: 0%;
+  --fit-warn: 0%;
+  --cobalt: color-mix(in oklab, var(--cobalt-base) calc(100% - var(--fit-cobalt)), var(--fg));
+  --fav: color-mix(in oklab, var(--fav-base) calc(100% - var(--fit-fav)), var(--fg));
+  --good: color-mix(in oklab, var(--good-base) calc(100% - var(--fit-good)), var(--fg));
+  --bad: color-mix(in oklab, var(--bad-base) calc(100% - var(--fit-bad)), var(--fg));
+  --warn: color-mix(in oklab, var(--warn-base) calc(100% - var(--fit-warn)), var(--fg));
 }
 
 /*
@@ -125,6 +145,7 @@
   --tint-line: 0%;
   /* Shine: a gloss on colour (bars, chips, a hero's light). */
   --shine-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0) 58%);
+  --shine-soft: linear-gradient(180deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0) 60%);
   --shine-band: linear-gradient(
     180deg,
     rgb(255 255 255 / 0.16),
@@ -157,6 +178,7 @@
 }
 :root[data-shine='off'] {
   --shine-gloss: none;
+  --shine-soft: none;
   --shine-band: none;
 }
 :root[data-motion='reduced'] {
@@ -184,10 +206,460 @@
   }
 }
 
+/*
+ * League styles (D58, T1905): the same components re-skinned by a few tokens a league. The league on
+ * screen is `data-league` on <html> (set by `lib/stats/league.ts` before the shell is built again, so
+ * a switch never paints a frame of the old style); `data-league-styles="off"` (T1904's setting) gives
+ * every league the neutral Metis style below. A style is drawn in both themes and never picks the
+ * theme itself. The colour values and where they were read: docs/reference/league-styles.md.
+ */
+:root {
+  /* The neutral Metis style: the palette above, Geist, soft corners, no skew. */
+  --lg-accent: var(--cobalt);
+  /* Rules and frames: the accent, except where a style keeps its structure in another colour. */
+  --lg-structure: var(--lg-accent);
+  --lg-on-accent: var(--on-cobalt);
+  /* Large figures only (26 px and up), held to 3:1: the accent unfitted. Never text under 18 px. */
+  --lg-accent-figure: var(--lg-accent-ink);
+  --lg-accent-ink: var(--cobalt);
+  --lg-second-ink: var(--cobalt);
+  --lg-hue: var(--cobalt);
+  --lg-display: var(--font-sans);
+  --lg-display-weight: 700;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: -0.01em;
+  --lg-display-case: none;
+  --lg-name-font: var(--font-sans);
+  --lg-name-weight: 600;
+  --lg-name-case: none;
+  --lg-radius: 12px;
+  --lg-pill: 8px;
+  --lg-skew: 0deg;
+  --lg-gloss: var(--shine-gloss);
+  --lg-rule: 1px;
+  --lg-h1: 64px;
+  --lg-h2: 14px;
+  --lg-h3: 17px;
+  --lg-lead-figure: 30px;
+  --lg-row-figure: 14px;
+  --lg-hero-bg-vivid: var(--cobalt);
+  --lg-hero-fg-vivid: var(--on-cobalt);
+  --lg-hero-sub-vivid: color-mix(in oklab, var(--on-cobalt) 82%, transparent);
+  --lg-hero-chip-vivid: color-mix(in oklab, var(--on-cobalt) 14%, transparent);
+  --lg-hero-line-vivid: color-mix(in oklab, var(--on-cobalt) 45%, transparent);
+  --lg-seg-on-vivid: var(--on-cobalt);
+  --lg-seg-on-fg-vivid: var(--cobalt);
+  --lg-ribbon: none;
+  --lg-paint: none;
+  /* Immersive: how much of the league's hue each surface takes (0 unless Immersive). */
+  --league-tint-paper: 0%;
+  --league-tint-panel: 0%;
+  --league-tint-panel-2: 0%;
+}
+/* The NBA: glossy and nocturnal, navy and red, condensed type, sharp skewed shapes. */
+:root[data-league='nba']:not([data-league-styles='off']) {
+  --lg-paper: #f3f5f9;
+  --lg-panel: #ffffff;
+  --lg-panel-2: #e8ecf3;
+  --lg-line: rgb(11 18 32 / 0.12);
+  --lg-line-2: rgb(11 18 32 / 0.07);
+  --lg-fg: #0b1220;
+  --lg-fg-2: #3a4357;
+  --lg-fg-3: #5b6477;
+  --lg-accent-ink: #c8102e;
+  --lg-on-accent-ink: #ffffff;
+  --lg-second-ink: #1d428a;
+  --lg-accent: #c8102e;
+  --lg-on-accent: #ffffff;
+  --lg-hue: #1d428a;
+  --lg-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+  --lg-name-font: var(--lg-display);
+  --lg-name-weight: 700;
+  --lg-name-case: uppercase;
+  --lg-radius: 2px;
+  --lg-pill: 2px;
+  --lg-skew: -8deg;
+  --lg-h1: 112px;
+  --lg-h2: 19px;
+  --lg-h3: 22px;
+  --lg-lead-figure: 42px;
+  --lg-row-figure: 19px;
+  --lg-hero-bg-vivid:
+    radial-gradient(
+      ellipse 560px 260px at 150px 55%,
+      color-mix(in oklab, #1d428a 78%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 420px 220px at 88% -10%,
+      color-mix(in oklab, #c8102e 26%, transparent),
+      transparent 70%
+    ),
+    #0b0f1a;
+  --lg-hero-fg-vivid: #ffffff;
+  --lg-hero-sub-vivid: #c9ced8;
+  --lg-hero-chip-vivid: rgb(255 255 255 / 0.1);
+  --lg-hero-line-vivid: rgb(255 255 255 / 0.22);
+  --lg-seg-on-vivid: #c8102e;
+  --lg-seg-on-fg-vivid: #ffffff;
+  --lg-ribbon: block;
+}
+:root.dark[data-league='nba']:not([data-league-styles='off']) {
+  --lg-paper: #0a0c11;
+  --lg-panel: #11141b;
+  --lg-panel-2: #1b202a;
+  --lg-line: rgb(255 255 255 / 0.09);
+  --lg-line-2: rgb(255 255 255 / 0.06);
+  --lg-fg: #ffffff;
+  --lg-fg-2: #bac0cb;
+  --lg-fg-3: #8d93a0;
+  --lg-accent-ink: color-mix(in oklab, #c8102e 70%, white);
+  --lg-on-accent-ink: #10131a;
+  --lg-second-ink: color-mix(in oklab, #1d428a 50%, white);
+}
+/* The WNBA: one hot orange on black and oatmeal, wide type, pills, flat colour. */
+:root[data-league='wnba']:not([data-league-styles='off']) {
+  --lg-paper: #f2ebdd;
+  --lg-panel: #fbf8f1;
+  --lg-panel-2: #e6ddcb;
+  --lg-line: rgb(17 17 17 / 0.16);
+  --lg-line-2: rgb(17 17 17 / 0.08);
+  --lg-fg: #111111;
+  --lg-fg-2: #3a3631;
+  --lg-fg-3: #5f5950;
+  --lg-accent-ink: #b8400f;
+  --lg-on-accent-ink: #ffffff;
+  --lg-second-ink: #111111;
+  --lg-accent: #ff5a1f;
+  --lg-on-accent: #111111;
+  --lg-hue: #ff5a1f;
+  --lg-display: 'Archivo Variable', 'Arial Black', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-stretch: 125%;
+  --lg-display-tracking: 0.1em;
+  --lg-display-case: uppercase;
+  --lg-radius: 22px;
+  --lg-pill: 999px;
+  --lg-gloss: var(--shine-soft);
+  --lg-h1: 84px;
+  --lg-h2: 11px;
+  --lg-h3: 13px;
+  --lg-lead-figure: 26px;
+  --lg-row-figure: 13px;
+  --lg-hero-bg-vivid: #ff5a1f;
+  --lg-hero-fg-vivid: #111111;
+  --lg-hero-sub-vivid: #2b1a10;
+  --lg-hero-chip-vivid: rgb(17 17 17 / 0.1);
+  --lg-hero-line-vivid: #111111;
+  --lg-seg-on-vivid: #111111;
+  --lg-seg-on-fg-vivid: #f2ebdd;
+}
+:root.dark[data-league='wnba']:not([data-league-styles='off']) {
+  --lg-paper: #111111;
+  --lg-panel: #181818;
+  --lg-panel-2: #2a2724;
+  --lg-line: rgb(242 235 221 / 0.16);
+  --lg-line-2: rgb(242 235 221 / 0.09);
+  --lg-fg: #f2ebdd;
+  --lg-fg-2: #d2cbbd;
+  --lg-fg-3: #a59f93;
+  --lg-accent-ink: #ff5a1f;
+  --lg-on-accent-ink: #111111;
+  --lg-second-ink: #f2ebdd;
+}
+/* The colleges: varsity block type, square corners, bracket lines, paint as the finish. */
+:root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off']) {
+  --lg-paper: #faf7f0;
+  --lg-panel: #ffffff;
+  --lg-panel-2: #eee9de;
+  --lg-line: #1b1b1b;
+  --lg-line-2: rgb(27 27 27 / 0.14);
+  --lg-fg: #1b1b1b;
+  --lg-fg-2: #3f3c38;
+  --lg-fg-3: #5e5a53;
+  --lg-accent-ink: #0077c8;
+  --lg-on-accent-ink: #ffffff;
+  --lg-second-ink: #0a5e9c;
+  --lg-accent: #0077c8;
+  --lg-on-accent: #ffffff;
+  --lg-hue: #009cde;
+  --lg-display: 'Graduate', 'Rockwell', serif;
+  --lg-display-weight: 400;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+  --lg-radius: 0px;
+  --lg-pill: 0px;
+  --lg-rule: 2px;
+  --lg-h1: 44px;
+  --lg-h2: 15px;
+  --lg-h3: 17px;
+  --lg-lead-figure: 28px;
+  --lg-row-figure: 15px;
+  --lg-hero-bg-vivid: var(--lg-structure);
+  --lg-hero-fg-vivid: #ffffff;
+  /* White: the softer #eef4fa measured 4.24:1 on the blue band (T1905). */
+  --lg-hero-sub-vivid: #ffffff;
+  --lg-hero-chip-vivid: rgb(255 255 255 / 0.16);
+  --lg-hero-line-vivid: #ffffff;
+  --lg-seg-on-vivid: #ffffff;
+  --lg-seg-on-fg-vivid: var(--lg-second-ink);
+  --lg-paint: block;
+}
+:root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off']) {
+  --lg-paper: #10151b;
+  --lg-panel: #171d24;
+  --lg-panel-2: #222a33;
+  --lg-line: #cfc8b8;
+  --lg-line-2: rgb(250 247 240 / 0.12);
+  --lg-fg: #faf7f0;
+  --lg-fg-2: #d3cdbf;
+  --lg-fg-3: #a8a295;
+  --lg-accent-ink: #5bb8ec;
+  --lg-on-accent-ink: #10151b;
+  --lg-second-ink: #8fcdf2;
+  --lg-seg-on-fg-vivid: #0a5e9c;
+}
+/*
+ * The women's colleges (manager's ruling, 2026-12-03): the same style, court blue for its structure
+ * (the band, the rules, the mark's frame), and the NCAA palette's orange (PMS 152) only as the accent.
+ * White on #e3731a is 3.1:1, so text on the orange is near-black, and orange text on a light ground is
+ * deepened to #b4530c (5.0:1 on white).
+ */
+:root[data-league='ncaaw']:not([data-league-styles='off']) {
+  --lg-structure: #0077c8;
+  --lg-accent-ink: #b4530c;
+  --lg-on-accent-ink: #ffffff;
+  --lg-accent: #e3731a;
+  --lg-on-accent: #1b1b1b;
+  --lg-seg-on-vivid: #e3731a;
+  --lg-seg-on-fg-vivid: #1b1b1b;
+}
+:root.dark[data-league='ncaaw']:not([data-league-styles='off']) {
+  --lg-accent-ink: #e3731a;
+  --lg-on-accent-ink: #10151b;
+  --lg-seg-on-fg-vivid: #1b1b1b;
+}
+/* A league style takes over the palette's surfaces, inks and accent; every screen reads them. */
+:root[data-league]:not([data-league-styles='off']) {
+  --paper: color-mix(in oklab, var(--lg-hue) var(--league-tint-paper), var(--lg-paper));
+  --panel: color-mix(in oklab, var(--lg-hue) var(--league-tint-panel), var(--lg-panel));
+  --panel-2: color-mix(in oklab, var(--lg-hue) var(--league-tint-panel-2), var(--lg-panel-2));
+  --line: var(--lg-line);
+  --line-2: var(--lg-line-2);
+  --fg: var(--lg-fg);
+  --fg-2: var(--lg-fg-2);
+  --fg-3: var(--lg-fg-3);
+  --hover: color-mix(in oklab, var(--lg-fg) 5%, var(--panel));
+  --sel: color-mix(in oklab, var(--lg-accent-ink) 14%, var(--panel));
+  --cobalt: color-mix(in oklab, var(--lg-accent-ink) calc(100% - var(--fit-cobalt)), var(--fg));
+  --on-cobalt: var(--lg-on-accent-ink);
+  --cobalt-soft: color-mix(in oklab, var(--lg-accent-ink) 12%, transparent);
+}
+/*
+ * The tinted surfaces of Immersive darken (or lift) the ground under the third ink, which measured
+ * under 4.5:1 on some (T1905), so Immersive draws it a little nearer the first.
+ */
+:root[data-league][data-intensity='immersive']:not([data-league-styles='off']) {
+  --fg-3: color-mix(in oklab, var(--lg-fg-3) 75%, var(--lg-fg));
+}
+/* With league styles off, Immersive tints the neutral surfaces with the Metis cobalt. */
+:root[data-intensity='immersive'] {
+  --league-tint-paper: 13%;
+  --league-tint-panel: 7%;
+  --league-tint-panel-2: 11%;
+}
+:root.dark[data-intensity='immersive'] {
+  --league-tint-paper: 26%;
+  --league-tint-panel: 21%;
+  --league-tint-panel-2: 19%;
+}
+:root[data-league-styles='off'][data-intensity='immersive'],
+:root[data-intensity='immersive']:not([data-league]) {
+  --paper: color-mix(in oklab, var(--cobalt-base) var(--league-tint-paper), oklch(0.993 0.002 250));
+  --panel: color-mix(in oklab, var(--cobalt-base) var(--league-tint-panel), oklch(1 0 0));
+  --panel-2: color-mix(
+    in oklab,
+    var(--cobalt-base) var(--league-tint-panel-2),
+    oklch(0.972 0.004 250)
+  );
+  --fg-3: color-mix(in oklab, oklch(0.54 0.014 255) 40%, oklch(0.42 0.014 255));
+}
+:root.dark[data-league-styles='off'][data-intensity='immersive'],
+:root.dark[data-intensity='immersive']:not([data-league]) {
+  --paper: color-mix(in oklab, var(--cobalt-base) var(--league-tint-paper), oklch(0.165 0.008 255));
+  --panel: color-mix(in oklab, var(--cobalt-base) var(--league-tint-panel), oklch(0.19 0.009 255));
+  --panel-2: color-mix(
+    in oklab,
+    var(--cobalt-base) var(--league-tint-panel-2),
+    oklch(0.22 0.01 255)
+  );
+  --fg-3: color-mix(in oklab, oklch(0.62 0.012 255) 40%, oklch(0.77 0.01 255));
+}
+/*
+ * The fits, measured in the built app (T1905): for each league, theme and intensity, the least that
+ * brings each colour to its contrast, plus two points, on paper, panel and second panel, and on its own
+ * soft tint (the accent on --cobalt-soft, green on --good-s and so on). "off" is the neutral style:
+ * league styles off, or no league named.
+ */
+:root:not(.dark):not([data-league]):not([data-intensity='immersive']),
+:root:not(.dark)[data-league-styles='off']:not([data-intensity='immersive']) {
+  --fit-warn: 12%;
+}
+:root:not(.dark):not([data-league])[data-intensity='immersive'],
+:root:not(.dark)[data-league-styles='off'][data-intensity='immersive'] {
+  --fit-fav: 4%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 22%;
+}
+:root.dark:not([data-league])[data-intensity='immersive'],
+:root.dark[data-league-styles='off'][data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-bad: 12%;
+}
+:root:not(.dark)[data-league='nba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-good: 6%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 8%;
+  --fit-fav: 10%;
+  --fit-good: 20%;
+  --fit-bad: 20%;
+  --fit-warn: 28%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 8%;
+  --fit-fav: 6%;
+  --fit-good: 12%;
+  --fit-bad: 10%;
+  --fit-warn: 20%;
+}
+:root:not(.dark)[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-fav: 12%;
+  --fit-good: 18%;
+  --fit-bad: 16%;
+  --fit-warn: 26%;
+}
+:root.dark[data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 20%;
+  --fit-bad: 18%;
+}
+:root:not(.dark)[data-league='ncaam']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 12%;
+  --fit-good: 4%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 18%;
+  --fit-fav: 6%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 24%;
+}
+:root.dark[data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-bad: 16%;
+}
+:root:not(.dark)[data-league='ncaaw']:not([data-league-styles='off']):not(
+    [data-intensity='immersive']
+  ) {
+  --fit-cobalt: 8%;
+  --fit-good: 4%;
+  --fit-bad: 4%;
+  --fit-warn: 16%;
+}
+:root:not(.dark)[data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 14%;
+  --fit-fav: 6%;
+  --fit-good: 14%;
+  --fit-bad: 12%;
+  --fit-warn: 24%;
+}
+:root.dark[data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+  --fit-cobalt: 20%;
+  --fit-bad: 16%;
+}
+/* The league's hero band: flooded in Vivid and Immersive, a panel ruled in the accent in Subtle. */
+:root {
+  --lg-hero-bg: var(--lg-hero-bg-vivid);
+  --lg-hero-fg: var(--lg-hero-fg-vivid);
+  --lg-hero-sub: var(--lg-hero-sub-vivid);
+  --lg-hero-chip: var(--lg-hero-chip-vivid);
+  --lg-hero-line: var(--lg-hero-line-vivid);
+  --lg-seg-on: var(--lg-seg-on-vivid);
+  --lg-seg-on-fg: var(--lg-seg-on-fg-vivid);
+  --lg-hero-rule: 0px solid transparent;
+  --lg-hero-paint: var(--lg-paint);
+  --lg-hero-ribbon: var(--lg-ribbon);
+}
+:root[data-intensity='subtle'] {
+  --lg-hero-bg: var(--panel);
+  --lg-hero-fg: var(--fg);
+  --lg-hero-sub: var(--fg-2);
+  --lg-hero-chip: var(--panel-2);
+  --lg-hero-line: var(--line);
+  --lg-seg-on: var(--lg-accent);
+  --lg-seg-on-fg: var(--lg-on-accent);
+  --lg-hero-rule: 3px solid var(--lg-accent);
+  --lg-hero-paint: none;
+  --lg-hero-ribbon: none;
+}
+/*
+ * The band's gloss and its one sheen on arrival; neither in Subtle or with the shine off. The sheen
+ * reads motion through the tokens (T1904's contract): it travels only while --motion-travel is 1.
+ */
+:root {
+  --lg-hero-gloss: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.14),
+    rgb(255 255 255 / 0) 50%,
+    rgb(0 0 0 / 0.12)
+  );
+  --lg-hero-sheen: block;
+  --lg-lead-name: 14px;
+  /* Small logos sit on a light tile in the dark theme, so a dark mark stays legible. */
+  --lg-tile: transparent;
+  /* The leader's row is washed in the accent, more on a dark ground. */
+  --lg-lead-wash: 14%;
+}
+:root.dark {
+  --lg-tile: #f3f5f9;
+  --lg-lead-wash: 26%;
+}
+:root[data-league='nba']:not([data-league-styles='off']) {
+  --lg-lead-name: 18px;
+}
+:root[data-intensity='subtle'],
+:root[data-shine='off'] {
+  --lg-hero-gloss: none;
+  --lg-hero-sheen: none;
+}
+@keyframes lg-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(440%);
+  }
+}
+
 @theme inline {
   --font-sans: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
   --font-cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-display: var(--lg-display);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -286,6 +758,22 @@
   * {
     scrollbar-width: thin;
   }
+}
+
+/* A league style's display type and its skew (D58); a skewed control sets its label straight again. */
+.lg-display {
+  font-family: var(--lg-display);
+  font-weight: var(--lg-display-weight);
+  font-stretch: var(--lg-display-stretch);
+  letter-spacing: var(--lg-display-tracking);
+  text-transform: var(--lg-display-case);
+}
+.lg-skew {
+  transform: skewX(var(--lg-skew));
+}
+.lg-unskew {
+  display: inline-block;
+  transform: skewX(calc(-1 * var(--lg-skew)));
 }
 
 /* Dev overlays never appear in a capture; they keep their layout meanwhile. */

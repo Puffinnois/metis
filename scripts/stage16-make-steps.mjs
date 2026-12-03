@@ -88,7 +88,7 @@ const wnbaLoad = [
     `(async () => { const r = await settle('wnba', 40); const d = await dl('wnba'); const f = await families('wnba'); return check('WNBA loaded and built from nothing', r.minutes !== null && d.hasFile && f.failed.length === 0, { minutes: r.minutes, maxTotal: r.maxTotal, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, families: f, log: r.log }) })()`
   ),
   ev(
-    `(async () => { document.querySelector('[title="See what is loaded"]').click(); await until(() => section('WNBA'), 20000); await sleep(1500); const t = section('WNBA')?.innerText ?? ''; return check('the Data panel shows the WNBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 10)) })()`
+    `(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('WNBA'), 20000); await sleep(1500); const t = section('WNBA')?.innerText ?? ''; return check('the Data panel shows the WNBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 10)) })()`
   ),
   shot('wnba-02-data'),
   ev(

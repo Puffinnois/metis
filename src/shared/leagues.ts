@@ -1417,34 +1417,35 @@ export interface LeagueColours {
 
 /**
  * Each league's colours: a league-wide screen's, and those of a team with no colour of its own (D56).
- * PLACEHOLDERS: every value here came from third-party pages through the design canvas of
- * 2026-12-03 (D58) and none is confirmed; T1905 confirms or corrects each from a first-party page.
- * One value for both college leagues until T1905 gives the women's its own accent.
+ * T1905 read them on 2026-12-03 (docs/reference/league-styles.md says where): the colleges' blue is
+ * the NCAA's own, from its style guide; the NBA's and the WNBA's are still the design canvas's,
+ * because the leagues' sites refuse a plain client and nothing was worked around. The women's
+ * college accent is the NCAA palette's orange, the manager's ruling of 2026-12-03.
  */
 export const LEAGUE_COLOURS: Record<LeagueId, LeagueColours> = {
   nba: {
     primary: 'c8102e',
     alternate: '1d428a',
     confirmed: false,
-    from: 'Design canvas, LeagueNBA board (third-party values)'
+    from: "Design canvas, LeagueNBA board (third-party values); the league's site refuses a plain client, nothing worked around"
   },
   wnba: {
     primary: 'ff5a1f',
     alternate: '111111',
     confirmed: false,
-    from: 'Design canvas, LeagueWNBA board (third-party values)'
+    from: "Design canvas, LeagueWNBA board (third-party values); the league's site refuses a plain client, nothing worked around"
   },
   ncaam: {
-    primary: '0a6fb7',
-    alternate: null,
-    confirmed: false,
-    from: 'Design canvas, LeagueNCAA board (third-party values)'
+    primary: '0077c8',
+    alternate: '009cde',
+    confirmed: true,
+    from: 'NCAA style guide (ncaaorg.s3.amazonaws.com/about/d3/D3_StyleGuide.pdf): PMS 3005, and PMS 2925 for large graphics, read 2026-12-03'
   },
   ncaaw: {
-    primary: '0a6fb7',
-    alternate: null,
-    confirmed: false,
-    from: 'Design canvas, LeagueNCAA board (third-party values)'
+    primary: 'e3731a',
+    alternate: '0077c8',
+    confirmed: true,
+    from: "NCAA palette orange (PMS 152, NCAA style guide), read 2026-12-03; the Women's March Madness mark uses orange (ncaa.org, 2023-02-02). Manager's ruling, 2026-12-03"
   }
 }
 
@@ -1486,6 +1487,12 @@ export function gamesToQualifyIn(league: League, teamGames: number, minimum: num
   if (rule.kind === 'share') return Math.ceil(Number((teamGames * rule.share).toFixed(3)))
   return Math.round((teamGames * minimum) / league.minimumsGames)
 }
+
+/**
+ * Where the league left on screen is kept, in the page's local storage: the renderer writes it, and
+ * the preload reads it to mark the page's root before the first paint (D58).
+ */
+export const LEAGUE_KEY = 'metis.league'
 
 export const isLeagueId = (value: unknown): value is LeagueId =>
   typeof value === 'string' && (LEAGUE_IDS as readonly string[]).includes(value)

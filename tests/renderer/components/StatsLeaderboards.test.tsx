@@ -229,12 +229,28 @@ describe('the scope bar', () => {
     expect(within(type).getByRole('option', { name: 'Regular season and after' })).toBeTruthy()
   })
 
+  it('names the league once in the league menu with pictures off (T1905)', async () => {
+    renderApp()
+    await screen.findAllByText('Luka Dončić')
+    const button = screen.getByRole('button', { name: 'League: NBA' })
+    // No picture: the mark draws nothing beside the name, so the name is not written twice.
+    expect(button.textContent).toBe('NBA')
+    fireEvent.keyDown(button, { key: 'Enter' })
+    const item = await screen.findByRole('menuitemradio', { name: /^WNBA/ })
+    // In the menu's tile a monogram stands in, never the name again.
+    expect(item.querySelector('[data-picture-fallback="monogram"]')?.textContent).toBe('W')
+    expect(item.textContent?.match(/WNBA/g)).toHaveLength(1)
+  })
+
   it('reads a date range, inside the season', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), {
-      target: { value: 'dates' }
-    })
+    // The range is a switch of three (T1905): one click to any.
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Range' })).getByRole('radio', {
+        name: 'Dates'
+      })
+    )
     await waitFor(() => expect(lastQuery().scope.dates).toEqual(['2025-10-21', '2026-06-13']))
     const from = screen.getByLabelText('From date') as HTMLInputElement
     expect(from.min).toBe('2025-10-21')
@@ -245,9 +261,12 @@ describe('the scope bar', () => {
   it('reads the last N games, a player’s or their team’s', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')
-    fireEvent.change(screen.getByRole('combobox', { name: 'Range' }), {
-      target: { value: 'last' }
-    })
+    // The range is a switch of three (T1905): one click to any.
+    fireEvent.click(
+      within(screen.getByRole('radiogroup', { name: 'Range' })).getByRole('radio', {
+        name: 'Last games'
+      })
+    )
     await waitFor(() =>
       expect(lastPlayerQuery().scope).toMatchObject({ lastN: 10, lastNOf: 'appearances' })
     )

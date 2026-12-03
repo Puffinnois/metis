@@ -24,7 +24,7 @@
     "eval": "(async () => { await sleep(8000); await window.api.stats.pause('wnba'); const paused = await until(async () => { const s = await window.api.stats.status('wnba'); return s.paused && !s.busy }, 30000); return check('paused, so this check does not load the WNBA a third time', paused, await window.api.stats.status('wnba')) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]')?.click(); await sleep(2500); const t = document.body.innerText; return check('the Data panel shows the NBA off and the WNBA paused', /Turn the NBA on/.test(t) && /Paused/.test(t), t.match(/(NBA|WNBA)\\n[^\\n]*/g)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]')?.click(); await sleep(2500); const t = document.body.innerText; return check('the Data panel shows the NBA off and the WNBA paused', /Turn the NBA on/.test(t) && /Paused/.test(t), t.match(/(NBA|WNBA)\\n[^\\n]*/g)) })()"
   },
   {
     "shot": "t1301d-first-02-data"

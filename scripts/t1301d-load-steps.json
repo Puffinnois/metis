@@ -27,7 +27,7 @@
     "shot": "t1301d-01-nba-leaderboard"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NBA') && section('WNBA')); const nba = section('NBA')?.innerText ?? ''; const wnba = section('WNBA')?.innerText ?? ''; return check('the Data panel groups both leagues; the WNBA is off and downloads nothing', /On ·/.test(nba) && /Off ·/.test(wnba) && /Not downloaded/.test(wnba), { nba: nba.split('\\n').filter(Boolean)[1], wnba: wnba.split('\\n').filter(Boolean).slice(1, 3) }) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NBA') && section('WNBA')); const nba = section('NBA')?.innerText ?? ''; const wnba = section('WNBA')?.innerText ?? ''; return check('the Data panel groups both leagues; the WNBA is off and downloads nothing', /On ·/.test(nba) && /Off ·/.test(wnba) && /Not downloaded/.test(wnba), { nba: nba.split('\\n').filter(Boolean)[1], wnba: wnba.split('\\n').filter(Boolean).slice(1, 3) }) })()"
   },
   {
     "shot": "t1301d-02-data-before"
@@ -51,7 +51,7 @@
     "shot": "t1301d-04-nba-during"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await sleep(1500); await until(() => /1,492 of 1,49\\d files/.test(section('WNBA')?.innerText ?? ''), 20000); const w = section('WNBA').innerText.split('\\n').filter(Boolean); const d = await dl('wnba'); return check('the panel shows the WNBA loaded, with its own files, seasons and disk', d.on && d.hasFile && d.fileBytes > 0, { line: w[1], fileBytes: d.fileBytes, sample: w.slice(4, 12) }) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await sleep(1500); await until(() => /1,492 of 1,49\\d files/.test(section('WNBA')?.innerText ?? ''), 20000); const w = section('WNBA').innerText.split('\\n').filter(Boolean); const d = await dl('wnba'); return check('the panel shows the WNBA loaded, with its own files, seasons and disk', d.on && d.hasFile && d.fileBytes > 0, { line: w[1], fileBytes: d.fileBytes, sample: w.slice(4, 12) }) })()"
   },
   {
     "shot": "t1301d-05-data-after"

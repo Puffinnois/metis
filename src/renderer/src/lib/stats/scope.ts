@@ -66,6 +66,23 @@ export function seasonComplete(league: League, status: StatsStatus, now: Date): 
 }
 
 /**
+ * The status dot beside the status line: green only when the league's tables are loaded and nothing
+ * is wrong, a pulse while a load runs, the warning colour for anything that keeps the stats from the
+ * screens (no stats yet, no room, paused before the first tables, unavailable), and no dot at all
+ * before the status arrives.
+ */
+export type StatusTone = 'good' | 'busy' | 'warn'
+
+export function statusTone(status: StatsStatus | null): StatusTone | null {
+  if (!status) return null
+  if (status.noData)
+    return status.available && !status.noRoom && !status.paused && status.busy ? 'busy' : 'warn'
+  if (!status.available || status.noRoom) return 'warn'
+  if (!status.through) return status.busy && !status.paused ? 'busy' : 'warn'
+  return status.busy ? 'busy' : 'good'
+}
+
+/**
  * "Data through Nov 4, 2026 · updated 2 h ago": the nav's status line. Between seasons, "2025-26
  * season complete · data through Jun 18, 2026", for every league alike (the registry's `seasonMonths`).
  */

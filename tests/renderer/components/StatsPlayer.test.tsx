@@ -641,11 +641,11 @@ describe('the same player across leagues (T1304.4)', () => {
     const classes = item.className
     arrive(LINKED_HERE)
     await waitFor(() => expect(lines()).toEqual(['NCAA Men', 'Luka Dončić’s page']))
-    // The same item, not a new one, with the same box: its height is set by its class (h-9) and
+    // The same item, not a new one, with the same box: its height is set by its class (h-12) and
     // the second line keeps its one-line truncation.
     expect(screen.getByRole('menuitemradio', { name: /^NCAA Men/ })).toBe(item)
     expect(item.className).toBe(classes)
-    expect(item.className).toContain('h-9')
+    expect(item.className).toContain('h-12')
     expect(item.querySelector('span.flex-col > span:last-child')?.className).toContain('truncate')
   })
 })
