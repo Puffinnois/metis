@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type Api } from '@shared/ipc'
 import type { LeagueId } from '@shared/leagues'
+import type { PicturesState } from '@shared/pictures'
 import type { UpdateState } from '@shared/types'
 
 const api: Api = {
@@ -17,6 +18,19 @@ const api: Api = {
   },
   app: {
     version: () => ipcRenderer.invoke(IPC.appVersion)
+  },
+  pictures: {
+    state: () => ipcRenderer.invoke(IPC.picturesState),
+    set: (on) => ipcRenderer.invoke(IPC.picturesSet, on),
+    counts: () => ipcRenderer.invoke(IPC.picturesCounts),
+    clear: () => ipcRenderer.invoke(IPC.picturesClear),
+    onChanged: (listener) => {
+      const handler = (_event: IpcRendererEvent, state: PicturesState): void => listener(state)
+      ipcRenderer.on(IPC.picturesChanged, handler)
+      return () => {
+        ipcRenderer.removeListener(IPC.picturesChanged, handler)
+      }
+    }
   },
   dev: {
     mode: () => ipcRenderer.invoke(IPC.devMode),

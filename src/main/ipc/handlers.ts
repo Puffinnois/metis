@@ -6,7 +6,9 @@ import { deleteStatsView, listStatsViews, saveStatsView } from '@main/db/repos/s
 import { readFavourites, starFavourite, unstarFavourite, type PairedIds } from '@main/favourites'
 import type { LeagueControl } from '@main/stats/leagueControl'
 import type { StatsReads } from '@main/stats/offline'
+import type { Pictures } from '@main/images/pictures'
 import type { installAutoUpdater } from '@main/updater'
+import type { PictureCounts, PicturesState } from '@shared/pictures'
 import type { FavouriteKind, FavouritesByLeague } from '@shared/favourites'
 import { IPC } from '@shared/ipc'
 import { leagueOf, type LeagueId } from '@shared/leagues'
@@ -63,6 +65,8 @@ export interface AppContext {
   leagues: LeagueControl
   /** Tells the window to read a league's status again. */
   statsChanged: (league: LeagueId) => void
+  /** Logos and headshots (D57): the switch and the counts. */
+  pictures: Pictures
   update: ReturnType<typeof installAutoUpdater>
 }
 
@@ -75,6 +79,10 @@ function readsFor(ctx: AppContext, id: LeagueId): StatsReads {
 }
 
 export function registerIpcHandlers(ctx: AppContext): void {
+  ipcMain.handle(IPC.picturesState, (): PicturesState => ctx.pictures.state())
+  ipcMain.handle(IPC.picturesSet, (_e, on: unknown): PicturesState => ctx.pictures.set(on === true))
+  ipcMain.handle(IPC.picturesCounts, (): PictureCounts => ctx.pictures.counts())
+  ipcMain.handle(IPC.picturesClear, (): Promise<PictureCounts> => ctx.pictures.clear())
   // Every stats call names its league first; the renderer holds the current league in one place.
   ipcMain.handle(IPC.statsStatus, (_e, league: LeagueId): Promise<StatsStatus> =>
     readsFor(ctx, league).status()

@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { LeagueMark } from '@/components/pictures/LeagueMark'
+import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { PicturesContext } from '@/lib/picturesState'
+import type { PicturesState } from '@shared/pictures'
+
+afterEach(cleanup)
+
+const ON: PicturesState = { on: true, available: true }
+const OFF: PicturesState = { on: false, available: true }
+
+function withPictures(state: PicturesState, ui: React.ReactNode): ReturnType<typeof render> {
+  return render(<PicturesContext.Provider value={state}>{ui}</PicturesContext.Provider>)
+}
+
+describe('a team’s logo (D57)', () => {
+  it('asks the app’s protocol for the logo, the monogram showing until it loads', () => {
+    const { container } = withPictures(
+      ON,
+      <TeamLogo
+        league="nba"
+        teamId="1610612760"
+        name="Oklahoma City Thunder"
+        code="OKC"
+        size={24}
+      />
+    )
+    const img = container.querySelector('img') as HTMLImageElement
+    expect(img.getAttribute('src')).toBe('metis-image://team/nba/1610612760?s=s')
+    expect(container.querySelector('[data-picture-fallback="monogram"]')?.textContent).toBe('OKC')
+    fireEvent.load(img)
+    expect(container.querySelector('[data-picture-fallback]')).toBeNull()
+  })
+
+  it('keeps the monogram when the logo fails: a 404, a refusal, a broken file', () => {
+    const { container } = withPictures(
+      ON,
+      <TeamLogo
+        league="nba"
+        teamId="1"
+        name="Seattle SuperSonics"
+        code="SEA"
+        size={46}
+        color="00653a"
+      />
+    )
+    fireEvent.error(container.querySelector('img') as HTMLImageElement)
+    expect(container.querySelector('img')).toBeNull()
+    const mono = container.querySelector('[data-picture-fallback="monogram"]') as HTMLElement
+    expect(mono.textContent).toBe('SEA')
+    // In the team's colour, with text that reads on it.
+    expect(mono.style.background).toBe('rgb(0, 101, 58)')
+    expect(mono.style.color).toBe('rgb(255, 255, 255)')
+  })
+
+  it('asks for nothing with pictures off, or with no team', () => {
+    const off = withPictures(
+      OFF,
+      <TeamLogo league="nba" teamId="1" name="A" code="AAA" size={24} />
+    )
+    expect(off.container.querySelector('img')).toBeNull()
+    cleanup()
+    const none = withPictures(
+      ON,
+      <TeamLogo league="nba" teamId={null} name="A" code="AAA" size={24} />
+    )
+    expect(none.container.querySelector('img')).toBeNull()
+    expect(none.container.querySelector('[data-picture-fallback]')).not.toBeNull()
+  })
+
+  it('sits on a white disc ringed in the alternate colour when tiled, and is neutral without colours', () => {
+    const { container } = withPictures(
+      ON,
+      <TeamLogo league="nba" teamId="1" name="A" code="AAA" size={88} alternate="#ef3b24" tile />
+    )
+    const img = container.querySelector('img') as HTMLImageElement
+    // 88 px on a 1x screen: the logo is 65 px on the disc, the page's size.
+    expect(img.getAttribute('src')).toBe('metis-image://team/nba/1?s=m')
+    expect(img.className).toContain('bg-white')
+    expect(img.style.boxShadow).toContain('#ef3b24')
+    const mono = container.querySelector('[data-picture-fallback]') as HTMLElement
+    expect(mono.className).toContain('bg-panel-2')
+  })
+})
+
+describe('a player’s headshot (D57)', () => {
+  it('asks for the headshot, the initials showing until it loads or when it fails', () => {
+    const { container } = withPictures(
+      ON,
+      <PlayerHeadshot league="wnba" playerId="1628932" name="Caitlin Clark" size={48} />
+    )
+    const img = container.querySelector('img') as HTMLImageElement
+    expect(img.getAttribute('src')).toBe('metis-image://player/wnba/1628932?s=s')
+    expect(container.querySelector('[data-picture-fallback="initials"]')?.textContent).toBe('CC')
+    fireEvent.error(img)
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-picture-fallback="initials"]')?.textContent).toBe('CC')
+  })
+
+  it('draws the initials alone with pictures off', () => {
+    const { container } = withPictures(
+      OFF,
+      <PlayerHeadshot league="nba" playerId="2544" name="LeBron James" size={24} color="552583" />
+    )
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-picture-fallback="initials"]')?.textContent).toBe('LJ')
+  })
+})
+
+describe('a league’s mark', () => {
+  it('shows the league’s name until the mark loads, and keeps it when it fails', () => {
+    const { container, getByText } = withPictures(
+      ON,
+      <LeagueMark league="nba" name="NBA" size={28} />
+    )
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(
+      'metis-image://league/nba/?s=s'
+    )
+    fireEvent.error(container.querySelector('img') as HTMLImageElement)
+    expect(getByText('NBA')).toBeTruthy()
+  })
+})

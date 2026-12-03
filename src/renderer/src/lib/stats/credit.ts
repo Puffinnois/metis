@@ -82,13 +82,17 @@ export const CREDIT_WHOSE: { label: string; text: string }[] = [
     text: 'RAPTOR, its parts, its WAR, PREDATOR and pace impact, from FiveThirtyEight’s archived files through 2021-22, labelled “(FiveThirtyEight)”.'
   },
   {
+    label: 'Pictures',
+    text: 'Team and league logos and player headshots, fetched by this computer from ESPN’s image host (a.espncdn.com) when first shown, at the addresses in ESPN’s own tables, and kept resized in the data folder. The logos are the trademarks of their teams, schools and leagues, and the photographs belong to ESPN or the leagues; Metis claims no licence to them. They can be turned off.'
+  },
+  {
     label: 'Computed by Metis',
     text: 'Formulas over the box scores, SRS, Elo, the adjusted ratings, the season forecast, PER, Win Shares, BPM, VORP, Oliver’s ratings, the league indexes (TS+) and stability, from published methods. Each says so in its description.'
   }
 ]
 
 export const CREDIT_NOTES: string[] = [
-  'Metis is not affiliated with or endorsed by the NBA, the WNBA, the NCAA, ESPN, SportsDataverse or FiveThirtyEight. Team, school and player names, and the NBA, WNBA, NCAA and ESPN names, belong to their owners.',
+  'Metis is not affiliated with or endorsed by the NBA, the WNBA, the NCAA, ESPN, SportsDataverse, FiveThirtyEight, or any league, team or school. Team, school and player names, logos and photographs, and the NBA, WNBA, NCAA and ESPN names, belong to their owners.',
   'Metis is open source under the Apache License 2.0. That covers the app, not the data, which keeps its own terms.'
 ]
 
