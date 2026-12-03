@@ -7,7 +7,7 @@ import { isBackGesture, useBackStack, type NavLocation } from '@/lib/navHistory'
 import { currentLeague, setLeague, useLeague } from '@/lib/stats/league'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import { createSessionStore, SessionContext } from '@/lib/stats/session'
-import { useTheme } from '@/lib/theme'
+import { toggledTheme, useAppearance } from '@/lib/appearance'
 import { useUpdateState } from '@/lib/useUpdateState'
 import { FavouritesProvider } from '@/screens/stats/FavouritesProvider'
 import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
@@ -19,7 +19,13 @@ export default function App(): React.JSX.Element {
   const update = useUpdateState()
   const [version, setVersion] = useState<string | null>(null)
   const [updateOpen, setUpdateOpen] = useState(false)
-  const [, toggleTheme] = useTheme()
+  // The nav's theme toggle stays one click (D58): the other of light and dark, chosen outright.
+  const appearance = useAppearance()
+  const { set: setAppearance, stored: appearanceStored, system } = appearance
+  const toggleTheme = useCallback(
+    () => setAppearance({ theme: toggledTheme(appearanceStored, system) }),
+    [setAppearance, appearanceStored, system]
+  )
   // The shell is built for the league on screen, and again for each league switched to (D35).
   const league = useLeague()
   // The main process keeps the league on screen's stats worker open and closes the others once idle

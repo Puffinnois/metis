@@ -1,5 +1,6 @@
 import { DevChip } from '@/components/dev/DevChip'
 import { BackButton, Mark, VersionTag } from '@/components/edition'
+import { SettingsButton } from '@/components/settings/SettingsDialog'
 import { LeagueMenu } from '@/components/stats/LeagueMenu'
 import { UpdatePill } from '@/components/UpdatePill'
 import type { NavLocation } from '@/lib/navHistory'
@@ -27,7 +28,7 @@ interface StatsNavProps {
 /**
  * The nav (D58, T1905): 52px; the back arrow, the mark, "Metis" in the league's display type, the
  * version and the league menu; the screens, the one on show underlined in the league's accent; the
- * status line (it opens the Data panel), the update pill and the theme.
+ * status line (it opens the Data panel), the update pill, the theme and Settings.
  */
 export function StatsNav({
   current,
@@ -123,6 +124,7 @@ export function StatsNav({
         >
           <span className="size-[13px] rounded-full border-[1.5px] border-current bg-[linear-gradient(90deg,currentColor_50%,transparent_50%)]" />
         </button>
+        <SettingsButton onOpenData={() => onNavigate('data')} />
       </div>
     </nav>
   )
