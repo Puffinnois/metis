@@ -5,6 +5,7 @@ import {
   resolveAppearance,
   rootAttributes,
   startingAppearance,
+  type AppearanceAtStart,
   type AppliedAppearance,
   type StoredAppearance
 } from '@shared/appearance'
@@ -22,7 +23,7 @@ interface Page {
   document: {
     documentElement: Root | null
   }
-  localStorage: { getItem(key: string): string | null }
+  localStorage: { getItem(key: string): string | null; removeItem(key: string): void }
   matchMedia(query: string): { matches: boolean }
   MutationObserver: new (callback: () => void) => {
     observe(target: unknown, options: { childList: boolean }): void
@@ -41,14 +42,16 @@ function apply(root: Root, a: AppliedAppearance): void {
 /**
  * The Appearance options at start (D58), read from `metis.db` once and synchronously, with 1.4's
  * theme carried over from local storage the first time; and the document root given its marks the
- * moment <html> exists, before anything is painted. The renderer keeps them current after.
+ * moment <html> exists, before anything is painted. 1.4's key is removed once its theme is kept.
+ * The renderer keeps them current after.
  */
 export function appearanceAtStart(): StoredAppearance {
   const page = globalThis as unknown as Page
   const stored = startingAppearance(
-    () => ipcRenderer.sendSync(IPC.appearanceInitial) as StoredAppearance,
+    () => ipcRenderer.sendSync(IPC.appearanceInitial) as AppearanceAtStart,
     () => page.localStorage.getItem(LEGACY_THEME_KEY),
-    (patch) => void ipcRenderer.invoke(IPC.appearanceSet, patch).catch(() => undefined)
+    (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch),
+    () => page.localStorage.removeItem(LEGACY_THEME_KEY)
   )
   try {
     const applied = resolveAppearance(stored, {

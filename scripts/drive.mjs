@@ -153,7 +153,9 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
   // ("\r" for Enter) the key types it, which is what activates a focused button.
   if (s.key) {
     const [code, key, vk, modifiers, text] = s.key
-    for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp'])
+    // Held 40 ms, as a hand does: a radio group (Radix) chooses an option only while its arrow is down.
+    for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp']) {
+      if (type === 'keyUp') await sleep(40)
       await send('Input.dispatchKeyEvent', {
         type,
         code,
@@ -162,6 +164,7 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
         modifiers,
         ...(text && type === 'keyDown' ? { text } : {})
       })
+    }
   }
   // {drag:[x1,y1,x2,y2]}
   if (s.drag) {

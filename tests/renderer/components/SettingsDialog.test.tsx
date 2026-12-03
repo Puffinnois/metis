@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AppearanceProvider } from '@/components/settings/AppearanceProvider'
 import { SettingsButton } from '@/components/settings/SettingsDialog'
 import { api } from '@/lib/api'
@@ -97,5 +97,67 @@ describe('the Settings dialog (D58)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Data panel/ }))
     expect(onOpenData).toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('puts the screen back to what metis.db holds when a change cannot be kept, and says so', async () => {
+    open()
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(
+        new Error("Error invoking remote method 'appearance:set': Error: database is locked")
+      )
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    expect(root().classList.contains('dark')).toBe(true)
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'Not saved: database is locked'
+    )
+    expect(root().classList.contains('dark')).toBe(false)
+    expect(screen.getByRole('radio', { name: /Light/ }).getAttribute('aria-checked')).toBe('true')
+    // The next change kept clears the line.
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(root().getAttribute('data-intensity')).toBe('immersive')
+  })
+
+  it('puts only the latest change’s answer on screen', async () => {
+    open()
+    const answers: Array<() => void> = []
+    setAppearance.mockImplementation(
+      (patch) =>
+        new Promise((resolve) => {
+          answers.push(() => resolve((kept = { ...kept, ...patch })))
+        })
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Subtle/ }))
+    expect(root().getAttribute('data-intensity')).toBe('subtle')
+    // The first answer (Immersive) comes while the second is on its way: it is not drawn.
+    const seen: string[] = []
+    const watch = new MutationObserver(() => seen.push(root().getAttribute('data-intensity') ?? ''))
+    watch.observe(root(), { attributes: true, attributeFilter: ['data-intensity'] })
+    await act(async () => answers[0]())
+    expect(root().getAttribute('data-intensity')).toBe('subtle')
+    await act(async () => answers[1]())
+    watch.disconnect()
+    expect(seen).not.toContain('immersive')
+    expect(root().getAttribute('data-intensity')).toBe('subtle')
+  })
+
+  it('is one Tab stop a group, the arrow keys choosing, and the tab linked to its panel', async () => {
+    open()
+    const theme = screen.getByRole('radiogroup', { name: 'Theme' })
+    const radios = within(theme).getAllByRole('radio')
+    // One Tab stop: the group, which hands the focus to its checked option.
+    expect(theme.getAttribute('tabindex')).toBe('0')
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1'])
+    radios[0].focus()
+    fireEvent.keyDown(radios[0], { key: 'ArrowRight' })
+    await waitFor(() => expect(root().classList.contains('dark')).toBe(true))
+    expect(document.activeElement).toBe(radios[1])
+    const tab = screen.getByRole('tab', { name: 'Appearance' })
+    const panel = screen.getByRole('tabpanel', { name: 'Appearance' })
+    expect(tab.getAttribute('aria-controls')).toBe(panel.id)
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab.id)
   })
 })

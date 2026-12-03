@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog as DialogPrimitive } from 'radix-ui'
+import { Dialog as DialogPrimitive, RadioGroup } from 'radix-ui'
 import { api } from '@/lib/api'
 import {
   effectiveMotion,
@@ -39,44 +39,49 @@ const THEME_ICON: Record<string, string> = {
   system: 'M3 5h18v11H3zM8 20h8M12 16v4'
 }
 
-/** The nav's Settings button: a gear beside the theme toggle, opening the dialog. */
+/**
+ * The nav's Settings button: a gear beside the theme toggle, the dialog's trigger, so closing the
+ * dialog puts the focus back on it.
+ */
 export function SettingsButton({ onOpenData }: { onOpenData: () => void }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   return (
-    <>
-      <button
-        type="button"
-        title="Settings"
-        aria-label="Settings"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className="flex size-[30px] cursor-pointer items-center justify-center rounded-[7px] border border-line text-fg-2 hover:bg-hover hover:text-fg"
-      >
-        <svg
-          aria-hidden="true"
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
+    <SettingsDialog
+      open={open}
+      onOpenChange={setOpen}
+      onOpenData={() => {
+        setOpen(false)
+        onOpenData()
+      }}
+      trigger={
+        <button
+          type="button"
+          title="Settings"
+          aria-label="Settings"
+          className="flex size-[30px] cursor-pointer items-center justify-center rounded-[7px] border border-line text-fg-2 hover:bg-hover hover:text-fg"
         >
-          <path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
-        </svg>
-      </button>
-      <SettingsDialog
-        open={open}
-        onOpenChange={setOpen}
-        onOpenData={() => {
-          setOpen(false)
-          onOpenData()
-        }}
-      />
-    </>
+          <svg
+            aria-hidden="true"
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" />
+          </svg>
+        </button>
+      }
+    />
   )
 }
 
+/**
+ * A row of options as one radio group (Radix): one Tab stop, the arrow keys move and choose, the
+ * checked option announced.
+ */
 function Segmented<T extends string>({
   label,
   options,
@@ -91,47 +96,38 @@ function Segmented<T extends string>({
   icons?: Record<string, string>
 }): React.JSX.Element {
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup.Root
       aria-label={label}
+      orientation="horizontal"
+      value={value}
+      onValueChange={(v) => onPick(v as T)}
       className="inline-flex gap-0.5 justify-self-start rounded-[10px] border border-line-2 bg-panel-2 p-[3px]"
     >
-      {options.map((o) => {
-        const on = o === value
-        return (
-          <button
-            key={o}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onPick(o)}
-            className={cn(
-              'flex h-[30px] cursor-pointer items-center gap-[7px] rounded-[7px] px-3.5 font-medium',
-              on
-                ? 'bg-panel text-fg shadow-[0_1px_2px_var(--shadow-c),0_0_0_1px_var(--line)]'
-                : 'text-fg-2 hover:text-fg'
-            )}
-          >
-            {icons && (
-              <svg
-                aria-hidden="true"
-                width="15"
-                height="15"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d={icons[o]} />
-              </svg>
-            )}
-            {LABEL[o]}
-          </button>
-        )
-      })}
-    </div>
+      {options.map((o) => (
+        <RadioGroup.Item
+          key={o}
+          value={o}
+          className="flex h-[30px] cursor-pointer items-center gap-[7px] rounded-[7px] px-3.5 font-medium text-fg-2 outline-offset-1 hover:text-fg data-[state=checked]:bg-panel data-[state=checked]:text-fg data-[state=checked]:shadow-[0_1px_2px_var(--shadow-c),0_0_0_1px_var(--line)]"
+        >
+          {icons && (
+            <svg
+              aria-hidden="true"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d={icons[o]} />
+            </svg>
+          )}
+          {LABEL[o]}
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
   )
 }
 
@@ -306,18 +302,22 @@ function Row({
 export function SettingsDialog({
   open,
   onOpenChange,
-  onOpenData
+  onOpenData,
+  trigger
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   onOpenData: () => void
+  /** The control that opens it, which takes the focus back when it closes. */
+  trigger?: React.ReactNode
 }): React.JSX.Element {
-  const { stored, system, set } = useAppearance()
+  const { stored, system, set, notSaved } = useAppearance()
   const pictures = usePictures()
   const applied = resolveAppearance(stored, system)
   const motion = effectiveMotion(stored, system)
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[3px]" />
         <DialogPrimitive.Content
@@ -357,7 +357,9 @@ export function SettingsDialog({
             <button
               type="button"
               role="tab"
+              id="settings-tab-appearance"
               aria-selected="true"
+              aria-controls="settings-panel-appearance"
               className="-mb-px h-[38px] border-b-2 border-cobalt px-0.5 font-semibold text-fg"
             >
               Appearance
@@ -366,7 +368,8 @@ export function SettingsDialog({
 
           <div
             role="tabpanel"
-            aria-label="Appearance"
+            id="settings-panel-appearance"
+            aria-labelledby="settings-tab-appearance"
             className="max-h-[calc(100vh-220px)] overflow-auto px-7 pt-1 pb-1.5"
           >
             <Row title="Theme" note={themeNote(stored, system)}>
@@ -384,20 +387,19 @@ export function SettingsDialog({
               note="How far a team's or a league's colours reach on its pages."
               align="start"
             >
-              <div
-                role="radiogroup"
+              <RadioGroup.Root
                 aria-label="Colour intensity"
+                orientation="horizontal"
+                value={applied.intensity}
+                onValueChange={(v) => set({ intensity: v as IntensityChoice })}
                 className="grid grid-cols-3 gap-2.5"
               >
                 {INTENSITY_CHOICES.map((k) => {
                   const on = k === applied.intensity
                   return (
-                    <button
+                    <RadioGroup.Item
                       key={k}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      onClick={() => set({ intensity: k })}
+                      value={k}
                       className={cn(
                         'flex cursor-pointer flex-col gap-2 rounded-[12px] bg-panel px-1.5 pt-1.5 pb-2.5 text-left',
                         on ? 'shadow-[0_0_0_2px_var(--cobalt)]' : 'shadow-[0_0_0_1px_var(--line)]'
@@ -425,10 +427,10 @@ export function SettingsDialog({
                       <span className="px-1 text-[12px] leading-[1.3] text-fg-3">
                         {INTENSITY_NOTES[k]}
                       </span>
-                    </button>
+                    </RadioGroup.Item>
                   )
                 })}
-              </div>
+              </RadioGroup.Root>
             </Row>
 
             <Row title="Shine">
@@ -506,7 +508,13 @@ export function SettingsDialog({
           </div>
 
           <div className="flex items-center gap-3 border-t border-line bg-panel-2 px-7 py-3 text-[12px] text-fg-3">
-            <span>Each choice applies at once and is kept for every league.</span>
+            {notSaved ? (
+              <span role="alert" className="font-medium text-bad">
+                {notSaved}
+              </span>
+            ) : (
+              <span>Each choice applies at once and is kept for every league.</span>
+            )}
             <button
               type="button"
               onClick={onOpenData}
