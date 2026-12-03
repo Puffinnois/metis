@@ -33,6 +33,7 @@ import type {
   StatsAvailability,
   StatsGameListing,
   StatsAttributeValue,
+  StatsPictureAddress,
   StatsCoach,
   StatsStatus
 } from '@shared/stats/types'
@@ -56,6 +57,7 @@ import type {
   StatsWorkerInit
 } from './protocol'
 import { readAttributeValues } from './attributeReads'
+import { readPictureAddresses } from './pictureReads'
 import { readAvailability, readCoaches, readGameListings } from './availabilityReads'
 import { readPlayerGames } from './highReads'
 import { readRatingHistory } from './ratingReads'
@@ -197,6 +199,11 @@ export interface StatsService {
   /** The values a text attribute holds for the seasons in scope, most held first (T1701.2). */
   attributeValues(attribute: string, seasons: number[]): Promise<StatsAttributeValue[]>
   coaches(team: string, season: number): Promise<StatsCoach[]>
+  /**
+   * Logo or headshot addresses from ESPN's tables, for the image cache (D57); `ids` null asks for
+   * every team of the latest season.
+   */
+  pictureAddresses(picture: 'team' | 'player', ids: string[] | null): Promise<StatsPictureAddress[]>
   /** The shots a chart draws, capped, with every shot of the scope counted by zone. */
   shots(request: StatsShotRequest): Promise<StatsShotChart>
   /** Who assisted whom, for a team or a player over a scope (Plan T905). */
@@ -577,6 +584,8 @@ export async function openStatsService(
     attributeValues: (attribute, seasons) =>
       read((reader) => readAttributeValues(reader, attribute, seasons, league)),
     coaches: (team, season) => read((reader) => readCoaches(reader, team, season)),
+    pictureAddresses: (picture, ids) =>
+      read((reader) => readPictureAddresses(reader, picture, ids)),
     shots: (request) => read((reader) => readShotChart(reader, request, league)),
     assists: (request) => read((reader) => readAssistNetwork(reader, request, league)),
     gameFlow: (game) => read((reader) => readGameFlow(reader, game, league)),

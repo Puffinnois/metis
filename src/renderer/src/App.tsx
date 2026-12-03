@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DevTools } from '@/components/dev/DevTools'
+import { PicturesProvider } from '@/components/pictures/PicturesProvider'
 import { UpdateDialog } from '@/components/UpdateDialog'
 import { api } from '@/lib/api'
 import { isBackGesture, useBackStack, type NavLocation } from '@/lib/navHistory'
@@ -99,30 +100,32 @@ export default function App(): React.JSX.Element {
   }, [])
 
   return (
-    <DevTools screen="home" onGo={goTo}>
-      <SessionContext.Provider value={sessions}>
-        <FavouritesProvider>
-          <StatsApp
-            key={league.id}
-            focus={focus}
-            onFocused={focused}
-            update={update}
-            version={version}
-            onOpenUpdate={() => setUpdateOpen(true)}
-            onToggleTheme={toggleTheme}
-            onLocation={history.report}
-            canGoBack={history.canGoBack}
-            onBack={goBack}
-            onOpenPage={openMove}
-          />
-        </FavouritesProvider>
-      </SessionContext.Provider>
-      <UpdateDialog
-        state={update}
-        currentVersion={version ?? '?'}
-        open={updateOpen}
-        onOpenChange={setUpdateOpen}
-      />
-    </DevTools>
+    <PicturesProvider>
+      <DevTools screen="home" onGo={goTo}>
+        <SessionContext.Provider value={sessions}>
+          <FavouritesProvider>
+            <StatsApp
+              key={league.id}
+              focus={focus}
+              onFocused={focused}
+              update={update}
+              version={version}
+              onOpenUpdate={() => setUpdateOpen(true)}
+              onToggleTheme={toggleTheme}
+              onLocation={history.report}
+              canGoBack={history.canGoBack}
+              onBack={goBack}
+              onOpenPage={openMove}
+            />
+          </FavouritesProvider>
+        </SessionContext.Provider>
+        <UpdateDialog
+          state={update}
+          currentVersion={version ?? '?'}
+          open={updateOpen}
+          onOpenChange={setUpdateOpen}
+        />
+      </DevTools>
+    </PicturesProvider>
   )
 }

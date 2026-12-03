@@ -15,6 +15,7 @@ import { registerIpcHandlers, type AppContext } from '@main/ipc/handlers'
 import { createChangeNotifier } from '@main/stats/changes'
 import { startStatsWorker } from '@main/stats/client'
 import { createLeagueControl } from '@main/stats/leagueControl'
+import { installPictures, registerPictureScheme } from '@main/images/install'
 import { startLinksWorker } from '@main/stats/links/client'
 import { linksTempDir } from '@main/stats/links/control'
 import { installAutoUpdater } from '@main/updater'
@@ -22,6 +23,9 @@ import { IPC } from '@shared/ipc'
 import { DEFAULT_LEAGUE, LEAGUES, type LeagueId } from '@shared/leagues'
 
 let mainWindow: BrowserWindow | null = null
+
+// Before the app is ready, as Electron requires of a scheme with privileges (D57's pictures).
+registerPictureScheme()
 
 // The recent-errors buffer runs from launch, whatever the dev mode.
 const errorLog = createErrorLog()
@@ -151,7 +155,12 @@ app.whenReady().then(async () => {
       createChangeNotifier(() => mainWindow?.webContents.send(IPC.statsChanged, l.id))
     ])
   )
-  const statsChanged = (league: LeagueId): void => notifiers.get(league)?.()
+  // A league's tables changing also tells the pictures, which read its addresses again (D57).
+  let picturesChanged: (league: LeagueId) => void = () => undefined
+  const statsChanged = (league: LeagueId): void => {
+    notifiers.get(league)?.()
+    picturesChanged(league)
+  }
   // One stats worker per league with something to read, each opening only its own file in the data
   // folder (D36): one league's refresh never waits behind another's write. Which leagues download is
   // the user's choice (`leagueDownloads`); on a clean profile nothing starts until the first run's
@@ -173,6 +182,13 @@ app.whenReady().then(async () => {
     // The links file's own worker (D47), started when a league of a pair has refreshed or is read.
     startLinks: () => startLinksWorker({ dataDir, tempDir: linksTempDir(dataDir) })
   })
+  const pictures = installPictures({
+    db,
+    dataDir,
+    leagues,
+    onState: (state) => mainWindow?.webContents.send(IPC.picturesChanged, state)
+  })
+  picturesChanged = (league) => pictures.leagueChanged(league)
   leagues.open()
   const closeStats = (): Promise<unknown> => leagues.close()
   const ctx: AppContext = {
@@ -180,6 +196,7 @@ app.whenReady().then(async () => {
     getWindow: () => mainWindow,
     leagues,
     statsChanged,
+    pictures,
     update: installAutoUpdater({
       enabled: app.isPackaged && process.platform === 'win32',
       updater: autoUpdater,

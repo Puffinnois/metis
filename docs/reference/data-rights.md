@@ -10,7 +10,8 @@ The same for every source below:
 - **Stores** them locally in a stats file per league (`stats-nba.duckdb`, `stats-wnba.duckdb`, `stats-ncaam.duckdb`, `stats-ncaaw.duckdb`), reshapes them into its own tables and computes stats from them (Stage 10's ratings and composites).
 - **Redistributes nothing.** The installer ships no data (D6, D29); nothing is uploaded or shared.
 - **Shows** the numbers in a free, open-source desktop app (Apache-2.0), with no account, ads or payment.
-- **Never calls ESPN, stats.nba.com, stats.wnba.com, WNBA.com, stats.ncaa.org or ncaa.com,** and never disguises a client (D7). It shows no logos, photos or video: only names and numbers.
+- **Fetches pictures from ESPN's image host, `a.espncdn.com`, and nothing else from ESPN** (D57, from Plan T1903): team and league logos and player headshots, images only, at the addresses ESPN's own tables carry ("ESPN's image host" below). It shows no video.
+- **Never calls ESPN's sites or APIs, stats.nba.com, stats.wnba.com, WNBA.com, stats.ncaa.org or ncaa.com,** and never disguises a client (D7).
 - **Downloads a league only when the user turns it on** (D35): an existing profile keeps the NBA and downloads nothing for the WNBA until then.
 
 ## The texts
@@ -68,6 +69,24 @@ The NBA's refusal was recorded and not worked around: no other client, header or
 **What Metis does.** Never contacts ESPN. Its users download SportsDataverse's copy of ESPN's NBA data.
 
 **What the text does not address.** The terms speak to people who use ESPN's products. They do not address someone who uses a copy made by a third party, nor whether game statistics are Disney's content.
+
+### ESPN's image host (D57)
+
+Added for Plan T1903, which builds D57 (the owner's decision of 2026-12-03: "Get the logos from ESPN", and the players' headshots). It replaces this record's earlier line that Metis never calls ESPN and shows no logos or photos.
+
+**What Metis does.** Each user's app fetches, from `https://a.espncdn.com` only (`IMAGE_HOST_ORIGIN` in `src/main/images/fetch.ts`):
+
+- a team's logo, at the `team_logo` address ESPN's team box scores, team seasons or standings carry for that team's latest season;
+- a player's headshot, at the `headshot_href` (or `athlete_headshot_href`) address ESPN's athlete file, box scores or rosters carry;
+- a league's own mark, the one address not read from the data: a constant per league in the league registry (`pictures.mark`), and a league with none shows its name.
+
+Nothing else on the host is asked for: an address that is not an image path on that host is refused before any request. The client is a plain one, the app's own user agent (`Metis/<version> (+https://github.com/Puffinnois/metis)`) and `accept: image/*`, no other header, redirects not followed (D7). Requests are paced, two at once and a quarter second apart at most. The professional leagues' logos are fetched after a refresh, as they are on every screen; every other picture the first time it is shown. A refusal (401, 403, 429 or a redirect) is recorded, every fetch is held for an hour, and nothing is worked around; an address with no picture (404) or a broken image is not asked again for a week. Each picture is resized on the user's machine to the sizes the app draws and kept as a file in the data folder (`images/`), outside the stats files, under a size cap past which the pictures used longest ago are removed. Only the main process fetches and reads them; the worker reads the addresses from the tables already loaded (rule 3).
+
+**What Metis does not do.** It redistributes no picture: none is in the installer or the repository (D6, D29), and nothing is uploaded or shared. It builds no address by hand for a team or player (D57). It shows no video.
+
+**What the texts say.** No terms of the leagues', teams' or schools' own about their marks were read, and none licenses team logos to unofficial apps (Plan Stage 19's research found none). ESPN's terms, as read above, grant a personal, non-commercial licence to use its products and list, among what needs written permission, commercial use and use that suggests an association with Disney's brands; they do not mention logos or photos as such. The team and league marks are their owners' trademarks, and the headshots ESPN's or the leagues' photographs; Metis claims no licence to any of them.
+
+**The footing** is D31's own, as D57 states it: personal, non-commercial use; the sources credited (the credit names ESPN's image host and whose the marks and photos are); the README saying Metis is not affiliated with any league, team or school; the takedown paragraph covering pictures; and a way to ship without them within a day: the Settings switch (`pictures` in `metis.db`, on unless turned off) and the build flag `METIS_PICTURES=off`, which builds an app that fetches and shows none (`PICTURES_IN_BUILD` in `src/shared/pictures.ts`).
 
 ### The NBA (stats.nba.com, NBA.com)
 
@@ -154,8 +173,9 @@ FiveThirtyEight's NBA Elo method (T1002), Dean Oliver's ratings (from Basketball
 
 ## The credit given
 
-- **In the app:** the Data screen, reached from the load status in the nav, ends with "Data and credit" (`src/renderer/src/lib/stats/credit.ts`, checked by `tests/renderer/lib/statsCredit.test.ts`): SportsDataverse linked, CC BY 4.0 linked, ESPN and NBA.com linked as the NBA's sources, ESPN and WNBA.com as the WNBA's, ESPN and stats.ncaa.org as NCAA Division I's (ESPN's files under CC BY 4.0, stats.ncaa.org's with no licence stated), FiveThirtyEight linked as RAPTOR's publisher under CC BY 4.0, what Metis changes, whose each number is, no affiliation or endorsement, names belong to their owners, and Apache-2.0 kept apart from the data's terms.
-- **In the README:** a "Data and credit" section with the same facts, and a "Contact and takedown" paragraph: a rights holder with a concern can open an issue on the repository.
+- **In the app:** the Data screen, reached from the load status in the nav, ends with "Data and credit" (`src/renderer/src/lib/stats/credit.ts`, checked by `tests/renderer/lib/statsCredit.test.ts`): SportsDataverse linked, CC BY 4.0 linked, ESPN and NBA.com linked as the NBA's sources, ESPN and WNBA.com as the WNBA's, ESPN and stats.ncaa.org as NCAA Division I's (ESPN's files under CC BY 4.0, stats.ncaa.org's with no licence stated), FiveThirtyEight linked as RAPTOR's publisher under CC BY 4.0, what Metis changes, whose each number is, where the pictures come from and whose they are, no affiliation or endorsement, names, logos and photographs belong to their owners, and Apache-2.0 kept apart from the data's terms.
+- **In the README:** a "Data and credit" section with the same facts, and a "Contact and takedown" paragraph: a rights holder with a concern about the data or the pictures can open an issue on the repository, and Metis can ship without pictures within a day.
+- **The pictures (D57):** the credit's "Pictures" line in the app and the README's says they are fetched from ESPN's image host, whose the marks and photographs are, that Metis claims no licence to them, and that they can be turned off. The disclaimer names any league, team or school.
 - **Attribution form:** CC BY 4.0 asks for credit "in any reasonable manner", a licence link and a note of changes; neither the release store nor the producers ask for a set wording. hoopR asks for a citation only in publications.
 
 ## Questions for the owner, and the decisions

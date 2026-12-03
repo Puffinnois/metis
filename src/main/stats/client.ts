@@ -27,6 +27,7 @@ import type {
   StatsGameListing,
   StatsAttributeValue,
   StatsCoach,
+  StatsPictureAddress,
   StatsIndexedPlayer,
   StatsPlayerGames,
   StatsPlayerInfo,
@@ -95,6 +96,8 @@ export interface StatsClient {
   gameListings(games: string[], players: string[]): Promise<StatsGameListing[]>
   attributeValues(attribute: string, seasons: number[]): Promise<StatsAttributeValue[]>
   coaches(team: string, season: number): Promise<StatsCoach[]>
+  /** Logo or headshot addresses from ESPN's tables (D57); null ids: every team of the latest season. */
+  pictureAddresses(picture: 'team' | 'player', ids: string[] | null): Promise<StatsPictureAddress[]>
   shots(request: StatsShotRequest): Promise<StatsShotChart>
   assists(request: StatsAssistRequest): Promise<StatsAssistNetwork>
   gameFlow(game: string): Promise<StatsGameFlow>
@@ -223,6 +226,8 @@ export function startStatsWorker(
       request<StatsAttributeValue[]>((id) => ({ id, kind: 'attributeValues', attribute, seasons })),
     coaches: (team, season) =>
       request<StatsCoach[]>((id) => ({ id, kind: 'coaches', team, season })),
+    pictureAddresses: (picture, ids) =>
+      request<StatsPictureAddress[]>((id) => ({ id, kind: 'pictureAddresses', picture, ids })),
     shots: (shot) => request<StatsShotChart>((id) => ({ id, kind: 'shots', request: shot })),
     assists: (a) => request<StatsAssistNetwork>((id) => ({ id, kind: 'assists', request: a })),
     gameFlow: (game) => request<StatsGameFlow>((id) => ({ id, kind: 'gameFlow', game })),

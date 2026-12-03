@@ -122,6 +122,8 @@ export type StatsRequest =
   | { id: number; kind: 'gameListings'; games: string[]; players: string[] }
   | { id: number; kind: 'attributeValues'; attribute: string; seasons: number[] }
   | { id: number; kind: 'coaches'; team: string; season: number }
+  /** Logo or headshot addresses for the image cache in the main process (D57). */
+  | { id: number; kind: 'pictureAddresses'; picture: 'team' | 'player'; ids: string[] | null }
   | { id: number; kind: 'shots'; request: StatsShotRequest }
   | { id: number; kind: 'assists'; request: StatsAssistRequest }
   | { id: number; kind: 'gameFlow'; game: string }
@@ -167,6 +169,7 @@ export const AT_ONCE_REQUESTS: ReadonlySet<StatsRequest['kind']> = new Set([
   'gameListings',
   'attributeValues',
   'coaches',
+  'pictureAddresses',
   'shots',
   'assists',
   'gameFlow',

@@ -70,11 +70,18 @@ describe('the data credit', () => {
   it('disclaims any affiliation and leaves the names with their owners', () => {
     const text = creditText()
     expect(text).toContain(
-      'Metis is not affiliated with or endorsed by the NBA, the WNBA, the NCAA, ESPN, SportsDataverse or FiveThirtyEight.'
+      'Metis is not affiliated with or endorsed by the NBA, the WNBA, the NCAA, ESPN, SportsDataverse, FiveThirtyEight, or any league, team or school.'
     )
     expect(text).toContain(
-      'Team, school and player names, and the NBA, WNBA, NCAA and ESPN names, belong to their owners.'
+      'Team, school and player names, logos and photographs, and the NBA, WNBA, NCAA and ESPN names, belong to their owners.'
     )
+  })
+
+  it('says where the pictures come from, whose they are, and that they can be turned off (D57)', () => {
+    const text = creditText()
+    expect(text).toContain('fetched by this computer from ESPN’s image host (a.espncdn.com)')
+    expect(text).toContain('Metis claims no licence to them.')
+    expect(text).toContain('They can be turned off.')
   })
 
   it('keeps the app’s licence apart from the data’s terms', () => {
@@ -88,6 +95,7 @@ describe('the data credit', () => {
       'As published',
       'SportsDataverse’s calculations',
       'FiveThirtyEight’s calculations',
+      'Pictures',
       'Computed by Metis'
     ])
   })

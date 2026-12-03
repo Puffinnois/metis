@@ -118,6 +118,8 @@ async function handle(request: StatsRequest): Promise<unknown> {
       return service.attributeValues(request.attribute, request.seasons)
     case 'coaches':
       return service.coaches(request.team, request.season)
+    case 'pictureAddresses':
+      return service.pictureAddresses(request.picture, request.ids)
     case 'shots':
       return service.shots(request.request)
     case 'assists':
