@@ -323,7 +323,7 @@ export function SettingsDialog({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[3px]" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed top-16 left-1/2 z-50 w-[min(780px,calc(100%-48px))] -translate-x-1/2 overflow-hidden rounded-[var(--lg-radius)] bg-panel text-[13px] text-fg shadow-[0_0_0_1px_var(--line),0_28px_72px_var(--shadow-c)]"
+          className="metis-style fixed top-16 left-1/2 z-50 w-[min(780px,calc(100%-48px))] -translate-x-1/2 overflow-hidden rounded-[var(--lg-radius)] bg-panel text-[13px] text-fg shadow-[0_0_0_1px_var(--line),0_28px_72px_var(--shadow-c)]"
         >
           <div className="flex items-center gap-3 pt-[18px] pr-5 pl-7">
             <DialogPrimitive.Title className="m-0 text-[18px] font-[650] tracking-[-0.01em]">

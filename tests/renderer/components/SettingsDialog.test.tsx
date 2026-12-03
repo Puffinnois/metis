@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AppearanceProvider } from '@/components/settings/AppearanceProvider'
@@ -159,5 +161,23 @@ describe('the Settings dialog (D58)', () => {
     const panel = screen.getByRole('tabpanel', { name: 'Appearance' })
     expect(tab.getAttribute('aria-controls')).toBe(panel.id)
     expect(panel.getAttribute('aria-labelledby')).toBe(tab.id)
+  })
+
+  it('is drawn in the neutral Metis style in every league', () => {
+    open()
+    expect(screen.getByRole('dialog').classList.contains('metis-style')).toBe(true)
+    // The scope gives back the neutral accent, type and radius over any league's.
+    const css = readFileSync(resolve('src/renderer/src/assets/main.css'), 'utf8')
+    const scope = /^\.metis-style \{([^}]*)\}/m.exec(css)?.[1] ?? ''
+    for (const token of [
+      '--cobalt:',
+      '--on-cobalt:',
+      '--lg-accent:',
+      '--lg-display:',
+      '--lg-radius:'
+    ]) {
+      expect(scope).toContain(token)
+    }
+    expect(scope).toContain('var(--cobalt-base)')
   })
 })
