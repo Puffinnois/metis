@@ -96,6 +96,21 @@ export interface AppearanceState {
   system: SystemPrefs
   /** Keeps a change and applies it at once. */
   set(patch: AppearancePatch): void
+  /** The last change that could not be kept, as the dialog says it ("Not saved: …"); null after one is. */
+  notSaved: string | null
+}
+
+/**
+ * The line the dialog shows when a change could not be kept: the reason the main process gave,
+ * without Electron's wrapping ("Error invoking remote method 'appearance:set': Error: …").
+ */
+export function notSavedLine(err: unknown): string {
+  const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
+  const reason = raw
+    .replace(/^Error invoking remote method '[^']*':\s*/, '')
+    .replace(/^(?:[A-Za-z]*Error:\s*)+/, '')
+    .trim()
+  return reason ? `Not saved: ${reason}` : 'Not saved: metis.db did not answer.'
 }
 
 /**
@@ -105,7 +120,8 @@ export interface AppearanceState {
 export const AppearanceContext = createContext<AppearanceState>({
   stored: { theme: null, intensity: null, shine: null, motion: null, leagueStyles: null },
   system: { dark: false, reducedMotion: false },
-  set: () => undefined
+  set: () => undefined,
+  notSaved: null
 })
 
 export function useAppearance(): AppearanceState {
