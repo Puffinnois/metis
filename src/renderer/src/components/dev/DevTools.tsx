@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NotebookPen } from 'lucide-react'
 import { NotesPanel } from '@/components/dev/NotesPanel'
+import { PicturesGallery } from '@/components/dev/PicturesGallery'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
 import { DevContext, type DevState, type PanelView } from '@/lib/dev/devState'
@@ -52,6 +53,8 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
   const [on, setOnState] = useState(false)
   const [view, setView] = useState<PanelView | null>(null)
   const [collapsed, setCollapsed] = useState(false)
+  // The pictures' gallery (T1903), Ctrl+Shift+P while dev mode is on.
+  const [gallery, setGallery] = useState(false)
   // Opening the panel, by any way, shows it expanded.
   const openNotes = useCallback((next: PanelView) => {
     setView(next)
@@ -81,7 +84,10 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
         .setMode(next)
         .then(() => {
           setOnState(next)
-          if (!next) setView(null)
+          if (!next) {
+            setView(null)
+            setGallery(false)
+          }
           flash(next ? 'Dev mode on' : 'Dev mode off')
         })
         .catch((err) => flash(errorMessage(err)))
@@ -102,6 +108,9 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
       } else if (e.code === 'KeyN' && on) {
         e.preventDefault()
         openNotes('note')
+      } else if (e.code === 'KeyP' && on) {
+        e.preventDefault()
+        setGallery((g) => !g)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -163,6 +172,7 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
             />
           </>
         )}
+        {on && gallery && <PicturesGallery onClose={() => setGallery(false)} />}
         {toast && (
           <div
             role="status"

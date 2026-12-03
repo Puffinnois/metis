@@ -5,8 +5,13 @@ import tailwindcss from '@tailwindcss/vite'
 
 const shared = { '@shared': resolve('src/shared') }
 
+// The pictures build flag (D57, `PICTURES_IN_BUILD` in src/shared/pictures.ts): METIS_PICTURES=off
+// builds an app that fetches and shows no logo or headshot.
+const define = { __METIS_PICTURES__: JSON.stringify(process.env['METIS_PICTURES'] !== 'off') }
+
 export default defineConfig({
   main: {
+    define,
     resolve: { alias: { ...shared, '@main': resolve('src/main') } },
     build: {
       rollupOptions: {
@@ -22,9 +27,11 @@ export default defineConfig({
     }
   },
   preload: {
+    define,
     resolve: { alias: shared }
   },
   renderer: {
+    define,
     resolve: { alias: { ...shared, '@': resolve('src/renderer/src') } },
     plugins: [react(), tailwindcss()]
   }

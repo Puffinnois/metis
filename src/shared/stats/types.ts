@@ -427,6 +427,12 @@ export interface StatsFilter {
   value?: number | string | [number, number] | [string, string] | string[]
 }
 
+/** A team's logo or a player's headshot address, as ESPN's tables carry it (D57). */
+export interface StatsPictureAddress {
+  id: string
+  url: string
+}
+
 /** A value an attribute holds in scope, and how many rows hold it (T1701.2). */
 export interface StatsAttributeValue {
   value: string

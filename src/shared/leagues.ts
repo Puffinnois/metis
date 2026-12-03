@@ -432,6 +432,13 @@ export interface League {
   /** What a screen says while the league has no data: it is off and has no file. */
   noData: string
   /**
+   * Pictures (D57). `mark`: the league's own mark on ESPN's image host, the one address not read from
+   * the data; null, and the league shows its name. `logosAfterRefresh`: every team's logo is fetched
+   * after a refresh, since the professional leagues' logos are on every screen; the colleges' are
+   * fetched when first shown.
+   */
+  pictures: { mark: string | null; logosAfterRefresh: boolean }
+  /**
    * The built tables the league has, each a step of its refresh (`BUILT_TABLES`). A step not listed
    * is not run, and a refresh says so in its log. Without `derived` (the game and season tables)
    * every question answers `notBuilt` with no error. A part that builds a league's next tables adds
@@ -722,6 +729,10 @@ const NBA: BuiltLeague = {
     loadedBytes: 4 * GB
   },
   noData: 'No NBA stats yet: turn the NBA on in the Data panel to download it.',
+  pictures: {
+    mark: 'https://a.espncdn.com/i/teamlogos/leagues/500/nba.png',
+    logosAfterRefresh: true
+  },
   builds: BUILT_TABLES,
   unpublished: {},
   identity: 'nba',
@@ -835,6 +846,10 @@ const WNBA: BuiltLeague = {
     loadedBytes: 512 * MB
   },
   noData: 'No WNBA stats yet: turn the WNBA on in the Data panel to download it.',
+  pictures: {
+    mark: 'https://a.espncdn.com/i/teamlogos/leagues/500/wnba.png',
+    logosAfterRefresh: true
+  },
   // Its game, team and player tables (T1301.5), its game and season tables (T1301.6), its published
   // tables and its plays (T1301.7), and Metis's ratings and models (T1301.8).
   builds: BUILT_TABLES,
@@ -1167,6 +1182,9 @@ const college = (
   fitted: CollegeFitted
 ): League => ({
   ...league,
+  // No mark: the NCAA's address on ESPN's host answers 404 (T1903), so the league's name stands in.
+  // About 700 schools' logos each, fetched when first shown.
+  pictures: { mark: null, logosAfterRefresh: false },
   models: collegeModels(league.seasonTypes, fitted),
   gameMinutes: 40,
   perMinute: ['per36', 'per40'],
