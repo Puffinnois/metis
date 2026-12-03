@@ -48,7 +48,7 @@
     "shot": "league-05-standings"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await sleep(3000); const t = document.body.innerText; return check('the Data panel reads', /files/.test(t) && /on disk/.test(t), t.match(/[\\d,]+ of [\\d,]+ files[^\\n]*/)?.[0]) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await sleep(3000); const t = document.body.innerText; return check('the Data panel reads', /files/.test(t) && /on disk/.test(t), t.match(/[\\d,]+ of [\\d,]+ files[^\\n]*/)?.[0]) })()"
   },
   {
     "shot": "league-06-data"

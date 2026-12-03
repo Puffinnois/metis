@@ -27,7 +27,7 @@
     "eval": "(async () => { const r = await settle('ncaam', 120); window.menLoad = r; const d = await dl('ncaam'); return check('NCAA Men loaded and built from nothing', r.minutes !== null && d.hasFile, { minutes: r.minutes, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Men'), 20000); await sleep(1500); const t = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows NCAA Men loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 40)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Men'), 20000); await sleep(1500); const t = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows NCAA Men loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 40)) })()"
   },
   {
     "shot": "load-03-ncaam-data"
@@ -39,7 +39,7 @@
     "eval": "(async () => { const r = await settle('ncaaw', 120); window.womenLoad = r; const d = await dl('ncaaw'); return check('NCAA Women loaded and built from nothing', r.minutes !== null && d.hasFile, { minutes: r.minutes, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Women'), 20000); await sleep(1500); const t = section('NCAA Women')?.innerText ?? ''; return check('the Data panel shows NCAA Women loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 40)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Women'), 20000); await sleep(1500); const t = section('NCAA Women')?.innerText ?? ''; return check('the Data panel shows NCAA Women loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 40)) })()"
   },
   {
     "shot": "load-04-ncaaw-data"

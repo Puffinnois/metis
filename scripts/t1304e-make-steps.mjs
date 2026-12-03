@@ -226,7 +226,7 @@ const turnOnFromStrip = (name) =>
 // Off and deleted from the Data panel, as a user would.
 const removeLeague = (name, id) =>
   run(
-    `document.querySelector('nav button[title="See what is loaded"]').click(); await until(() => dataSection(${JSON.stringify(name)}), 10000); await sleep(1500); const t = dataButton(${JSON.stringify(name)}, 'Turn the'); if (t?.textContent.endsWith('off')) { t.click(); await until(() => dataButton(${JSON.stringify(name)}, 'Delete its data'), 15000) } await sleep(1500); const d = dataButton(${JSON.stringify(name)}, 'Delete its data'); if (!d) return 'NO DELETE'; d.click(); await until(() => [...document.querySelectorAll('[role=dialog] button')].some((b) => b.textContent === 'Delete'), 5000); [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Delete').click(); await until(async () => !(await dl(${JSON.stringify(id)})).hasFile, 60000); await sleep(3000); return { line: dataLine(${JSON.stringify(name)}), dl: await dl(${JSON.stringify(id)}) }`
+    `document.querySelector('nav button[data-status-line]').click(); await until(() => dataSection(${JSON.stringify(name)}), 10000); await sleep(1500); const t = dataButton(${JSON.stringify(name)}, 'Turn the'); if (t?.textContent.endsWith('off')) { t.click(); await until(() => dataButton(${JSON.stringify(name)}, 'Delete its data'), 15000) } await sleep(1500); const d = dataButton(${JSON.stringify(name)}, 'Delete its data'); if (!d) return 'NO DELETE'; d.click(); await until(() => [...document.querySelectorAll('[role=dialog] button')].some((b) => b.textContent === 'Delete'), 5000); [...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent === 'Delete').click(); await until(async () => !(await dl(${JSON.stringify(id)})).hasFile, 60000); await sleep(3000); return { line: dataLine(${JSON.stringify(name)}), dl: await dl(${JSON.stringify(id)}) }`
   )
 const snap = (other) =>
   run(
@@ -273,7 +273,7 @@ const nba = [
   run('await linkIn(); return { state: state(), boxes: boxes(), menu: await menu() }'),
   shot('a-09-ncaam-loaded-not-built'),
   run(
-    `document.querySelector('nav button[title="See what is loaded"]').click(); await sleep(2000); return { line: dataLine('NCAA Men') }`
+    `document.querySelector('nav button[data-status-line]').click(); await sleep(2000); return { line: dataLine('NCAA Men') }`
   ),
   shot('a-10-ncaam-downloading-data'),
   run('untrack(); return { moves: boxMoves(), changes: changes() }'),

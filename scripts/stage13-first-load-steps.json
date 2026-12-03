@@ -24,37 +24,37 @@
     "eval": "(async () => { const r = await settle('nba', 150); window.load_nba = r; const d = await dl('nba'); const f = await families('nba'); return check('NBA loaded and built from nothing', r.minutes !== null && d.hasFile && f.failed.length === 0, { minutes: r.minutes, maxTotal: r.maxTotal, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, families: f, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NBA'), 20000); await sleep(1500); const t = section('NBA')?.innerText ?? ''; return check('the Data panel shows the NBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NBA'), 20000); await sleep(1500); const t = section('NBA')?.innerText ?? ''; return check('the Data panel shows the NBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
   },
   {
     "shot": "load-02-nba-data"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => button('Turn the WNBA on'), 20000); const b = button('Turn the WNBA on'); if (!b) return 'NO BUTTON'; b.click(); window.started_wnba = performance.now(); const started = await until(async () => (await window.api.stats.status('wnba')).busy, 60000); return check('turning the WNBA on in the Data panel starts its load', started && (await dl('wnba')).on, await window.api.stats.status('wnba')) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => button('Turn the WNBA on'), 20000); const b = button('Turn the WNBA on'); if (!b) return 'NO BUTTON'; b.click(); window.started_wnba = performance.now(); const started = await until(async () => (await window.api.stats.status('wnba')).busy, 60000); return check('turning the WNBA on in the Data panel starts its load', started && (await dl('wnba')).on, await window.api.stats.status('wnba')) })()"
   },
   {
     "eval": "(async () => { const r = await settle('wnba', 150); window.load_wnba = r; const d = await dl('wnba'); const f = await families('wnba'); return check('WNBA loaded and built from nothing', r.minutes !== null && d.hasFile && f.failed.length === 0, { minutes: r.minutes, maxTotal: r.maxTotal, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, families: f, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('WNBA'), 20000); await sleep(1500); const t = section('WNBA')?.innerText ?? ''; return check('the Data panel shows the WNBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('WNBA'), 20000); await sleep(1500); const t = section('WNBA')?.innerText ?? ''; return check('the Data panel shows the WNBA loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
   },
   {
     "shot": "load-03-wnba-data"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => button('Turn the NCAA Men on'), 20000); const b = button('Turn the NCAA Men on'); if (!b) return 'NO BUTTON'; b.click(); window.started_ncaam = performance.now(); const started = await until(async () => (await window.api.stats.status('ncaam')).busy, 60000); return check('turning the NCAA Men on in the Data panel starts its load', started && (await dl('ncaam')).on, await window.api.stats.status('ncaam')) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => button('Turn the NCAA Men on'), 20000); const b = button('Turn the NCAA Men on'); if (!b) return 'NO BUTTON'; b.click(); window.started_ncaam = performance.now(); const started = await until(async () => (await window.api.stats.status('ncaam')).busy, 60000); return check('turning the NCAA Men on in the Data panel starts its load', started && (await dl('ncaam')).on, await window.api.stats.status('ncaam')) })()"
   },
   {
     "eval": "(async () => { const r = await settle('ncaam', 150); window.load_ncaam = r; const d = await dl('ncaam'); const f = await families('ncaam'); return check('NCAA Men loaded and built from nothing', r.minutes !== null && d.hasFile && f.failed.length === 0, { minutes: r.minutes, maxTotal: r.maxTotal, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, families: f, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Men'), 20000); await sleep(1500); const t = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows the NCAA Men loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Men'), 20000); await sleep(1500); const t = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows the NCAA Men loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
   },
   {
     "shot": "load-04-ncaam-data"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => button('Turn the NCAA Women on'), 20000); const b = button('Turn the NCAA Women on'); if (!b) return 'NO BUTTON'; b.click(); window.started_ncaaw = performance.now(); const started = await until(async () => (await window.api.stats.status('ncaaw')).busy, 60000); return check('turning the NCAA Women on in the Data panel starts its load', started && (await dl('ncaaw')).on, await window.api.stats.status('ncaaw')) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => button('Turn the NCAA Women on'), 20000); const b = button('Turn the NCAA Women on'); if (!b) return 'NO BUTTON'; b.click(); window.started_ncaaw = performance.now(); const started = await until(async () => (await window.api.stats.status('ncaaw')).busy, 60000); return check('turning the NCAA Women on in the Data panel starts its load', started && (await dl('ncaaw')).on, await window.api.stats.status('ncaaw')) })()"
   },
   {
     "eval": "(async () => { const r = await settle('ncaaw', 60, 60); window.part1 = r; return check('NCAA Women stopped partway through its files, the app closed here', r.stopped === true, r) })()"

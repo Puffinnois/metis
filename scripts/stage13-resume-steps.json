@@ -18,7 +18,7 @@
     "eval": "(async () => { const r = await settle('ncaaw', 150); window.load_ncaaw = r; const d = await dl('ncaaw'); const f = await families('ncaaw'); return check('NCAA Women loaded and built from nothing', r.minutes !== null && d.hasFile && f.failed.length === 0, { minutes: r.minutes, maxTotal: r.maxTotal, fileBytes: d.fileBytes, through: r.status?.through, builtAt: r.status?.builtAt, families: f, log: r.log }) })()"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Women'), 20000); await sleep(1500); const t = section('NCAA Women')?.innerText ?? ''; return check('the Data panel shows the NCAA Women loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Women'), 20000); await sleep(1500); const t = section('NCAA Women')?.innerText ?? ''; return check('the Data panel shows the NCAA Women loaded, with no failure', /On ·/.test(t) && !/[Ff]ailed/.test(t), t.split('\\n').filter(Boolean).slice(0, 12)) })()"
   },
   {
     "shot": "load-06-ncaaw-data"

@@ -108,7 +108,7 @@
     "eval": "(async () => JSON.stringify(await (async () => { return against('kept with another player opened', [{ attribute: 'birthCountry', op: 'anyOf', value: window.countries }]) })()))()"
   },
   {
-    "eval": "(async () => JSON.stringify(await (async () => { document.querySelector('nav button[title=\"See what is loaded\"]').click(); await until(() => dataSection('WNBA'), 10000); await sleep(2500); return { line: dataLine('WNBA'), update: !!dataButton('WNBA', 'Update now'), all: !!dataButton('WNBA', 'Update all') || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Update all'), fetched: await fetched(), status: await window.api.stats.status('wnba') } })()))()"
+    "eval": "(async () => JSON.stringify(await (async () => { document.querySelector('nav button[data-status-line]').click(); await until(() => dataSection('WNBA'), 10000); await sleep(2500); return { line: dataLine('WNBA'), update: !!dataButton('WNBA', 'Update now'), all: !!dataButton('WNBA', 'Update all') || [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Update all'), fetched: await fetched(), status: await window.api.stats.status('wnba') } })()))()"
   },
   {
     "shot": "data-1-before"

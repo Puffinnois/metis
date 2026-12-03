@@ -21,7 +21,7 @@
     "shot": "t1302c-01-nba-leaderboard"
   },
   {
-    "eval": "(async () => { document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Men') && section('NCAA Women')); const m = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows NCAA Men off, its file kept', /Off/.test(m), m.split('\\n').filter(Boolean).slice(0, 4)) })()"
+    "eval": "(async () => { document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Men') && section('NCAA Women')); const m = section('NCAA Men')?.innerText ?? ''; return check('the Data panel shows NCAA Men off, its file kept', /Off/.test(m), m.split('\\n').filter(Boolean).slice(0, 4)) })()"
   },
   {
     "shot": "t1302c-02-data-before"
@@ -42,7 +42,7 @@
     "eval": "(async () => { const q = await window.api.stats.query('ncaam', { entity: 'player', metrics: ['pts'], scope: { seasons: [2026] } }); return check('NCAA Men, loaded and not built, says so, never an error', q.rows.length === 0 && q.notes.length === 1 && /NCAA/.test(q.notes[0]), q.notes) })()"
   },
   {
-    "eval": "(async () => { const w = await switchTo('NCAA Women'); document.querySelector('[title=\"See what is loaded\"]').click(); await until(() => section('NCAA Women')); await sleep(1500); const text = section('NCAA Women')?.innerText ?? ''; const f = await families('ncaaw'); const out = f.filter((x) => x.state === 'left-out').map((x) => x.label); return check('NCAA Women on screen: its Data panel lists its releases, ESPN play by play not in this version', w === 'NCAA Women' && /Not in this version/.test(text) && out.length === 1 && f.length === 29, { league: w, out, lines: text.split('\\n').filter(Boolean).slice(0, 6) }) })()"
+    "eval": "(async () => { const w = await switchTo('NCAA Women'); document.querySelector('[data-status-line]').click(); await until(() => section('NCAA Women')); await sleep(1500); const text = section('NCAA Women')?.innerText ?? ''; const f = await families('ncaaw'); const out = f.filter((x) => x.state === 'left-out').map((x) => x.label); return check('NCAA Women on screen: its Data panel lists its releases, ESPN play by play not in this version', w === 'NCAA Women' && /Not in this version/.test(text) && out.length === 1 && f.length === 29, { league: w, out, lines: text.split('\\n').filter(Boolean).slice(0, 6) }) })()"
   },
   {
     "shot": "t1302c-04-ncaaw-data"

@@ -123,3 +123,24 @@ describe('a league’s mark', () => {
     expect(getByText('NBA')).toBeTruthy()
   })
 })
+
+describe('a league’s mark beside its name', () => {
+  it('draws nothing, taking no room, when the caller says so and there is no picture', () => {
+    const { container } = withPictures(
+      OFF,
+      <LeagueMark league="wnba" name="WNBA" size={20} fallback={null} />
+    )
+    const mark = container.querySelector('[data-picture="league"]') as HTMLElement
+    expect(mark.textContent).toBe('')
+    expect(mark.style.minWidth).toBe('')
+    expect(container.querySelector('img')).toBeNull()
+  })
+
+  it('draws the caller’s monogram in place of the name', () => {
+    const { container } = withPictures(
+      OFF,
+      <LeagueMark league="nba" name="NBA" size={26} fallback={<span>N</span>} />
+    )
+    expect(container.textContent).toBe('N')
+  })
+})
