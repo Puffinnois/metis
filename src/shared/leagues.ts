@@ -1386,6 +1386,50 @@ export const LEAGUES: {
   readonly ncaaw: League
 } = { nba: NBA, wnba: WNBA, ncaam: NCAAM, ncaaw: NCAAW }
 
+/** A league's two colours (D56), six hex digits as `team_attributes` holds a team's. */
+export interface LeagueColours {
+  primary: string
+  /** NULL where none is named: the theme then draws the second colour in the neutral ink. */
+  alternate: string | null
+  /** False until T1905 reads the value on a page of the league's own and writes down where. */
+  confirmed: boolean
+  /** Where the value was taken from. */
+  from: string
+}
+
+/**
+ * Each league's colours: a league-wide screen's, and those of a team with no colour of its own (D56).
+ * PLACEHOLDERS: every value here came from third-party pages through the design canvas of
+ * 2026-12-03 (D58) and none is confirmed; T1905 confirms or corrects each from a first-party page.
+ * One value for both college leagues until T1905 gives the women's its own accent.
+ */
+export const LEAGUE_COLOURS: Record<LeagueId, LeagueColours> = {
+  nba: {
+    primary: 'c8102e',
+    alternate: '1d428a',
+    confirmed: false,
+    from: 'Design canvas, LeagueNBA board (third-party values)'
+  },
+  wnba: {
+    primary: 'ff5a1f',
+    alternate: '111111',
+    confirmed: false,
+    from: 'Design canvas, LeagueWNBA board (third-party values)'
+  },
+  ncaam: {
+    primary: '0a6fb7',
+    alternate: null,
+    confirmed: false,
+    from: 'Design canvas, LeagueNCAA board (third-party values)'
+  },
+  ncaaw: {
+    primary: '0a6fb7',
+    alternate: null,
+    confirmed: false,
+    from: 'Design canvas, LeagueNCAA board (third-party values)'
+  }
+}
+
 /**
  * A league's models; throws for a league with none fitted, which only a step `builds` lists may ask
  * for (the college leagues list none until T1302.8).

@@ -208,6 +208,52 @@ At the Stage 17 gate, 2026-11-30, on the load from nothing (`gate17-load`), ever
 - `check-stints.mjs`: the three metrics equal on 15,053 / 4,930 / 56,387 / 45,020 player-seasons; the colleges' rows equal to a recount on every row; time within 60 s of the box score 99.36 / 98.63 / 98.25 / 95.89 %.
 - `check-highs.mjs`: every high, threshold count, double-double and streak equal, none differing, blank, missing or extra (NBA regular season 108,890 highs, 109,551 thresholds, 84,270 streaks; NCAA Men every counted type 1,098,420, 1,189,955, 915,350).
 
+## Team colours and the theme (Stage 19, T1902)
+
+Measured on 2026-12-03 on a copy of the Stage 13 gate's four-league load (`gate13c`, loaded 2026-11-22), copy `~/.cache/metis-dev/t1902-colours`. Every team-season of every league each file holds (NBA 1993-94 to 2026-27, WNBA 1997 to 2026, the colleges 2021-22 to 2026-27), counted from `team_attributes` after the rebuild; the games from the `game` table, every type. `scripts/team-colours.mjs` reads them; `tests/renderer/lib/teamThemeReport.test.ts` measures them (run by hand, its header says how); `tests/renderer/lib/teamTheme.test.ts` checks every distinct colour pair of the load on every run (`tests/fixtures/team-colours.json`).
+
+**Where the colours come from.** ESPN's colours do change by season in the games' tables (Phoenix 23006a to 29127a in 2022-23, Miami 000000 to 98002e), and the schedule and the team box score agree on every team-season of the four leagues. ESPN's team-season file does not: it carries the colours of the day it was written into every season it lists, and differs from the games on 213 of the WNBA's 293 team-seasons both hold, so it is read only where no game has a colour (`team_attributes`, `stats-database.md`).
+
+| Team-seasons                         | NBA   | WNBA | NCAA Men | NCAA Women |
+| ------------------------------------ | ----- | ---- | -------- | ---------- |
+| In `team_attributes`                 | 1,005 | 380  | 4,287    | 3,760      |
+| No colour                            | 0     | 51   | 1,158    | 533        |
+| One colour only                      | 170   | 5    | 935      | 1,125      |
+| Two, identical                       | 56    | 0    | 13       | 15         |
+| Two, near-identical (accents < 0.10) | 120   | 0    | 181      | 188        |
+| Division I with no colour            |       |      | 9        | 0          |
+| Teams (latest season) with no colour | 0     | 6    | 403      | 213        |
+
+The NBA's 170 with one colour are every team of 1993-94 to 1998-99, whose games carry an alternate and no primary; the 56 identical are Miami's and Chicago's 000000/000000 and their like. The WNBA's 51 are its early seasons and folded teams. The colleges' are mostly teams outside Division I, which ESPN lists as opponents without colours.
+
+**The attribute step,** each league's whole step (three tables) timed twice on the copy, before (version 2) and after (version 3): NBA 262 and 213 ms, then 230 and 230; WNBA 156 and 108, then 130 and 111; NCAA Men 935 and 534, then 573 and 588; NCAA Women 618 and 533, then 560 and 570. The files' sizes did not change after a checkpoint: 5,338,836,992, 851,980,288, 4,308,086,784 and 4,085,002,240 bytes.
+
+**Contrast,** of every distinct colour pair (NBA 118, WNBA 31, NCAA Men 626, NCAA Women 596) in both themes and the three intensities: no failure. Checked: the accent 3:1 and its ink 4.5:1 against paper, panel and panel-2 as tinted; the second colour 3:1; the ink on the hero fill 4.5:1; the fill at least 1.4:1 from the page; the theme's three inks at 4.5:1 on the tinted surfaces (`--fg-3` reads 4.64:1 at the least, its value on the neutral surfaces). In Vivid, of the distinct pairs, the accent was moved on the dark theme for 75 NBA, 14 WNBA, 487 and 462 college pairs, and on the light one for 15, 5, 66 and 64; the hero was within 1.4:1 of the page, and lifted and edged, for 33, 3, 133 and 129 on the dark theme and 4, 1, 4 and 3 on the light one; the fill was moved so its ink reads for 6, 3, 20 and 18 (the same in both themes).
+
+**What the canvas's working rule got wrong, and what replaced it** (`project/HardCases.dc.html`, `Team.dc.html`, `Game.dc.html`):
+
+- **The accent was mixed toward white or black.** That drains the colour as it lifts it: a navy and a black become one grey on the dark theme, and with accents mixed that way the distance below caught 1,899 of the NBA's 3,883 pairings at the canvas's 0.12. The accent is now moved in oklab lightness alone, hue and chroma kept (cut only where the screen cannot show them), and written as a hex; every shade from it is still mixed in CSS in oklab.
+- **The accent was fitted against the panel only.** It is fitted against paper, panel and panel-2.
+- **The ink on the hero was the better of white and near-black, unchecked.** For 6 NBA, 3 WNBA and 38 college pairs neither reached 4.5:1 (a mid grey, some reds and oranges); the fill now moves the least step that lets one do.
+- **Immersive tinted the surfaces with the accent** (8 to 32 %). On a white or pale team's dark theme that took `--fg-3` to 3.17:1. Each surface is now tinted with the team's hue at the surface's own lightness (light 60/40/60/60 %, dark 50 % of paper, panel, panel-2, line), which changes its hue and not its lightness, so every ink keeps its contrast.
+- **The 1.4:1 for the hero** was kept: a band is a large surface, not a graphic needing 3:1, and the band within reach of the page is edged with the second colour, fitted to 3:1.
+
+**Two teams on one screen.** The distance is the Euclidean distance in oklab between the two primaries' accents, the least of the light and the dark theme's (a navy and a black are 0.26 apart on the light theme and under 0.10 on the dark). Pairings of colours over all games:
+
+| Pairings (games) under | NBA            | WNBA        | NCAA Men        | NCAA Women      |
+| ---------------------- | -------------- | ----------- | --------------- | --------------- |
+| All                    | 3,883 (45,602) | 447 (7,029) | 19,758 (37,118) | 18,865 (35,072) |
+| 0.06                   | 757 (8,589)    | 41 (906)    | 2,797 (5,482)   | 2,637 (5,032)   |
+| 0.08                   | 1,067 (11,540) | 63 (1,132)  | 3,933 (7,631)   | 3,691 (7,070)   |
+| **0.10**               | 1,423 (16,852) | 89 (1,778)  | 5,012 (9,671)   | 4,721 (9,066)   |
+| 0.12                   | 1,675 (19,660) | 113 (2,115) | 6,179 (11,858)  | 5,822 (11,184)  |
+
+**0.10 is the threshold** (`CLASH_DISTANCE`). Read on samples of every band: under 0.08 the pairs are the same colour to the eye (Golden State and Dallas's blues, 0.05; Seattle and Boston's greens, 0.06; Cleveland's wine and Houston's red in 2026-27, 0.07; Las Vegas and Portland in 2026, 0.02; Louisville and the Winthrop red, 0.04); from 0.08 to 0.10 they are close on one theme (Indiana's navy and Philadelphia's black, 0.09; Dallas's royal blue and Phoenix's purple, 0.08; Minnesota's blue and Utah's black in 2024-25, 0.10, on the dark theme). Above it they are told apart (New York's blue and Utah's purple in 2025-26, 0.12; Indiana and San Antonio, 0.11; Los Angeles and Toronto in the WNBA's 2026, 0.11), which the canvas's 0.12 would have swapped.
+
+What the rule did at 0.10, by pairing (NBA, WNBA, NCAA Men, NCAA Women): kept both 2,460, 358, 14,746, 14,144; the away side's alternate 1,086, 88, 4,111, 3,916; the home side's alternate where the away side has none that helps 182, 1, 753, 664; the away side in a neutral grey where neither has one 109, 0, 83, 69; unresolved, both kept and told apart by name and place, 46, 0, 65, 72 (black or silver home sides against a single-colour or black away side: Chicago and Houston in 1993-94 by their alternates, both 000000). The home-alternate, neutral and unresolved steps are T1902's, not D56's.
+
+**Not checked here:** any screen (T1905 to T1907 draw with these tokens); the league colours, which are the canvas's third-party values marked unconfirmed until T1905.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

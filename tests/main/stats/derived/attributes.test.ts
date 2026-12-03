@@ -176,6 +176,37 @@ describe('the attribute tables of a professional league', () => {
     expect(b).toMatchObject({ arena: null, head_coach: 'Stand In', city: null })
   })
 
+  it('gives each team its two colours that season, from the games first (D56)', async () => {
+    const colours = async (team: number, s: number): Promise<Row> =>
+      (await db.get<Row>(
+        `SELECT primary_colour, alternate_colour FROM team_attributes WHERE team_id = ? AND season = ?`,
+        [team, s]
+      )) ?? {}
+    // The games' colours, lower-cased; the team-season file's 111111 is not read over them.
+    expect(await colours(10, 2026)).toEqual({
+      primary_colour: 'c8102e',
+      alternate_colour: 'fdb927'
+    })
+    // No game that season: the team-season file's, with no alternate where it has none.
+    expect(await colours(10, 2025)).toEqual({ primary_colour: 'aaaaaa', alternate_colour: null })
+    // The games give an alternate but no primary (and one that is not a colour): the first place with
+    // a primary, the standings here, gives both.
+    expect(await colours(20, 2026)).toEqual({
+      primary_colour: '000000',
+      alternate_colour: 'ffffff'
+    })
+  })
+
+  it('reads an alternate with no primary as it is, never a made-up primary', async () => {
+    await db.exec('DELETE FROM src_espn_standings')
+    await buildAttributes(db, LEAGUES.nba)
+    expect(
+      await db.get<Row>(
+        'SELECT primary_colour, alternate_colour FROM team_attributes WHERE team_id = 20'
+      )
+    ).toEqual({ primary_colour: null, alternate_colour: 'c4ced4' })
+  })
+
   it('is what the player page’s header and profile read, not the roster again', async () => {
     await db.exec(`ALTER TABLE player_season ADD COLUMN position VARCHAR DEFAULT 'G'`)
     // A roster changed after the build is not read: the page shows the table's line.
@@ -248,6 +279,8 @@ describe('the attribute tables of a college league', () => {
   it('gives a college no city, only its arena’s, and its Division I flag', async () => {
     const t = await db.get<Row>('SELECT * FROM team_attributes WHERE team_id = 150')
     expect(t).toMatchObject({ code: 'DUKE', conference: 'ACC', city: null, division_i: true })
+    // No source with a colour is loaded: NULL, never a made-up value (policy 4).
+    expect(t).toMatchObject({ primary_colour: null, alternate_colour: null })
   })
 })
 

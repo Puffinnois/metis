@@ -108,6 +108,80 @@
   --s3: #e47fb8;
 }
 
+/*
+ * Appearance (D58): the colour intensity, shine and motion, set on <html> as data attributes by the
+ * Appearance settings (T1904). With none set: Vivid, shine on, full motion unless the system asks for
+ * less. A team's or a league's own colours are set on its page by `lib/teamTheme.ts`.
+ */
+:root {
+  /* How much of the team's hue tints each surface (Immersive only); `TINTS` in teamTheme.ts mirrors
+     these, and its test reads them here. The tint is the hue at the surface's own lightness, so the
+     inks keep their contrast. */
+  --tint-paper: 0%;
+  --tint-panel: 0%;
+  --tint-panel-2: 0%;
+  --tint-line: 0%;
+  /* Shine: a gloss on colour (bars, chips, a hero's light). */
+  --shine-gloss: linear-gradient(180deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0) 58%);
+  --shine-band: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.16),
+    rgb(255 255 255 / 0) 50%,
+    rgb(0 0 0 / 0.14)
+  );
+  /* Motion: under 240 ms for the interface, 400 to 600 ms for a first reveal only. Named apart from
+     Tailwind's own --ease-* so its utilities keep their curves. */
+  --motion-fast: 100ms;
+  --motion-base: 160ms;
+  --motion-moderate: 240ms;
+  --motion-slow: 400ms;
+  --motion-chart: 600ms;
+  --motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --press-scale: 0.97;
+  /* Movement across the screen, 1 or 0: reduced motion keeps short fades and drops the rest. */
+  --motion-travel: 1;
+}
+:root[data-intensity='immersive'] {
+  --tint-paper: 60%;
+  --tint-panel: 40%;
+  --tint-panel-2: 60%;
+  --tint-line: 60%;
+}
+:root.dark[data-intensity='immersive'] {
+  --tint-paper: 50%;
+  --tint-panel: 50%;
+  --tint-panel-2: 50%;
+  --tint-line: 50%;
+}
+:root[data-shine='off'] {
+  --shine-gloss: none;
+  --shine-band: none;
+}
+:root[data-motion='reduced'] {
+  --motion-slow: var(--motion-base);
+  --motion-chart: var(--motion-base);
+  --press-scale: 1;
+  --motion-travel: 0;
+}
+:root[data-motion='off'] {
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-moderate: 0ms;
+  --motion-slow: 0ms;
+  --motion-chart: 0ms;
+  --press-scale: 1;
+  --motion-travel: 0;
+}
+/* The system's reduced-motion setting is followed until motion is chosen in Settings. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) {
+    --motion-slow: var(--motion-base);
+    --motion-chart: var(--motion-base);
+    --press-scale: 1;
+    --motion-travel: 0;
+  }
+}
+
 @theme inline {
   --font-sans: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
@@ -166,6 +240,20 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  /* A team's or a league's page (D56), set by lib/teamTheme.ts: identity, never meaning. */
+  --color-team: var(--team);
+  --color-team-ink: var(--team-ink);
+  --color-team-2: var(--team-2);
+  --color-team-fill: var(--team-fill);
+  --color-on-team: var(--on-team);
+  --color-team-soft: var(--team-soft);
+  --color-team-paper: var(--team-paper);
+  --color-team-panel: var(--team-panel);
+  --color-team-panel-2: var(--team-panel-2);
+  --color-team-line: var(--team-line);
+  --color-team-hero-bg: var(--team-hero-bg);
+  --color-team-hero-fg: var(--team-hero-fg);
+  --color-team-hero-edge: var(--team-hero-edge);
 }
 
 @layer base {
