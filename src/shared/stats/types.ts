@@ -541,6 +541,13 @@ export interface StatsTeam {
   name: string
   conference: string | null
   division: string | null
+  /**
+   * The team's two colours that season, as `team_attributes` stores them (six hex digits, D56), null
+   * where it has none or the file was built before the columns. Optional, so a list built elsewhere
+   * (a test, the dev gallery) need not name them.
+   */
+  primary?: string | null
+  alternate?: string | null
 }
 
 /** What a season holds, for the scope bar. */
