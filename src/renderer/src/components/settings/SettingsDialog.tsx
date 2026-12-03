@@ -22,6 +22,7 @@ import { LEAGUE_COLOURS } from '@shared/leagues'
 
 const LABEL: Record<string, string> = {
   light: 'Light',
+  grey: 'Grey',
   dark: 'Dark',
   system: 'System',
   subtle: 'Subtle',
@@ -35,6 +36,8 @@ const LABEL: Record<string, string> = {
 const THEME_ICON: Record<string, string> = {
   light:
     'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z',
+  // Grey: a disc split down the middle, as the canvas drew it.
+  grey: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 3v18',
   dark: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   system: 'M3 5h18v11H3zM8 20h8M12 16v4'
 }
@@ -377,7 +380,7 @@ export function SettingsDialog({
               <Segmented
                 label="Theme"
                 options={THEME_CHOICES}
-                value={stored.theme ?? (applied.dark ? 'dark' : 'light')}
+                value={stored.theme ?? applied.theme}
                 onPick={(theme) => set({ theme })}
                 icons={THEME_ICON}
               />

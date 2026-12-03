@@ -25,7 +25,7 @@ const chosen = (over: Partial<StoredAppearance>): StoredAppearance => ({
 describe('the appearance as applied (D58)', () => {
   it('is light, Vivid, shine on and league styles on when nothing is chosen, motion left to the system', () => {
     expect(resolveAppearance(NOTHING_CHOSEN, darkReduced)).toEqual({
-      dark: false,
+      theme: 'light',
       intensity: 'vivid',
       shine: true,
       motion: null,
@@ -34,10 +34,22 @@ describe('the appearance as applied (D58)', () => {
   })
 
   it('follows the system’s colour scheme only while the theme is `system`', () => {
-    expect(resolveAppearance(chosen({ theme: 'system' }), darkReduced).dark).toBe(true)
-    expect(resolveAppearance(chosen({ theme: 'system' }), light).dark).toBe(false)
-    expect(resolveAppearance(chosen({ theme: 'light' }), darkReduced).dark).toBe(false)
-    expect(resolveAppearance(chosen({ theme: 'dark' }), light).dark).toBe(true)
+    expect(resolveAppearance(chosen({ theme: 'system' }), darkReduced).theme).toBe('dark')
+    expect(resolveAppearance(chosen({ theme: 'system' }), light).theme).toBe('light')
+    expect(resolveAppearance(chosen({ theme: 'light' }), darkReduced).theme).toBe('light')
+    expect(resolveAppearance(chosen({ theme: 'dark' }), light).theme).toBe('dark')
+  })
+
+  it('draws Grey only when chosen, whatever the system says (T1911)', () => {
+    expect(resolveAppearance(chosen({ theme: 'grey' }), light).theme).toBe('grey')
+    expect(resolveAppearance(chosen({ theme: 'grey' }), darkReduced).theme).toBe('grey')
+    // The system chooses between Light and Dark only.
+    for (const system of [light, darkReduced])
+      expect(resolveAppearance(chosen({ theme: 'system' }), system).theme).not.toBe('grey')
+    // A theme this build does not know (written by a later one) draws the default.
+    expect(
+      resolveAppearance(chosen({ theme: 'sepia' as StoredAppearance['theme'] }), darkReduced).theme
+    ).toBe('light')
   })
 
   it('follows the system’s reduced motion until motion is chosen, and not after', () => {
@@ -53,6 +65,7 @@ describe('the appearance as applied (D58)', () => {
 
   it('sets the root’s marks as the contract with the league styles states', () => {
     expect(rootAttributes(resolveAppearance(NOTHING_CHOSEN, light))).toEqual({
+      'data-theme': 'light',
       'data-intensity': 'vivid',
       'data-shine': 'on',
       'data-motion': null,
@@ -68,6 +81,7 @@ describe('the appearance as applied (D58)', () => {
       root
     )
     expect(root.classList.contains('dark')).toBe(true)
+    expect(root.getAttribute('data-theme')).toBe('dark')
     expect(root.getAttribute('data-intensity')).toBe('immersive')
     expect(root.getAttribute('data-shine')).toBe('off')
     expect(root.getAttribute('data-league-styles')).toBe('off')
@@ -75,20 +89,36 @@ describe('the appearance as applied (D58)', () => {
     expect(root.hasAttribute('data-motion')).toBe(false)
     applyToRoot(resolveAppearance(chosen({ theme: 'light', motion: 'reduced' }), light), root)
     expect(root.classList.contains('dark')).toBe(false)
+    expect(root.getAttribute('data-theme')).toBe('light')
     expect(root.getAttribute('data-motion')).toBe('reduced')
+    // Grey is a light theme: no class `dark`, so no `dark:` variant applies, and its own mark.
+    applyToRoot(resolveAppearance(chosen({ theme: 'dark' }), light), root)
+    applyToRoot(resolveAppearance(chosen({ theme: 'grey' }), darkReduced), root)
+    expect(root.classList.contains('dark')).toBe(false)
+    expect(root.getAttribute('data-theme')).toBe('grey')
   })
 
-  it('toggles from the theme as shown, choosing it outright', () => {
-    expect(toggledTheme(NOTHING_CHOSEN, darkReduced)).toBe('dark')
-    expect(toggledTheme(chosen({ theme: 'system' }), darkReduced)).toBe('light')
+  it('toggles from the theme as shown through Light, Grey and Dark, choosing it outright', () => {
+    expect(toggledTheme(NOTHING_CHOSEN, darkReduced)).toBe('grey')
+    expect(toggledTheme(chosen({ theme: 'light' }), light)).toBe('grey')
+    expect(toggledTheme(chosen({ theme: 'grey' }), light)).toBe('dark')
     expect(toggledTheme(chosen({ theme: 'dark' }), light)).toBe('light')
+    // From the system's, the next after the theme it shows now.
+    expect(toggledTheme(chosen({ theme: 'system' }), darkReduced)).toBe('light')
+    expect(toggledTheme(chosen({ theme: 'system' }), light)).toBe('grey')
+    // Three presses come back to where they started.
+    let stored = chosen({ theme: 'light' })
+    for (let i = 0; i < 3; i++) stored = withPatch(stored, { theme: toggledTheme(stored, light) })
+    expect(stored.theme).toBe('light')
   })
 
   it('says what the theme follows', () => {
     expect(themeNote(chosen({ theme: 'system' }), darkReduced)).toBe(
       'Following your system: dark now.'
     )
-    expect(themeNote(chosen({ theme: 'dark' }), light)).toBe('Light and dark are both complete.')
+    expect(themeNote(chosen({ theme: 'dark' }), light)).toBe(
+      'Light, grey and dark are all complete.'
+    )
     expect(withPatch(NOTHING_CHOSEN, { shine: false }).shine).toBe(false)
   })
 })

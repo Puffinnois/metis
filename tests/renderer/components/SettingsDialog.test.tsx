@@ -152,10 +152,12 @@ describe('the Settings dialog (D58)', () => {
     const radios = within(theme).getAllByRole('radio')
     // One Tab stop: the group, which hands the focus to its checked option.
     expect(theme.getAttribute('tabindex')).toBe('0')
-    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1'])
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1', '-1'])
     radios[0].focus()
     fireEvent.keyDown(radios[0], { key: 'ArrowRight' })
-    await waitFor(() => expect(root().classList.contains('dark')).toBe(true))
+    // Light, then Grey (T1911): a light theme, so the root takes its mark and not the class `dark`.
+    await waitFor(() => expect(root().getAttribute('data-theme')).toBe('grey'))
+    expect(root().classList.contains('dark')).toBe(false)
     expect(document.activeElement).toBe(radios[1])
     const tab = screen.getByRole('tab', { name: 'Appearance' })
     const panel = screen.getByRole('tabpanel', { name: 'Appearance' })

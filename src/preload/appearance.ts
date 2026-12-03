@@ -33,7 +33,8 @@ interface Page {
 }
 
 function apply(root: Root, a: AppliedAppearance, league: string): void {
-  root.classList.toggle('dark', a.dark)
+  // Grey is a light theme: only Dark takes the class; `data-theme` names all three.
+  root.classList.toggle('dark', a.theme === 'dark')
   // The league's style is keyed on it too; without it the first frames paint the neutral style.
   root.setAttribute('data-league', league)
   for (const [name, value] of Object.entries(rootAttributes(a))) {

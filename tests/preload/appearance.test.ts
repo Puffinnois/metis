@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+// The row the main process answers; a test may change its theme.
+const row = vi.hoisted(() => ({
+  theme: 'light' as string | null,
+  intensity: 'immersive',
+  shine: null,
+  motion: null,
+  leagueStyles: null
+}))
 vi.mock('electron', () => ({
   ipcRenderer: {
-    sendSync: () => ({
-      theme: 'light',
-      intensity: 'immersive',
-      shine: null,
-      motion: null,
-      leagueStyles: null
-    }),
+    sendSync: () => ({ ...row }),
     invoke: () => Promise.resolve()
   }
 }))
@@ -25,6 +27,9 @@ afterEach(() => {
   localStorage.clear()
   root.removeAttribute('data-league')
   root.removeAttribute('data-intensity')
+  root.removeAttribute('data-theme')
+  root.classList.remove('dark')
+  row.theme = 'light'
 })
 
 describe('the preload marks the root before the first paint (T1905)', () => {
@@ -41,5 +46,19 @@ describe('the preload marks the root before the first paint (T1905)', () => {
     localStorage.setItem('metis.league', 'nfl')
     appearanceAtStart()
     expect(root.dataset.league).toBe('nba')
+  })
+
+  it('names the theme drawn, Grey a light one without the class `dark` (T1911)', () => {
+    appearanceAtStart()
+    expect(root.dataset.theme).toBe('light')
+    expect(root.classList.contains('dark')).toBe(false)
+    row.theme = 'dark'
+    appearanceAtStart()
+    expect(root.dataset.theme).toBe('dark')
+    expect(root.classList.contains('dark')).toBe(true)
+    row.theme = 'grey'
+    appearanceAtStart()
+    expect(root.dataset.theme).toBe('grey')
+    expect(root.classList.contains('dark')).toBe(false)
   })
 })

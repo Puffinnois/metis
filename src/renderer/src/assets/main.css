@@ -702,7 +702,9 @@
   --fit-bad: 9%;
   --fit-warn: 14%;
 }
-:root[data-theme='grey'][data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+:root[data-theme='grey'][data-league='nba']:not(
+    [data-league-styles='off']
+  )[data-intensity='immersive'] {
   --fit-cobalt: 34%;
   --fit-fav: 7%;
   --fit-good: 25%;
@@ -718,7 +720,9 @@
   --fit-bad: 9%;
   --fit-warn: 14%;
 }
-:root[data-theme='grey'][data-league='wnba']:not([data-league-styles='off'])[data-intensity='immersive'] {
+:root[data-theme='grey'][data-league='wnba']:not(
+    [data-league-styles='off']
+  )[data-intensity='immersive'] {
   --fit-cobalt: 26%;
   --fit-fav: 0%;
   --fit-good: 16%;
@@ -734,7 +738,9 @@
   --fit-bad: 9%;
   --fit-warn: 14%;
 }
-:root[data-theme='grey'][data-league='ncaam']:not([data-league-styles='off'])[data-intensity='immersive'] {
+:root[data-theme='grey'][data-league='ncaam']:not(
+    [data-league-styles='off']
+  )[data-intensity='immersive'] {
   --fit-cobalt: 33%;
   --fit-fav: 0%;
   --fit-good: 16%;
@@ -750,7 +756,9 @@
   --fit-bad: 9%;
   --fit-warn: 14%;
 }
-:root[data-theme='grey'][data-league='ncaaw']:not([data-league-styles='off'])[data-intensity='immersive'] {
+:root[data-theme='grey'][data-league='ncaaw']:not(
+    [data-league-styles='off']
+  )[data-intensity='immersive'] {
   --fit-cobalt: 31%;
   --fit-fav: 0%;
   --fit-good: 16%;
@@ -842,7 +850,9 @@
   .metis-style {
   --metis-fit: 3%;
 }
-:root[data-theme='grey'][data-league='nba']:not([data-league-styles='off'])[data-intensity='immersive']
+:root[data-theme='grey'][data-league='nba']:not(
+    [data-league-styles='off']
+  )[data-intensity='immersive']
   .metis-style {
   --metis-fit: 20%;
 }
