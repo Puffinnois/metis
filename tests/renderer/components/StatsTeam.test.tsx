@@ -377,7 +377,7 @@ describe('the standings', () => {
       />
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Standings' }))
-    await screen.findByRole('heading', { level: 1, name: '2008-09 standings' })
+    await screen.findByRole('heading', { level: 1, name: 'Standings' })
   }
 
   it('reads the conference table, then the division’s, and opens a team', async () => {

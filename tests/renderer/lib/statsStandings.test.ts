@@ -17,7 +17,13 @@ import {
   standingsColumns,
   strengthNote,
   strengthQuery,
-  teamPlace
+  teamPlace,
+  headGroups,
+  lineAbove,
+  linesLegend,
+  linesNote,
+  standingsLines,
+  tableLeader
 } from '@/lib/stats/standings'
 import { LEAGUES } from '@shared/leagues'
 import type { MetricValue, StatsStanding } from '@shared/stats/types'
@@ -317,5 +323,38 @@ describe('the season forecast columns (Plan T1003)', () => {
     const f = forecastCells(result as never)!
     expect(standingsColumns(f, wnba).split(' ')).toHaveLength(standingsHead(f, wnba).length)
     expect(standingsHead(null, ROWS)).toEqual(STANDINGS_HEAD)
+  })
+})
+
+describe('the redesigned standings (T1907)', () => {
+  it('draws the playoff and play-in lines from the season’s format, by conference only', () => {
+    const modern = standingsLines('conference', 2025, LEAGUES.nba)
+    expect(modern).toEqual({ playoffAfter: 6, playInAfter: 10 })
+    expect(linesNote(modern)).toBe('top 6 playoffs · 7 to 10 play-in')
+    expect(linesLegend(modern).map((l) => [l.label, l.dashed])).toEqual([
+      ['Playoffs', false],
+      ['Play-in', true]
+    ])
+    expect(lineAbove(7, modern)).toBe('playoff')
+    expect(lineAbove(11, modern)).toBe('playin')
+    expect(lineAbove(6, modern)).toBeNull()
+    // Before the play-in, the eight best of each conference.
+    expect(standingsLines('conference', 2009, LEAGUES.nba)).toEqual({
+      playoffAfter: 8,
+      playInAfter: null
+    })
+    expect(standingsLines('division', 2025, LEAGUES.nba).playoffAfter).toBeNull()
+  })
+
+  it('draws none where the field is the whole league’s, or the league has no playoffs', () => {
+    expect(standingsLines('conference', 2025, LEAGUES.wnba).playoffAfter).toBeNull()
+    expect(standingsLines('conference', 2025, LEAGUES.ncaam).playoffAfter).toBeNull()
+    expect(linesLegend({ playoffAfter: null, playInAfter: null })).toEqual([])
+  })
+
+  it('names each table’s leader and counts the head’s two groups', () => {
+    const [east] = conferenceTables([team({ conferenceRank: 1 }), team({ teamId: '2' })])
+    expect(tableLeader(east)).toMatchObject({ teamId: '1', group: 'East', record: '56–26' })
+    expect(headGroups(STANDINGS_HEAD)).toEqual({ published: 13, metis: 4 })
   })
 })

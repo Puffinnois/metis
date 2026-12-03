@@ -780,3 +780,46 @@
 html[data-dev-capture] [data-dev-overlay] {
   visibility: hidden !important;
 }
+
+/*
+ * T1907: the league-wide screens' titles (Standings, Explore, Favourites), as the boards draw them.
+ * The home's own sizes are `--lg-h1` and `--lg-h2`; these are for a screen's band and its sections.
+ */
+:root {
+  --lg-page-h1: 40px;
+  --lg-page-h2: 16px;
+  --lg-page-figure: 24px;
+  --lg-rank-figure: 12px;
+}
+:root[data-league='nba']:not([data-league-styles='off']) {
+  --lg-page-h1: 58px;
+  --lg-page-h2: 22px;
+  --lg-page-figure: 30px;
+  --lg-rank-figure: 15px;
+}
+:root[data-league='wnba']:not([data-league-styles='off']) {
+  --lg-page-h1: 40px;
+  --lg-page-h2: 13px;
+  --lg-page-figure: 20px;
+  --lg-rank-figure: 11px;
+}
+:root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off']) {
+  --lg-page-h1: 38px;
+  --lg-page-h2: 18px;
+  --lg-page-figure: 24px;
+  --lg-rank-figure: 12px;
+}
+/* A table's leader row is washed in the accent, more on a dark ground (T1907, the Standings board). */
+:root {
+  --lg-leader-row: 8%;
+}
+:root.dark {
+  --lg-leader-row: 16%;
+}
+/* The chosen preset of Explore's chart builder is washed in the accent, more on a dark ground. */
+:root {
+  --lg-pick-wash: 10%;
+}
+:root.dark {
+  --lg-pick-wash: 18%;
+}

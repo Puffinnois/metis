@@ -392,3 +392,95 @@ export function teamPlace(rows: readonly StatsStanding[] | null, team: string): 
   const known = parts.filter((p): p is string => p !== null)
   return known.length ? known.join(' · ') : null
 }
+
+/*
+ * T1907: what the redesigned screen draws beside the table, read from the league's playoff formats
+ * and the standings themselves, never invented.
+ */
+
+/** Where a conference table's playoff line and play-in line fall: after these ranks, or none. */
+export interface StandingsLines {
+  playoffAfter: number | null
+  playInAfter: number | null
+}
+
+const NO_LINES: StandingsLines = { playoffAfter: null, playInAfter: null }
+
+/**
+ * The lines of a season's conference tables. Only where each conference sends its own best: a field
+ * drawn from the whole league (the WNBA's) would need an overall order the league does not publish,
+ * and a division table is not where seeds are drawn. With a modern play-in the six best go through
+ * and the seventh to tenth play in; the 2019-20 bubble's play-in was a ninth within four games, so
+ * only the field's line is drawn. A league with no playoff formats (the colleges) has none.
+ */
+export function standingsLines(
+  view: StandingsView,
+  season: number,
+  league: League = currentLeague()
+): StandingsLines {
+  if (view !== 'conference' || !league.models || league.models.playoffs.length === 0) {
+    return NO_LINES
+  }
+  const era = playoffEraIn(league, season)
+  if (era.field !== 'conference') return NO_LINES
+  return era.playIn === 'modern'
+    ? { playoffAfter: era.teams - 2, playInAfter: era.teams + 2 }
+    : { playoffAfter: era.teams, playInAfter: null }
+}
+
+/** The legend on the band, for the lines drawn: none when no line is. */
+export function linesLegend(lines: StandingsLines): { label: string; dashed: boolean }[] {
+  return [
+    ...(lines.playoffAfter !== null ? [{ label: 'Playoffs', dashed: false }] : []),
+    ...(lines.playInAfter !== null ? [{ label: 'Play-in', dashed: true }] : [])
+  ]
+}
+
+/** The note beside a table's title: "top 6 playoffs · 7 to 10 play-in". */
+export function linesNote(lines: StandingsLines): string | null {
+  if (lines.playoffAfter === null) return null
+  const top = `top ${lines.playoffAfter} playoffs`
+  return lines.playInAfter === null
+    ? top
+    : `${top} · ${lines.playoffAfter + 1} to ${lines.playInAfter} play-in`
+}
+
+/** The line above a row of rank `rank`: the playoff line, the play-in line, or none. */
+export function lineAbove(rank: number | null, lines: StandingsLines): 'playoff' | 'playin' | null {
+  if (rank === null) return null
+  if (lines.playoffAfter !== null && rank === lines.playoffAfter + 1) return 'playoff'
+  if (lines.playInAfter !== null && rank === lines.playInAfter + 1) return 'playin'
+  return null
+}
+
+/** A table's leader, for the chip on the band: the group's name without "Conference", the record. */
+export interface StandingsLeader {
+  teamId: string
+  name: string
+  code: string | null
+  group: string
+  record: string
+}
+
+export function tableLeader(table: StandingsTable): StandingsLeader | null {
+  const first = table.rows.find((r) => r.rank === '1')
+  if (!first) return null
+  // W and L are the first two cells; the record is written with an en dash, as the boards write it.
+  return {
+    teamId: first.teamId,
+    name: first.name,
+    code: first.code,
+    group: table.title.replace(/ Conference$/, ''),
+    record: `${first.cells[0]}–${first.cells[1]}`
+  }
+}
+
+/**
+ * The head's two groups: the published columns, then Metis's own (strength, and the forecast when
+ * there is one). Counted over the columns after the rank and the team.
+ */
+export function headGroups(head: readonly string[]): { published: number; metis: number } {
+  const after = head.slice(2)
+  const metis = after.filter((h) => HEAD_METRICS[h] !== undefined).length
+  return { published: after.length - metis, metis }
+}

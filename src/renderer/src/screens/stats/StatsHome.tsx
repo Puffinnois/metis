@@ -1,4 +1,5 @@
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
+import { BandSwitch, LeagueBand } from '@/components/stats/LeagueBand'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
@@ -263,105 +264,6 @@ function Board({
   )
 }
 
-/** The figures switch on the band: the band's own colours, the league's skew. */
-function Figures({
-  perGame,
-  onChange
-}: {
-  perGame: boolean
-  onChange: (perGame: boolean) => void
-}): React.JSX.Element {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Totals or per game"
-      className="lg-skew mt-1 inline-flex gap-[3px] self-start rounded-[var(--lg-pill)] p-[3px]"
-      style={{ border: '1px solid var(--lg-hero-line)' }}
-    >
-      {[
-        { on: perGame, value: true, label: 'Per game' },
-        { on: !perGame, value: false, label: 'Totals' }
-      ].map((o) => (
-        <button
-          key={o.label}
-          type="button"
-          role="radio"
-          aria-checked={o.on}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            'group h-[30px] cursor-pointer rounded-[var(--lg-pill)] px-4 text-[13px] outline-none',
-            o.on ? 'font-bold' : 'font-semibold'
-          )}
-          style={
-            o.on
-              ? {
-                  backgroundColor: 'var(--lg-seg-on)',
-                  backgroundImage: 'var(--lg-gloss)',
-                  color: 'var(--lg-seg-on-fg)'
-                }
-              : { color: 'var(--lg-hero-fg)' }
-          }
-        >
-          {/* The focus ring is the label's, set straight, never the skewed button's. */}
-          <span className="lg-unskew rounded-[2px] outline-offset-2 group-focus-visible:outline-2 group-focus-visible:outline-[var(--lg-hero-fg)] group-focus-visible:outline-solid">
-            {o.label}
-          </span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/**
- * The colleges' court lines on the band, drawn as if painted (D58). They have a box of their own at
- * the band's right, beside the text and clipped to it, so a line never passes behind a word at any
- * width of the window.
- */
-function CourtPaint(): React.JSX.Element {
-  const line = '3px solid rgb(255 255 255 / 0.85)'
-  return (
-    <div
-      aria-hidden="true"
-      data-court-paint=""
-      className="pointer-events-none relative -mt-6 -mr-8 -mb-[22px] w-[230px] shrink-0 self-stretch overflow-hidden"
-      style={{ display: 'var(--lg-hero-paint)' }}
-    >
-      <svg width="0" height="0" className="absolute">
-        <filter id="lg-paint-edge" x="-10%" y="-10%" width="120%" height="120%">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.85"
-            numOctaves="2"
-            seed="7"
-            result="noise"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="noise"
-            scale="2.5"
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-      </svg>
-      <div className="absolute inset-0" style={{ filter: 'url(#lg-paint-edge)' }}>
-        <div
-          className="absolute top-[30px] right-[-3px] h-[110px] w-[140px]"
-          style={{ border: line, borderRight: 0 }}
-        />
-        <div
-          className="absolute top-[30px] right-[82px] size-[110px] rounded-full"
-          style={{ border: line }}
-        />
-        <div
-          className="absolute top-[-170px] right-[-250px] size-[470px] rounded-full"
-          style={{ border: line }}
-        />
-      </div>
-    </div>
-  )
-}
-
 /**
  * The home (D58, T1905): the scope row; the league's band with its word, the scope, the figures switch
  * and the saved views; then eight boards, the leader of each with their picture. A board's "All →"
@@ -391,92 +293,68 @@ export function StatsHome({
       <div className="border-b border-line-2 bg-paper px-5 py-2">
         <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} labelled />
       </div>
-      <header
-        className="relative overflow-hidden px-8 pt-6 pb-[22px]"
-        style={{ color: 'var(--lg-hero-fg)', borderBottom: 'var(--lg-hero-rule)' }}
-      >
-        <div
-          aria-hidden="true"
-          className="absolute inset-[-6px] bottom-0"
-          style={{ background: 'var(--lg-hero-bg)' }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{ background: 'var(--lg-hero-gloss)' }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-[30%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.24)_50%,transparent_85%)]"
-          style={{
-            display: 'var(--lg-hero-sheen)',
-            opacity: 'var(--motion-travel)',
-            animation: 'lg-sheen var(--motion-chart) var(--motion-ease-out) 160ms 1 both'
-          }}
-        />
-        <div className="relative flex gap-6">
-          <div data-hero-text="" className="flex min-w-0 flex-1 flex-wrap items-end gap-8">
-            <h1
-              className={cn(DISPLAY, 'm-0 max-w-[600px] leading-[0.84]')}
-              style={{ fontSize: 'var(--lg-h1)' }}
-            >
-              {homeWord(league)}
-            </h1>
-            <div className="flex flex-col gap-[7px] pb-0.5">
-              <div className={DISPLAY} style={{ fontSize: 'var(--lg-h3)' }}>
-                The leaders · {scopeLabel(scope)}
-              </div>
-              {perGame && (
-                <div className="text-[12.5px]" style={{ color: 'var(--lg-hero-sub)' }}>
-                  {perGameQualifier(scope.season, league)}
-                </div>
-              )}
-              <Figures perGame={perGame} onChange={setPerGame} />
+      <LeagueBand className="px-8 pt-6 pb-[22px]">
+        <div data-hero-text="" className="flex min-w-0 flex-1 flex-wrap items-end gap-8">
+          <h1
+            className={cn(DISPLAY, 'm-0 max-w-[600px] leading-[0.84]')}
+            style={{ fontSize: 'var(--lg-h1)' }}
+          >
+            {homeWord(league)}
+          </h1>
+          <div className="flex flex-col gap-[7px] pb-0.5">
+            <div className={DISPLAY} style={{ fontSize: 'var(--lg-h3)' }}>
+              The leaders · {scopeLabel(scope)}
             </div>
-            <div className="ml-auto flex max-w-[420px] flex-col items-end gap-2">
-              {views.length > 0 && (
-                <div className="text-[12px] font-semibold" style={{ color: 'var(--lg-hero-sub)' }}>
-                  Saved views
-                </div>
-              )}
-              <div className="flex flex-wrap justify-end gap-1.5 text-[13px]">
-                {views.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() => onOpenView(v)}
-                    className={cn(chip, 'font-medium hover:underline')}
-                    style={{
-                      background: 'var(--lg-hero-chip)',
-                      border: '1px solid var(--lg-hero-line)',
-                      color: 'var(--lg-hero-fg)'
-                    }}
-                  >
-                    {v.name}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => onOpenBoard(BOARDS[0], null, perGame)}
-                  className={cn(chip, 'font-semibold hover:underline')}
-                  style={{ color: 'var(--lg-hero-fg)' }}
-                >
-                  Full leaderboards →
-                </button>
+            {perGame && (
+              <div className="text-[12.5px]" style={{ color: 'var(--lg-hero-sub)' }}>
+                {perGameQualifier(scope.season, league)}
               </div>
+            )}
+            <BandSwitch
+              label="Totals or per game"
+              className="mt-1"
+              options={[
+                { value: true, label: 'Per game' },
+                { value: false, label: 'Totals' }
+              ]}
+              value={perGame}
+              onChange={setPerGame}
+            />
+          </div>
+          <div className="ml-auto flex max-w-[420px] flex-col items-end gap-2">
+            {views.length > 0 && (
+              <div className="text-[12px] font-semibold" style={{ color: 'var(--lg-hero-sub)' }}>
+                Saved views
+              </div>
+            )}
+            <div className="flex flex-wrap justify-end gap-1.5 text-[13px]">
+              {views.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => onOpenView(v)}
+                  className={cn(chip, 'font-medium hover:underline')}
+                  style={{
+                    background: 'var(--lg-hero-chip)',
+                    border: '1px solid var(--lg-hero-line)',
+                    color: 'var(--lg-hero-fg)'
+                  }}
+                >
+                  {v.name}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => onOpenBoard(BOARDS[0], null, perGame)}
+                className={cn(chip, 'font-semibold hover:underline')}
+                style={{ color: 'var(--lg-hero-fg)' }}
+              >
+                Full leaderboards →
+              </button>
             </div>
           </div>
-          <CourtPaint />
         </div>
-      </header>
-      <div
-        aria-hidden="true"
-        className="flex-col gap-0.5"
-        style={{ display: 'var(--lg-hero-ribbon)' }}
-      >
-        <div className="mb-0.5 h-[3px] bg-[#c8102e]" />
-        <div className="h-[3px] bg-[color-mix(in_oklab,#1d428a_50%,white)]" />
-      </div>
+      </LeagueBand>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(272px,100%),1fr))] gap-4 px-8 pt-[18px] pb-7">
         {BOARDS.map((b) => (
           <Board
