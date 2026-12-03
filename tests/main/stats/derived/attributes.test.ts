@@ -284,7 +284,67 @@ describe('the attribute tables of a college league', () => {
   })
 })
 
+describe('team colours from the box score (D56)', () => {
+  const colours = async (team: number): Promise<Row> =>
+    (await db.get<Row>(
+      'SELECT primary_colour, alternate_colour FROM team_attributes WHERE team_id = ?',
+      [team]
+    )) ?? {}
+
+  beforeEach(async () => {
+    db = await openTestDb()
+    await db.exec(`CREATE TABLE player (player_id BIGINT, name VARCHAR, first_season INTEGER,
+      last_season INTEGER)`)
+    await db.exec(`CREATE TABLE team (season INTEGER, team_id BIGINT, espn_team_id INTEGER,
+      code VARCHAR, name VARCHAR, conference VARCHAR, division VARCHAR)`)
+    await db.exec(`INSERT INTO team VALUES (2026, 1, 1, 'TIE', 'Tie', NULL, NULL),
+      (2026, 2, 2, 'MID', 'Mid', NULL, NULL), (2026, 3, 3, 'ONE', 'One', NULL, NULL)`)
+    await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
+      team_alternate_color VARCHAR)`)
+    await db.exec(`INSERT INTO src_espn_team_box
+      SELECT 2026, 1, 'BBBBBB', '000000' FROM range(3) UNION ALL
+      SELECT 2026, 1, 'aaaaaa', '111111' FROM range(3) UNION ALL
+      SELECT 2026, 2, 'cccccc', 'dddddd' FROM range(2) UNION ALL
+      SELECT 2026, 2, 'eeeeee', 'ffffff' FROM range(5) UNION ALL
+      SELECT 2026, 3, '123456', NULL FROM range(3) UNION ALL
+      SELECT 2026, 3, '123456', 'abcdef' FROM range(2)`)
+    await buildAttributes(db, LEAGUES.nba)
+  })
+
+  it('takes a pair as published, never a primary from one row and an alternate from another', async () => {
+    // Three games each way: the tie goes to the smaller primary, with its own alternate.
+    expect(await colours(1)).toEqual({ primary_colour: 'aaaaaa', alternate_colour: '111111' })
+  })
+
+  it('takes the pair of most games when a team changes colours during the season', async () => {
+    expect(await colours(2)).toEqual({ primary_colour: 'eeeeee', alternate_colour: 'ffffff' })
+  })
+
+  it('counts a primary with no alternate as its own pair', async () => {
+    expect(await colours(3)).toEqual({ primary_colour: '123456', alternate_colour: null })
+  })
+})
+
 describe('a league with little loaded', () => {
+  it('reads the colours NULL, and builds, when the team table has no ESPN id', async () => {
+    db = await openTestDb()
+    await db.exec(`CREATE TABLE player (player_id BIGINT, name VARCHAR, first_season INTEGER,
+      last_season INTEGER)`)
+    await db.exec(`CREATE TABLE team (season INTEGER, team_id BIGINT, code VARCHAR, name VARCHAR,
+      conference VARCHAR, division VARCHAR)`)
+    await db.exec(`INSERT INTO team VALUES (2026, 1, 'AAA', 'Alpha', NULL, NULL)`)
+    await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
+      team_alternate_color VARCHAR)`)
+    await db.exec(`INSERT INTO src_espn_team_box VALUES (2026, 1, 'c8102e', 'fdb927')`)
+    await buildAttributes(db, LEAGUES.nba)
+    expect(
+      await db.get<Row>('SELECT primary_colour, alternate_colour FROM team_attributes')
+    ).toEqual({
+      primary_colour: null,
+      alternate_colour: null
+    })
+  })
+
   it('builds with every missing source read as NULL', async () => {
     db = await openTestDb()
     await db.exec(`CREATE TABLE player (player_id BIGINT, name VARCHAR, first_season INTEGER,

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CLASH_DISTANCE,
   GRAPHIC_MIN,
+  CACHE_SIZE,
   GROUNDS,
   HERO_NEAR,
   INTENSITIES,
@@ -11,6 +12,8 @@ import {
   TEXT_MIN,
   TINTS,
   accentDistance,
+  cacheSizes,
+  clearCaches,
   contrast,
   gameColours,
   hexLab,
@@ -277,5 +280,34 @@ describe('two teams on one screen', () => {
       'nba'
     )
     expect(blacks.rule).toBe('unresolved')
+  })
+})
+
+describe('kept results', () => {
+  it('works each theme and each pairing out once, whatever the case of its hex', () => {
+    clearCaches()
+    const spurs = { primary: 'C4CED4', alternate: '000000' }
+    const first = teamTheme(spurs, 'nba', 'dark', 'vivid')
+    expect(teamTheme({ primary: 'c4ced4', alternate: '000000' }, 'nba', 'dark', 'vivid')).toBe(
+      first
+    )
+    expect(teamTheme(spurs, 'nba', 'light', 'vivid')).not.toBe(first)
+    expect(Object.isFrozen(first.vars)).toBe(true)
+    const game = gameColours(spurs, { primary: '0e2240', alternate: 'fec524' }, 'nba')
+    expect(gameColours(spurs, { primary: '0E2240', alternate: 'FEC524' }, 'nba')).toBe(game)
+    expect(cacheSizes().games).toBe(1)
+  })
+
+  it('holds no more than its cap, dropping the oldest first', () => {
+    clearCaches()
+    const grey = (i: number): string => i.toString(16).padStart(6, '0')
+    const oldest = teamTheme({ primary: grey(0), alternate: null }, 'nba', 'light', 'subtle')
+    for (let i = 1; i <= CACHE_SIZE; i++)
+      teamTheme({ primary: grey(i), alternate: null }, 'nba', 'light', 'subtle')
+    expect(cacheSizes().themes).toBe(CACHE_SIZE)
+    expect(teamTheme({ primary: grey(0), alternate: null }, 'nba', 'light', 'subtle')).not.toBe(
+      oldest
+    )
+    clearCaches()
   })
 })

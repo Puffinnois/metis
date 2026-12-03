@@ -103,6 +103,11 @@ export async function seedProLeague(db: StatsDb): Promise<void> {
     (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', 'c8102e', 'fdb927', NULL, NULL, NULL),
     (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', NULL, NULL, NULL, NULL, NULL),
     (2026, 1, true, 'Abroad Dome', 'Paris', NULL, 20000, 'Alphaville', NULL, NULL, NULL, NULL, NULL)`)
+  // The team box score, which agrees with the schedule on every team-season of a real load.
+  await db.exec(`CREATE TABLE src_espn_team_box (season INTEGER, team_id INTEGER, team_color VARCHAR,
+    team_alternate_color VARCHAR)`)
+  await db.exec(`INSERT INTO src_espn_team_box VALUES
+    (2026, 1, 'c8102e', 'FDB927'), (2026, 1, 'C8102E', 'fdb927'), (2026, 2, NULL, 'C4CED4')`)
   // ESPN's team-season file, written with the colours of its day: read only where no game has one.
   await db.exec(`CREATE TABLE src_espn_team_season (season INTEGER, team_id INTEGER, team_color VARCHAR,
     team_alternate_color VARCHAR)`)

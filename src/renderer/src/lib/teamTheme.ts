@@ -338,6 +338,40 @@ export interface TeamTheme {
   accent: Lab
 }
 
+/**
+ * Results kept by their inputs: a schedule asks for the same few pairings hundreds of times, and each
+ * theme costs about 0.2 ms and each game about 1 ms to work out. Bounded, so a long session over many
+ * seasons cannot grow it without end: past the cap the oldest entry goes. Results are frozen, since
+ * every caller shares them.
+ */
+export const CACHE_SIZE = 4096
+const themes = new Map<string, TeamTheme>()
+const games = new Map<string, GameColours>()
+
+function remember<T extends object>(cache: Map<string, T>, key: string, make: () => T): T {
+  const kept = cache.get(key)
+  if (kept) return kept
+  const made = deepFreeze(make())
+  if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value as string)
+  cache.set(key, made)
+  return made
+}
+
+function deepFreeze<T extends object>(o: T): T {
+  for (const v of Object.values(o)) if (v && typeof v === 'object') deepFreeze(v)
+  return Object.freeze(o)
+}
+
+/** How many results each cache holds, and a way to empty them, for the tests and the timing. */
+export const cacheSizes = (): { themes: number; games: number } => ({
+  themes: themes.size,
+  games: games.size
+})
+export function clearCaches(): void {
+  themes.clear()
+  games.clear()
+}
+
 const NEAR_BLACK_LAB = oklchLab(NEAR_BLACK)
 const NEAR_BLACK_CSS = `oklch(${NEAR_BLACK.join(' ')})`
 
@@ -383,10 +417,16 @@ export function teamTheme(
   theme: Theme,
   intensity: Intensity = DEFAULT_INTENSITY
 ): TeamTheme {
+  const r = resolvePair(pair, league)
+  return remember(themes, `${r.primary}/${r.alternate}/${r.source}/${theme}/${intensity}`, () =>
+    buildTheme(r, theme, intensity)
+  )
+}
+
+function buildTheme(r: ResolvedPair, theme: Theme, intensity: Intensity): TeamTheme {
   const dark = theme === 'dark'
   const g = GROUNDS[theme]
   const tint = TINTS[intensity][theme]
-  const r = resolvePair(pair, league)
   const toward = dark ? 'white' : 'black'
   const tints = tintColours(r.primary, g)
   const tinted = surfaces(g, tint, tints)
@@ -471,6 +511,12 @@ const swap = (p: ResolvedPair): ColourPair => ({ primary: p.alternate, alternate
 export function gameColours(home: ColourPair, away: ColourPair, league: LeagueId): GameColours {
   const h = resolvePair(home, league)
   const a = resolvePair(away, league)
+  return remember(games, `${h.primary}/${h.alternate}|${a.primary}/${a.alternate}`, () =>
+    clash(h, a, league)
+  )
+}
+
+function clash(h: ResolvedPair, a: ResolvedPair, league: LeagueId): GameColours {
   const hp: ColourPair = { primary: h.primary, alternate: h.alternate }
   const ap: ColourPair = { primary: a.primary, alternate: a.alternate }
   const d = accentDistance(hp, ap, league)

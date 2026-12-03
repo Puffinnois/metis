@@ -329,7 +329,7 @@ function combine(have: Have, league: League): string {
     ...Object.fromEntries(measures.map(([, name, type]) => [out(name), type]))
   }
   const parts = [a, d].filter((t) => have.tables.has(t))
-  if (parts.length === 0 || !have.columns.get('team')?.has('espn_team_id')) return none(columns)
+  if (parts.length === 0) return none(columns)
   // Every attendee with an id once a combine, from whichever tables are loaded; `-1` stands for
   // several without one, so they are left out.
   const keys = parts
@@ -560,6 +560,8 @@ export function teamAttributesSql(have: Have, league: League): string {
       : none({ team_id: 'BIGINT', season: 'INTEGER', city: 'VARCHAR' })
   const location = isCollege(league) ? 'NULL::VARCHAR' : 'l.location'
   const division1 = have.columns.get('team')?.has('division_i') ? 't.division_i' : 'NULL::BOOLEAN'
+  // The colours are ESPN's, joined by ESPN's team id: a `team` table without it reads them NULL.
+  const espnIds = have.columns.get('team')?.has('espn_team_id') === true
   return `CREATE OR REPLACE TABLE team_attributes AS
   WITH home AS (${home}),
   arena AS (
@@ -573,21 +575,25 @@ export function teamAttributesSql(have: Have, league: League): string {
     GROUP BY 1, 2
   ),
   coach AS (${coach}),
-  city AS (${city}),
-  colours AS (${coloursSql(have)})
+  city AS (${city})${
+    espnIds
+      ? `,
+  colours AS (${coloursSql(have)})`
+      : ''
+  }
   SELECT t.team_id, t.season, t.code, t.name, t.conference, t.division,
          coalesce(c.city, ${location}) AS city,
          l.arena, p.arena_city, p.arena_state, p.arena_capacity,
          h.head_coach,
          min(t.season) OVER (PARTITION BY t.team_id) AS first_season,
          ${division1} AS division_i,
-         k.primary_colour, k.alternate_colour
+         ${espnIds ? 'k.primary_colour, k.alternate_colour' : 'NULL::VARCHAR AS primary_colour, NULL::VARCHAR AS alternate_colour'}
   FROM team t
   LEFT JOIN arena l ON l.team_id = t.team_id AND l.season = t.season
   LEFT JOIN place p ON p.team_id = t.team_id AND p.season = t.season
   LEFT JOIN coach h ON h.team_id = t.team_id AND h.season = t.season
   LEFT JOIN city c ON c.team_id = t.team_id AND c.season = t.season
-  LEFT JOIN colours k ON k.espn_team_id = t.espn_team_id AND k.season = t.season
+  ${espnIds ? 'LEFT JOIN colours k ON k.espn_team_id = t.espn_team_id AND k.season = t.season' : ''}
   ORDER BY t.team_id, t.season`
 }
 
@@ -607,10 +613,14 @@ const hex = (x: string): string =>
  *    the WNBA's 293 team-seasons, so it is read only where the games say nothing.
  * 3. The standings, last.
  *
- * Of the first place with a primary colour, its primary and its alternate (the alternate may be
- * NULL); where none has a primary, the first alternate. A colour is the most common in its place
- * that season (one value in every team-season measured but three NBA alternates). Nothing is guessed:
+ * The pair is picked as published, never one colour from one row and the other from another: of the
+ * first place with a primary, the pair (primary, alternate) on most of its rows that season; a row
+ * with a primary and no alternate counts as its own pair, the primary alone. A tie goes to the smaller
+ * primary, then to a pair with an alternate, then to the smaller alternate, so two builds agree.
+ * Where no place has a primary, the most common alternate of the first place with one stands alone:
  * the NBA's games before 1999-2000 carry an alternate but no primary, and their primary stays NULL.
+ * Nothing is guessed. In the 2026-12-03 load one pair per place and season but three (Utah's 2020-21
+ * and 2021-22 and Orlando's 2020-21, whose alternate changed during the season).
  */
 function coloursSql(have: Have): string {
   const parts: string[] = []
@@ -625,7 +635,7 @@ function coloursSql(have: Have): string {
   from(1, TEAM_BOX, 'team_id', 'team_color', 'team_alternate_color')
   from(2, TEAM_SEASON, 'team_id', 'team_color', 'team_alternate_color')
   from(3, STANDINGS, 'team_id', 'team_color', 'team_alternate_color')
-  if (parts.length === 0 || !have.columns.get('team')?.has('espn_team_id'))
+  if (parts.length === 0)
     return none({
       espn_team_id: 'BIGINT',
       season: 'INTEGER',
@@ -633,18 +643,18 @@ function coloursSql(have: Have): string {
       alternate_colour: 'VARCHAR'
     })
   return `WITH feed AS (${parts.join(' UNION ALL ')}),
-    place AS (
-      SELECT espn_team_id, season, rank, ${modeSql('c')} AS c, ${modeSql('a')} AS a
+    pairs AS (
+      SELECT espn_team_id, season, rank, c, a, count(*) AS n
       FROM feed WHERE espn_team_id IS NOT NULL AND (c IS NOT NULL OR a IS NOT NULL)
-      GROUP BY 1, 2, 3
+      GROUP BY ALL
     ),
-    pick AS (
-      SELECT espn_team_id, season,
-             -- A place with a primary first, then the order above; a place without one has an alternate.
-             arg_min({'c': c, 'a': a}, (c IS NULL)::INTEGER * 10 + rank) AS p
-      FROM place GROUP BY 1, 2
+    ranked AS (
+      SELECT *, row_number() OVER (
+        PARTITION BY espn_team_id, season
+        ORDER BY c IS NULL, rank, n DESC, c NULLS LAST, a IS NULL, a NULLS LAST) AS r
+      FROM pairs
     )
-    SELECT espn_team_id, season, p.c AS primary_colour, p.a AS alternate_colour FROM pick`
+    SELECT espn_team_id, season, c AS primary_colour, a AS alternate_colour FROM ranked WHERE r = 1`
 }
 
 /** The tables the attributes cannot be built without: the identity tables. */
