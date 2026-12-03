@@ -136,8 +136,17 @@ const section = async (name: string): Promise<HTMLElement> => screen.findByRole(
 describe('the Data panel', () => {
   it('groups every league’s releases, whichever is on screen', async () => {
     render(<StatsData />)
-    expect(await screen.findByText(/4.3 GB on disk · 100.0 GB free/)).toBeTruthy()
+    // The page's figures: the stats files' size and the disk's free space.
+    expect(
+      (await screen.findByText('Stats files')).closest('[data-figure]')?.textContent
+    ).toContain('4.3 GB')
+    expect(screen.getByText('Free on this disk').closest('[data-figure]')?.textContent).toContain(
+      '100.0 GB'
+    )
+    expect(screen.getByText('Stats files').closest('.metis-style')).toBeTruthy()
     const nba = await section('NBA')
+    expect(within(nba).getByText('On', { selector: '[data-state-pill]' })).toBeTruthy()
+    expect(within(nba).getByText('Core')).toBeTruthy()
     expect(await within(nba).findByText('Player box scores (ESPN)')).toBeTruthy()
     expect(within(nba).getByText('1993-94 to 2026-27')).toBeTruthy()
     expect(within(nba).getByText(/On · 37 of 65 files · 4.3 GB on disk/)).toBeTruthy()
