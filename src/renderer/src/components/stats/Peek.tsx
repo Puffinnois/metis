@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from 'radix-ui'
 import { Check, Plus } from 'lucide-react'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
@@ -121,6 +121,20 @@ function spaceTarget(el: EventTarget | null): HTMLElement | null {
     if (marked) return named(marked) ? marked : firstNamed(marked)
   }
   return null
+}
+
+/** Whether the element shows: inside the window and inside each panel that scrolls it. */
+function inView(el: HTMLElement): boolean {
+  const r = el.getBoundingClientRect()
+  // Nothing laid out (a document that measures nothing): taken as shown.
+  if (r.width === 0 && r.height === 0) return true
+  if (r.bottom <= 0 || r.top >= window.innerHeight) return false
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (p.scrollHeight <= p.clientHeight) continue
+    const q = p.getBoundingClientRect()
+    if (r.bottom <= q.top || r.top >= q.bottom) return false
+  }
+  return true
 }
 
 /** Controls whose Space is their own. */
@@ -306,7 +320,13 @@ export function PeekProvider({
       e.preventDefault()
       e.stopPropagation()
       held = true
-      api.toggle(link, element)
+      // A focused name scrolled out of view (a long list keeps the focused row drawn, T1909) is brought
+      // into view first, and its card opened once that scroll is done: never a card off the screen.
+      if (inView(element)) api.toggle(link, element)
+      else {
+        element.scrollIntoView({ block: 'nearest' })
+        requestAnimationFrame(() => requestAnimationFrame(() => api.toggle(link, element)))
+      }
     }
     const onUp = (e: KeyboardEvent): void => {
       // A button clicks on Space's release: held back where the press opened the card.
@@ -436,6 +456,22 @@ function PeekCard({
     anchor.addEventListener('pointerenter', stay)
     return () => anchor.removeEventListener('pointerenter', stay)
   }, [anchor, stay])
+
+  // Gone with the focus in it (its name scrolled away, its row redrawn), the card gives the focus back
+  // to where it was, not to the page, so the keys go on working. This runs as the card leaves, while
+  // the focus is still in it; a long list keeps that row drawn (T1909), and is not scrolled back to it.
+  useLayoutEffect(
+    () => () => {
+      const active = document.activeElement
+      if (
+        active?.closest('[data-peek-card]') &&
+        origin instanceof HTMLElement &&
+        origin.isConnected
+      )
+        origin.focus({ preventScroll: true })
+    },
+    [origin]
+  )
 
   const open = (): void => {
     api.close()

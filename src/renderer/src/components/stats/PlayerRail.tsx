@@ -154,7 +154,8 @@ export function PlayerRail({
     scroller,
     list,
     size: ROW_PX,
-    keep: listed ? [selectedAt] : []
+    keep: listed ? [selectedAt] : [],
+    keys: shownRows.map((r) => r.id)
   })
 
   // Every row the keys reach, in the order shown: the ranked rows (a step selects the player, as it

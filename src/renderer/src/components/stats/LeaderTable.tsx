@@ -147,6 +147,7 @@ export function LeaderTable({
     list: body,
     size: ROW_PX,
     keep: selectedAt >= 0 ? [selectedAt] : [],
+    keys: rows.map((r) => r.id),
     enabled: scroller !== undefined
   })
 

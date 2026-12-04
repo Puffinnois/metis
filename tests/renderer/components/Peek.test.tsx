@@ -195,6 +195,43 @@ describe('the peek opens on Space and never steals the focus', () => {
     expect(document.activeElement).toBe(row)
   })
 
+  it('gives the focus back to the row when a scroll closes the card with the focus in it (T1909)', async () => {
+    const { row } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByRole('dialog')
+    fireEvent.keyDown(row, { key: 'Tab' })
+    expect(card()!.contains(document.activeElement)).toBe(true)
+    act(() => {
+      fireEvent.scroll(document)
+    })
+    expect(card()).toBeNull()
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('brings a focused name scrolled out of view into view before its card opens (T1909)', async () => {
+    const { row, name } = draw()
+    // The row kept drawn by a long list, 2,000 px below the window.
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 2000,
+      top: 2000,
+      bottom: 2020,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      toJSON: () => ({})
+    })
+    const into = vi.fn()
+    name.scrollIntoView = into
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    expect(into).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(card()).toBeNull()
+    expect(await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })).toBeTruthy()
+  })
+
   it('Tab walks the star, Compare and Open page, and Shift+Tab leaves for the row', async () => {
     const { row } = draw()
     row.focus()

@@ -49,6 +49,7 @@ export function useVirtualRows({
   list,
   size,
   keep = [],
+  keys,
   overscan = 8,
   enabled = true
 }: {
@@ -61,6 +62,8 @@ export function useVirtualRows({
   size: number
   /** Rows drawn wherever they are, besides those in view. */
   keep?: readonly number[]
+  /** Each row's id: the focused row is followed by it, so a re-sort that moves it keeps it drawn. */
+  keys?: readonly string[]
   overscan?: number
   /** Off, every row is drawn. */
   enabled?: boolean
@@ -68,7 +71,10 @@ export function useVirtualRows({
   // Null until the scroller is measured; then whether it has a height to draw into.
   const [laidOut, setLaidOut] = useState<boolean | null>(null)
   const [margin, setMargin] = useState(0)
-  const [focused, setFocused] = useState<number | null>(null)
+  // The focused row, by its id where the rows have ids, else by its place.
+  const [focused, setFocused] = useState<string | number | null>(null)
+  const focusedAt =
+    focused === null ? -1 : typeof focused === 'number' ? focused : (keys?.indexOf(focused) ?? -1)
   // The virtualiser starts once the scroller is there. A list's first layout effects run before its
   // parent's ref to the scroller is set, and the virtualiser reads where the scroller is only once:
   // started early, it would read 0 and later scroll back there, over a scroll the page put back.
@@ -105,7 +111,7 @@ export function useVirtualRows({
       const base = defaultRangeExtractor(range)
       // The selected row is often the focused one too: each row once.
       const extra = new Set(
-        [...keep, ...(focused === null ? [] : [focused])].filter(
+        [...keep, ...(focusedAt < 0 ? [] : [focusedAt])].filter(
           (i) => i >= 0 && i < range.count && !base.includes(i)
         )
       )
@@ -125,10 +131,16 @@ export function useVirtualRows({
   }, [attached, count, scroller, list])
 
   const focusProps = {
-    onFocus: (e: React.FocusEvent<HTMLElement>) => setFocused(indexIn(e.target)),
+    onFocus: (e: React.FocusEvent<HTMLElement>) => {
+      const at = indexIn(e.target)
+      setFocused(at === null ? null : keys ? (keys[at] ?? null) : at)
+    },
     onBlur: (e: React.FocusEvent<HTMLElement>) => {
-      if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
-        setFocused(null)
+      const to = e.relatedTarget
+      // Into a row's peek card (Tab from its name), the row stays drawn: the card gives the focus back
+      // to it when it closes, however far the list has scrolled meanwhile.
+      if (to instanceof Element && to.closest('[data-peek-card]')) return
+      if (!(to instanceof Node && e.currentTarget.contains(to))) setFocused(null)
     }
   }
 
