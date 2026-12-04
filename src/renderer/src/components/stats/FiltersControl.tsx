@@ -45,7 +45,12 @@ export function FiltersControl({
   mode,
   seasons,
   align = 'end',
-  onChange
+  onChange,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  trigger,
+  boardPanel = false
 }: {
   /** Where the panel opens: the board's toolbar is at the right, the chart's at the left. */
   align?: 'start' | 'end'
@@ -56,6 +61,18 @@ export function FiltersControl({
   /** The seasons in scope: the value lists are the values held in them. */
   seasons: readonly number[]
   onChange: (filters: StatsFilter[]) => void
+  /** Held by the caller, so a condition's chip can open the panel too (the board's line, T1915). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** Where focus goes as the panel closes, when not back to its trigger (a condition's words). */
+  onCloseAutoFocus?: (e: Event) => void
+  /** The button that opens it, where not the toolbar's Filters button: a button that takes a ref. */
+  trigger?: React.ReactElement
+  /**
+   * The panel is the full leaderboard's, whose Ctrl+Z it leaves alone (D59): the chart's and the rail's
+   * panels have no undo of their own, and the key there is not for the page beneath.
+   */
+  boardPanel?: boolean
 }): React.JSX.Element {
   const [search, setSearch] = useState('')
   const itemOf = useMemo(() => itemsByKey(items), [items])
@@ -67,17 +84,19 @@ export function FiltersControl({
   const finished = filters.filter(isComplete).length
 
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger asChild>
-        <StatsButton title="Filter the rows by who they are or what they did">
-          <Filter className="size-3.5" />
-          Filters
-          {filters.length > 0 && (
-            <span className="font-mono text-[11px] text-fg-3" data-filter-count="">
-              {finished}
-            </span>
-          )}
-        </StatsButton>
+        {trigger ?? (
+          <StatsButton title="Filter the rows by who they are or what they did">
+            <Filter className="size-3.5" />
+            Filters
+            {filters.length > 0 && (
+              <span className="font-mono text-[11px] text-fg-3" data-filter-count="">
+                {finished}
+              </span>
+            )}
+          </StatsButton>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -85,6 +104,9 @@ export function FiltersControl({
           sideOffset={6}
           collisionPadding={12}
           aria-label="Filters"
+          onCloseAutoFocus={onCloseAutoFocus}
+          // Part of the board where it is the board's (T1915): Ctrl+Z inside undoes the board.
+          data-board-panel={boardPanel ? '' : undefined}
           className="z-50 flex max-h-[min(620px,var(--radix-popover-content-available-height))] w-[420px] flex-col rounded-[10px] bg-panel shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)]"
         >
           {filters.length > 0 && (

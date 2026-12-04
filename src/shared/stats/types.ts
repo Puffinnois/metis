@@ -1103,6 +1103,11 @@ export interface StatsView {
   id: number
   name: string
   board: LeaderboardBoard
+  /**
+   * When the view was first saved: with the id, what tells one view from another, since SQLite gives a
+   * deleted view's id to the next one saved (T1915).
+   */
+  createdAt: string
   updatedAt: string
 }
 

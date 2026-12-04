@@ -47,10 +47,12 @@ export function ViewsMenu({
         </StatsButton>
       </Popover.Trigger>
       <Popover.Portal>
+        {/* The board's own (D59): Ctrl+Z here undoes the board's steps; the name field keeps its own. */}
         <Popover.Content
           align="end"
           sideOffset={6}
           collisionPadding={12}
+          data-board-panel=""
           className="z-50 flex w-[300px] flex-col rounded-[10px] bg-panel text-[12.5px] shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)]"
         >
           <div className="max-h-[260px] overflow-auto py-1">

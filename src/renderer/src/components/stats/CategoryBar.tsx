@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { moveByArrows, rovingIndex } from '@/lib/roving'
 import type { CategoryView } from '@/lib/stats/categoryViews'
 
 /**
@@ -10,7 +11,8 @@ export function CategoryTabs({
   value,
   onChange,
   withOverview = true,
-  label = 'Categories'
+  label = 'Categories',
+  arrows = false
 }: {
   categories: { id: string; label: string }[]
   /** The category on screen; empty for Overview. */
@@ -19,16 +21,32 @@ export function CategoryTabs({
   /** A page keeps its Overview in its own tab row above. */
   withOverview?: boolean
   label?: string
+  /** One Tab stop, the arrows moving between the tabs (the full leaderboard's What part). */
+  arrows?: boolean
 }): React.JSX.Element {
   const tabs = withOverview ? [{ id: '', label: 'Overview' }, ...categories] : categories
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-x-[14px]">
-      {tabs.map((t) => (
+    <div
+      role="tablist"
+      aria-label={label}
+      onKeyDown={arrows ? moveByArrows : undefined}
+      className="flex flex-wrap gap-x-[14px]"
+    >
+      {tabs.map((t, i) => (
         <button
           key={t.id || 'overview'}
           type="button"
           role="tab"
           aria-selected={t.id === value}
+          tabIndex={
+            arrows
+              ? rovingIndex(
+                  t.id === value,
+                  i === 0,
+                  tabs.some((x) => x.id === value)
+                )
+              : undefined
+          }
           data-category={t.id || 'overview'}
           onClick={() => onChange(t.id)}
           className={cn(

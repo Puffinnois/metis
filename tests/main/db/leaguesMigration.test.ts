@@ -66,9 +66,10 @@ describe('metis.db keyed by league', () => {
         id: 9,
         name: 'Fast teams',
         board: board({ entity: 'team', tab: 'offense' }),
+        createdAt: 't0',
         updatedAt: 't2'
       },
-      { id: 7, name: 'Scoring guards', board: board(), updatedAt: 't1' }
+      { id: 7, name: 'Scoring guards', board: board(), createdAt: 't0', updatedAt: 't1' }
     ])
     expect(listStatsViews(upgraded, 'wnba')).toEqual([])
     // App-wide settings stay app-wide.
@@ -82,7 +83,13 @@ describe('metis.db keyed by league', () => {
     const wnba = saveStatsView(db, 'wnba', 'Scoring guards', board({ mode: 'per40' }), 't3')
     expect(listStatsViews(db, 'nba').map((v) => v.name)).toEqual(['Fast teams', 'Scoring guards'])
     expect(listStatsViews(db, 'wnba')).toEqual([
-      { id: wnba.id, name: 'Scoring guards', board: board({ mode: 'per40' }), updatedAt: 't3' }
+      {
+        id: wnba.id,
+        name: 'Scoring guards',
+        board: board({ mode: 'per40' }),
+        createdAt: 't3',
+        updatedAt: 't3'
+      }
     ])
     // The same name in any case replaces within its league only.
     saveStatsView(db, 'nba', 'SCORING GUARDS', board({ mode: 'raw' }), 't4')

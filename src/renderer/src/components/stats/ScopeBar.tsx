@@ -1,5 +1,6 @@
 import { StatsSelect } from '@/components/stats/controls'
 import { cn } from '@/lib/utils'
+import { moveByArrows, rovingStops } from '@/lib/roving'
 import {
   LAST_N,
   moveToSeason,
@@ -44,6 +45,8 @@ export function ScopeBar({
   entity = 'player',
   labelled = false,
   seasonOnly = false,
+  withSeason = true,
+  arrows = false,
   onChange
 }: {
   scope: StatsScope
@@ -54,6 +57,10 @@ export function ScopeBar({
   labelled?: boolean
   /** The season alone, for a screen the type and range do not change (the published standings). */
   seasonOnly?: boolean
+  /** The season's own select; off where the season is a control of its own (the board's line). */
+  withSeason?: boolean
+  /** One Tab stop for the range, the arrows choosing (the full leaderboard's When part). */
+  arrows?: boolean
   onChange: (scope: StatsScope) => void
 }): React.JSX.Element {
   const season = seasonOf(seasons, scope.season)
@@ -73,14 +80,16 @@ export function ScopeBar({
         labelled ? 'gap-2.5' : 'gap-1.5'
       )}
     >
-      {labelled && <Label>Season</Label>}
-      <StatsSelect
-        className={SELECT}
-        title="Season"
-        value={scope.season}
-        options={seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
-        onChange={(s) => onChange(moveToSeason(scope, s, seasons))}
-      />
+      {withSeason && labelled && <Label>Season</Label>}
+      {withSeason && (
+        <StatsSelect
+          className={SELECT}
+          title="Season"
+          value={scope.season}
+          options={seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
+          onChange={(s) => onChange(moveToSeason(scope, s, seasons))}
+        />
+      )}
       {!seasonOnly && labelled && <Label>Season type</Label>}
       {!seasonOnly && (
         <StatsSelect
@@ -100,17 +109,26 @@ export function ScopeBar({
         <div
           role="radiogroup"
           aria-label="Range"
+          onKeyDown={arrows ? moveByArrows : undefined}
           className="lg-skew flex gap-0.5 rounded-[var(--lg-pill)] border border-line-2 bg-panel-2 p-0.5"
         >
-          {RANGES.map((o) => {
+          {RANGES.map((o, i, all) => {
             const on = r.kind === o.value
+            const off = (v: string): boolean => v === 'dates' && !season
             return (
               <button
                 key={o.value}
                 type="button"
                 role="radio"
                 aria-checked={on}
-                disabled={o.value === 'dates' && !season}
+                tabIndex={
+                  arrows
+                    ? rovingStops(
+                        all.map((x) => ({ chosen: r.kind === x.value, disabled: off(x.value) }))
+                      )[i]
+                    : undefined
+                }
+                disabled={off(o.value)}
                 onClick={() => !on && pickRange(o.value)}
                 className={cn(
                   'group h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50',
