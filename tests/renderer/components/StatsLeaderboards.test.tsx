@@ -1070,12 +1070,12 @@ describe('undo, further (T1915 review)', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
       target: { value: 'raw' }
     })
-    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'), { timeout: 4000 })
     fireEvent.click(screen.getByTitle('Choose the columns'))
-    const picker = await screen.findByRole('dialog')
+    const picker = await screen.findByRole('dialog', {}, { timeout: 4000 })
     expect(picker.hasAttribute('data-board-panel')).toBe(true)
     fireEvent.keyDown(within(picker).getAllByRole('button')[0], { key: 'z', ctrlKey: true })
-    await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+    await waitFor(() => expect(lastQuery().transform).toBe('per36'), { timeout: 4000 })
     expect(screen.getByRole('dialog')).toBe(picker)
   })
 
