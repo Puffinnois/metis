@@ -1,9 +1,11 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Star } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import { HEAT_CELL } from '@/components/stats/LeaderTable'
-import { NavButton } from '@/components/stats/parts'
+import { LeagueMark } from '@/components/pictures/LeagueMark'
+import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { useFavourites } from '@/lib/stats/favourites'
 import {
   absentNote,
@@ -78,11 +80,6 @@ const LOWER = new Set(['tov', 'opp_pts', 'team_tov'])
 const PENDING = 'Not loaded yet'
 const PENDING_TITLE = 'The game is on the schedule for this day and not in the data yet'
 
-const PLAYER_GRID =
-  'grid grid-cols-[minmax(170px,1.5fr)_minmax(150px,1fr)_repeat(7,44px)_repeat(3,58px)_44px] items-center gap-x-2'
-const TEAM_GRID =
-  'grid grid-cols-[minmax(170px,1.5fr)_minmax(150px,1fr)_52px_repeat(3,44px)_repeat(2,52px)_repeat(3,44px)_minmax(120px,1fr)] items-center gap-x-2'
-
 const fmt = (v: number | null, id: string): string => {
   if (v === null) return ''
   if (id === 'plus_minus' || id === 'team_point_diff')
@@ -92,16 +89,56 @@ const fmt = (v: number | null, id: string): string => {
 const avgWords = (t: Tint, decimals = 1): string =>
   t.average === null ? '' : ` · season average ${t.average.toFixed(decimals)}`
 
-/** A stat cell: its value, tinted against the subject's own games, its title in words. */
+/**
+ * One figure of a card's stat line (T1907, the Favourites board): its key over its value, the cell
+ * shaded against the subject's own games on the leaderboard's scale, its title in words.
+ */
+function StatCell({
+  label,
+  text,
+  title,
+  heat
+}: {
+  label: string
+  text: string
+  title: string
+  heat: Tint['heat']
+}): React.JSX.Element {
+  return (
+    <span
+      role="cell"
+      title={title}
+      data-heat={heat}
+      className={cn(
+        'flex flex-col items-center gap-0.5 rounded-[4px] pt-[5px] pb-1',
+        heat === 'n' ? 'bg-panel-2' : HEAT_CELL[heat]
+      )}
+    >
+      <span className="text-[10px] font-semibold tracking-[0.03em] text-fg">{label}</span>
+      <span
+        className={cn(
+          'font-mono text-[13px] text-fg tabular-nums',
+          heat === 'h3' || heat === 'l3' ? 'font-bold' : 'font-medium'
+        )}
+      >
+        {text || '—'}
+      </span>
+    </span>
+  )
+}
+
+/** A count: its value, tinted against the subject's own games, its title in words. */
 function Cell({
   value,
   id,
+  label,
   tint,
   known,
   league
 }: {
   value: number | null
   id: string
+  label: string
   tint: Tint
   known: boolean
   league: string
@@ -112,21 +149,11 @@ function Cell({
       ? 'Not recorded for this game'
       : `${fmt(value, id)} ${WORDS[id] ?? id}${avgWords(tint)}${tint.place ? ` · ${tint.place}` : PLAIN.has(id) ? ' · not tinted' : ` · fewer than ${MIN_GAMES} games to set it against`}`
   return (
-    <span
-      role="cell"
-      title={title}
-      data-heat={tint.heat}
-      className={cn(
-        'rounded-[4px] px-1 py-[3px] text-right font-mono text-[12.5px] tabular-nums',
-        HEAT_CELL[tint.heat]
-      )}
-    >
-      {known ? fmt(value, id) : ''}
-    </span>
+    <StatCell label={label} text={known ? fmt(value, id) : ''} title={title} heat={tint.heat} />
   )
 }
 
-/** A made–attempted cell, tinted by its percentage once the attempts reach the minimum. */
+/** A made–attempted figure, tinted by its percentage once the attempts reach the minimum. */
 function PairCell({
   made,
   attempts,
@@ -157,21 +184,16 @@ function PairCell({
               : ` · fewer than ${MIN_GAMES} games of ${minimum}+ attempts to set it against`
         }`
   return (
-    <span
-      role="cell"
+    <StatCell
+      label={label}
+      text={known && made !== null && attempts !== null ? `${made}–${attempts}` : ''}
       title={title}
-      data-heat={tint.heat}
-      className={cn(
-        'rounded-[4px] px-1 py-[3px] text-right font-mono text-[12.5px] tabular-nums',
-        HEAT_CELL[tint.heat]
-      )}
-    >
-      {known && made !== null && attempts !== null ? `${made}–${attempts}` : ''}
-    </span>
+      heat={tint.heat}
+    />
   )
 }
 
-const linkClass = 'min-w-0 cursor-pointer truncate text-left hover:text-cobalt'
+const linkClass = 'min-w-0 cursor-pointer truncate text-left hover:underline'
 
 interface PlayerRowData {
   state: PlayerState
@@ -179,7 +201,184 @@ interface PlayerRowData {
   team: string | null
 }
 
-function PlayerRow({
+/** The game on a card: the result and the score, opening the game. */
+function GameChip({ words, onOpen }: { words: string; onOpen: () => void }): React.JSX.Element {
+  const result = words.startsWith('W ') ? 'W' : words.startsWith('L ') ? 'L' : null
+  return (
+    <button
+      type="button"
+      title="Open this game"
+      onClick={onOpen}
+      className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-[var(--lg-pill)] bg-panel-2 px-2.5 text-[12px] font-semibold whitespace-nowrap text-fg hover:bg-hover"
+    >
+      {result && (
+        <span className={cn('font-extrabold', result === 'W' ? 'text-good' : 'text-bad')}>
+          {result}
+        </span>
+      )}
+      <span className="font-mono">{result ? words.slice(2) : words}</span>
+    </button>
+  )
+}
+
+/**
+ * A favourite with a game that day, as a card (T1907, the Favourites board): the picture, the name
+ * and the team, the game and what came of it, then the stat line. The team's colours band its head
+ * once they reach the screen; until then it is ruled like the Subtle stance.
+ */
+function Card({
+  kind,
+  id,
+  name,
+  picture,
+  sub,
+  game,
+  state,
+  cells,
+  foot,
+  onOpen
+}: {
+  kind: 'player' | 'team'
+  id: string
+  name: string
+  picture: React.ReactNode
+  sub: string
+  game: React.ReactNode
+  state: string
+  cells: React.ReactNode
+  foot?: string | null
+  onOpen: () => void
+}): React.JSX.Element {
+  return (
+    <article
+      role="row"
+      aria-label={name}
+      data-favourite-card={kind}
+      className="overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel"
+    >
+      <div className="flex items-center gap-3 border-b border-line-2 px-3.5 py-2.5">
+        {picture}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <FavouriteMark kind={kind} id={id} on />
+            <button
+              type="button"
+              className={cn(linkClass, 'text-[17px] leading-tight')}
+              style={{
+                fontFamily: 'var(--lg-name-font)',
+                fontWeight: 'var(--lg-name-weight)',
+                textTransform: 'var(--lg-name-case)' as React.CSSProperties['textTransform']
+              }}
+              title={kind === 'player' ? `Open ${name}’s page` : `Open the ${name}`}
+              onClick={onOpen}
+            >
+              {name}
+            </button>
+          </span>
+          <span className="truncate text-[11.5px] text-fg-2">{sub}</span>
+        </div>
+        <div className="flex flex-none flex-col items-end gap-1">
+          {game}
+          <span className="text-[11.5px] text-fg-2">{state}</span>
+        </div>
+      </div>
+      {cells}
+      {foot && <div className="px-3.5 pt-[9px] pb-[11px] text-[12.5px] text-fg-2">{foot}</div>}
+    </article>
+  )
+}
+
+/** A favourite with no game that day, or one not loaded yet: a chip. */
+function Chip({
+  kind,
+  id,
+  name,
+  picture,
+  state,
+  title,
+  onOpen,
+  onOpenGame
+}: {
+  kind: 'player' | 'team'
+  id: string
+  name: string
+  picture: React.ReactNode
+  state: string | null
+  title?: string
+  onOpen?: () => void
+  /** The day's game, when there is one without a line yet: its state opens it. */
+  onOpenGame?: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      role="row"
+      aria-label={name}
+      data-favourite-chip={kind}
+      title={title}
+      className="inline-flex h-[34px] items-center gap-2 rounded-full border border-line bg-panel pr-3 pl-[5px]"
+    >
+      {picture}
+      <FavouriteMark kind={kind} id={id} on />
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="cursor-pointer text-[13px] font-semibold hover:underline"
+        >
+          {name}
+        </button>
+      ) : (
+        <span className="text-[13px] font-semibold">{name}</span>
+      )}
+      {state &&
+        (onOpenGame ? (
+          <button
+            type="button"
+            title="Open this game"
+            onClick={onOpenGame}
+            className="cursor-pointer text-[12px] text-fg-2 hover:text-fg hover:underline"
+            data-open-game=""
+          >
+            {state}
+          </button>
+        ) : (
+          <span className="text-[12px] text-fg-3">{state}</span>
+        ))}
+    </div>
+  )
+}
+
+/** A logo on its white disc, for a chip or a team card. */
+function LogoDisc({
+  league,
+  teamId,
+  name,
+  code,
+  size
+}: {
+  league: LeagueId
+  teamId: string | null
+  name: string
+  code: string | null
+  size: number
+}): React.JSX.Element {
+  return (
+    <span
+      className="flex flex-none items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_var(--line)]"
+      style={{ width: size, height: size }}
+    >
+      <TeamLogo
+        league={league}
+        teamId={teamId}
+        name={name}
+        code={code}
+        size={Math.round(size * 0.78)}
+      />
+    </span>
+  )
+}
+
+export function PlayerItem({
   fav,
   data,
   section,
@@ -194,130 +393,153 @@ function PlayerRow({
   const teams = section.season?.teams ?? []
   const s = data.state
   const teamId = data.team
-  const code = teams.find((t) => t.id === teamId)?.code ?? ''
+  const team = teams.find((t) => t.id === teamId)
+  const code = team?.code ?? ''
   const game = s.kind === 'played' || s.kind === 'dnp' || s.kind === 'pending' ? s.game : null
   const base = { league: section.league, team: null, player: null } as const
-  const name = (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <FavouriteMark kind="player" id={fav.id} on />
-      <button
-        type="button"
-        className={cn(linkClass, 'text-[13px] font-medium')}
-        title={`Open ${fav.name}’s page`}
-        onClick={() =>
-          open({
-            ...base,
-            screen: 'player',
-            player: { id: fav.id, position: null },
-            season: section.season?.season
-          })
-        }
-      >
-        {fav.name}
-      </button>
-      <span className="shrink-0 font-mono text-[11px] text-fg-3">{code}</span>
-    </span>
-  )
-  const gameCell = game ? (
-    <button
-      type="button"
-      className={cn(linkClass, 'font-mono text-[12px] text-fg-2')}
-      title="Open this game"
-      onClick={() =>
-        open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
-      }
-    >
-      {gameWords(game, teamId)}
-    </button>
-  ) : (
-    <span />
-  )
-  if (s.kind !== 'played') {
+  const openPage = (): void =>
+    open({
+      ...base,
+      screen: 'player',
+      player: { id: fav.id, position: null },
+      season: section.season?.season
+    })
+  const badge = teamId ? (
+    <LogoDisc
+      league={section.league}
+      teamId={teamId}
+      name={team?.name ?? code}
+      code={code}
+      size={22}
+    />
+  ) : undefined
+  if (s.kind === 'nogame' || s.kind === 'pending') {
     return (
-      <div
-        role="row"
-        data-state={s.kind}
-        className={cn(PLAYER_GRID, 'h-[34px] border-b border-line-2')}
-      >
-        {name}
-        {gameCell}
-        <span
-          role="cell"
-          className="col-span-11 text-[12.5px] text-fg-3"
-          title={
-            s.kind === 'dnp'
-              ? (s.reason ?? undefined)
-              : s.kind === 'pending'
-                ? PENDING_TITLE
-                : undefined
-          }
-        >
-          {s.kind === 'dnp'
-            ? `Did not play${s.reason ? ` · ${s.reason}` : ''}`
-            : s.kind === 'pending'
-              ? PENDING
-              : 'No game'}
-        </span>
-      </div>
+      <Chip
+        kind="player"
+        id={fav.id}
+        name={fav.name}
+        picture={
+          <PlayerHeadshot league={section.league} playerId={fav.id} name={fav.name} size={24} />
+        }
+        state={s.kind === 'pending' ? PENDING : 'No game'}
+        title={s.kind === 'pending' ? PENDING_TITLE : undefined}
+        onOpen={openPage}
+        onOpenGame={
+          game
+            ? () =>
+                open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+            : undefined
+        }
+      />
     )
   }
+  const picture = (
+    <PlayerHeadshot
+      league={section.league}
+      playerId={fav.id}
+      name={fav.name}
+      size={44}
+      badge={badge}
+    />
+  )
+  const gameChip = game ? (
+    <GameChip
+      words={gameWords(game, teamId)}
+      onOpen={() =>
+        open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+      }
+    />
+  ) : null
+  const sub = team ? `${team.name}${code && code !== team.name ? ` · ${code}` : ''}` : code
+  if (s.kind === 'dnp') {
+    return (
+      <Card
+        kind="player"
+        id={fav.id}
+        name={fav.name}
+        picture={picture}
+        sub={sub}
+        game={gameChip}
+        state="Did not play"
+        cells={null}
+        foot={s.reason}
+        onOpen={openPage}
+      />
+    )
+  }
+  if (s.kind !== 'played') return <></>
   const so = seasonSoFar(data.lines, s.line)
   const v = s.line.values
+  const minutes = v.min ?? null
   return (
-    <div
-      role="row"
-      data-state="played"
-      className={cn(PLAYER_GRID, 'h-[34px] border-b border-line-2')}
-    >
-      {name}
-      {gameCell}
-      {PLAYER_COUNTS.map((id) => (
-        <Cell
-          key={id}
-          id={id}
-          value={v[id] ?? null}
-          known={section.known.has(id)}
-          league={L}
-          tint={
-            PLAIN.has(id)
-              ? plainTint(so.map((l) => l.values[id] ?? null))
-              : tintOf(
-                  v[id] ?? null,
-                  so.map((l) => l.values[id] ?? null),
-                  LOWER.has(id) ? 'lower' : 'higher'
-                )
-          }
-        />
-      ))}
-      {PLAYER_PAIRS.map(([label, m, a]) => (
-        <PairCell
-          key={label}
-          label={label}
-          made={v[m] ?? null}
-          attempts={v[a] ?? null}
-          minimum={SHOT_MINIMUM[a]}
-          known={section.known.has(m) && section.known.has(a)}
-          league={L}
-          tint={shotTint(
-            v[m] ?? null,
-            v[a] ?? null,
-            so.map((l) => ({ made: l.values[m] ?? null, attempts: l.values[a] ?? null })),
-            SHOT_MINIMUM[a]
-          )}
-        />
-      ))}
-      <Cell
-        id="plus_minus"
-        value={v.plus_minus ?? null}
-        known={section.known.has('plus_minus')}
-        league={L}
-        tint={plainTint(so.map((l) => l.values.plus_minus ?? null))}
-      />
-    </div>
+    <Card
+      kind="player"
+      id={fav.id}
+      name={fav.name}
+      picture={picture}
+      sub={sub}
+      game={gameChip}
+      state={minutes !== null ? `Played · ${Math.round(minutes)} min` : 'Played'}
+      onOpen={openPage}
+      cells={
+        <div
+          className="grid gap-[3px] px-2.5 pt-2 pb-2.5"
+          style={{
+            gridTemplateColumns: `repeat(${PLAYER_COUNTS.length + PLAYER_PAIRS.length + 1}, minmax(0, 1fr))`
+          }}
+        >
+          {PLAYER_COUNTS.map((id) => (
+            <Cell
+              key={id}
+              id={id}
+              label={LABELS[id]}
+              value={v[id] ?? null}
+              known={section.known.has(id)}
+              league={L}
+              tint={
+                PLAIN.has(id)
+                  ? plainTint(so.map((l) => l.values[id] ?? null))
+                  : tintOf(
+                      v[id] ?? null,
+                      so.map((l) => l.values[id] ?? null),
+                      LOWER.has(id) ? 'lower' : 'higher'
+                    )
+              }
+            />
+          ))}
+          {PLAYER_PAIRS.map(([label, m, a]) => (
+            <PairCell
+              key={label}
+              label={label}
+              made={v[m] ?? null}
+              attempts={v[a] ?? null}
+              minimum={SHOT_MINIMUM[a]}
+              known={section.known.has(m) && section.known.has(a)}
+              league={L}
+              tint={shotTint(
+                v[m] ?? null,
+                v[a] ?? null,
+                so.map((l) => ({ made: l.values[m] ?? null, attempts: l.values[a] ?? null })),
+                SHOT_MINIMUM[a]
+              )}
+            />
+          ))}
+          <Cell
+            id="plus_minus"
+            label="+/−"
+            value={v.plus_minus ?? null}
+            known={section.known.has('plus_minus')}
+            league={L}
+            tint={plainTint(so.map((l) => l.values.plus_minus ?? null))}
+          />
+        </div>
+      }
+    />
   )
 }
 
-function TeamRow({
+export function TeamItem({
   fav,
   section,
   day,
@@ -334,61 +556,44 @@ function TeamRow({
   const game = teamGameOn(fav.id, day, section.games)
   const lines = section.teams.get(fav.id) ?? []
   const line = game ? lines.find((l) => l.game === game.id) : undefined
+  const team = section.season?.teams.find((t) => t.id === fav.id)
   const base = { league: section.league, team: null, player: null } as const
-  const name = (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <FavouriteMark kind="team" id={fav.id} on />
-      <button
-        type="button"
-        className={cn(linkClass, 'text-[13px] font-medium')}
-        title={`Open the ${fav.name}`}
-        onClick={() =>
-          open({ ...base, screen: 'team', team: fav.id, season: section.season?.season })
-        }
-      >
-        {fav.name}
-      </button>
-    </span>
-  )
-  const gameCell = game ? (
-    <button
-      type="button"
-      className={cn(linkClass, 'font-mono text-[12px] text-fg-2')}
-      title="Open this game"
-      onClick={() =>
-        open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
-      }
-    >
-      {gameWords(game, fav.id)}
-    </button>
-  ) : (
-    <span />
-  )
+  const openPage = (): void =>
+    open({ ...base, screen: 'team', team: fav.id, season: section.season?.season })
   if (!game || !line) {
     return (
-      <div
-        role="row"
-        data-state={game ? 'pending' : 'nogame'}
-        className={cn(TEAM_GRID, 'h-[34px] border-b border-line-2')}
-      >
-        {name}
-        {gameCell}
-        <span
-          role="cell"
-          className="col-span-10 text-[12.5px] text-fg-3"
-          title={game && !game.played ? PENDING_TITLE : undefined}
-        >
-          {game ? (game.played ? 'No box score for this game' : PENDING) : 'No game'}
-        </span>
-      </div>
+      <Chip
+        kind="team"
+        id={fav.id}
+        name={fav.name}
+        picture={
+          <LogoDisc
+            league={section.league}
+            teamId={fav.id}
+            name={fav.name}
+            code={team?.code ?? null}
+            size={24}
+          />
+        }
+        state={game ? (game.played ? 'No box score for this game' : PENDING) : 'No game'}
+        title={game && !game.played ? PENDING_TITLE : undefined}
+        onOpen={openPage}
+        onOpenGame={
+          game
+            ? () =>
+                open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+            : undefined
+        }
+      />
     )
   }
   const so = seasonSoFar(lines, line)
   const v = line.values
-  const count = (id: string): React.JSX.Element => (
+  const count = (id: string, label: string): React.JSX.Element => (
     <Cell
       key={id}
       id={id}
+      label={label}
       value={v[id] ?? null}
       known={section.known.has(id)}
       league={L}
@@ -409,71 +614,78 @@ function TeamRow({
     const made = v[m] ?? null
     const att = v[a] ?? null
     return (
-      <span
+      <StatCell
         key={label}
-        role="cell"
-        data-heat={t.heat}
+        label={label}
+        heat={t.heat}
         title={
           made !== null && att
             ? `${label} ${made}–${att}${t.place ? ` · ${t.place}` : ''}`
             : 'Not recorded for this game'
         }
-        className={cn(
-          'rounded-[4px] px-1 py-[3px] text-right font-mono text-[12.5px] tabular-nums',
-          HEAT_CELL[t.heat]
-        )}
-      >
-        {made !== null && att ? `${((100 * made) / att).toFixed(1)}` : ''}
-      </span>
+        text={made !== null && att ? `${((100 * made) / att).toFixed(1)}` : ''}
+      />
     )
   }
   const top = topScorer(scorers, game, fav.id)
   return (
-    <div
-      role="row"
-      data-state="played"
-      className={cn(TEAM_GRID, 'h-[34px] border-b border-line-2')}
-    >
-      {name}
-      {gameCell}
-      <span
-        role="cell"
-        className="text-right font-mono text-[12px] text-fg-2"
-        title="Record after the game"
-      >
-        {recordAfter(fav.id, game, section.games)}
-      </span>
-      {count('team_pts')}
-      {count('opp_pts')}
-      {count('team_point_diff')}
-      {pct('FG%', 'team_fgm', 'team_fga')}
-      {pct('3P%', 'team_fg3m', 'team_fg3a')}
-      {count('team_reb')}
-      {count('team_ast')}
-      {count('team_tov')}
-      <span role="cell" className="truncate text-[12.5px] text-fg-2" title="The game's top scorer">
-        {top ? `${top.name} ${top.pts}` : ''}
-      </span>
-    </div>
+    <Card
+      kind="team"
+      id={fav.id}
+      name={fav.name}
+      onOpen={openPage}
+      picture={
+        <span className="flex size-11 flex-none items-center justify-center rounded-[10px] bg-white p-[5px] shadow-[0_0_0_1px_var(--line)]">
+          <TeamLogo
+            league={section.league}
+            teamId={fav.id}
+            name={fav.name}
+            code={team?.code ?? null}
+            size={34}
+          />
+        </span>
+      }
+      sub={`${recordAfter(fav.id, game, section.games)} after this game`}
+      game={
+        <GameChip
+          words={gameWords(game, fav.id)}
+          onOpen={() =>
+            open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+          }
+        />
+      }
+      state={top ? `Top scorer: ${top.name}, ${top.pts}` : ''}
+      cells={
+        <div className="grid grid-cols-8 gap-[3px] px-2.5 pt-2 pb-2.5">
+          {count('team_pts', 'PTS')}
+          {count('opp_pts', 'OPP')}
+          {count('team_point_diff', '+/−')}
+          {pct('FG%', 'team_fgm', 'team_fga')}
+          {pct('3P%', 'team_fg3m', 'team_fg3a')}
+          {count('team_reb', 'REB')}
+          {count('team_ast', 'AST')}
+          {count('team_tov', 'TOV')}
+        </div>
+      }
+    />
   )
 }
 
-const Head = ({ grid, cols }: { grid: string; cols: string[] }): React.JSX.Element => (
-  <div
-    role="row"
-    className={cn(grid, 'h-7 border-b border-fg-3 pb-[5px] text-[11px] text-fg-3 items-end')}
-  >
-    {cols.map((c, i) => (
-      <span
-        key={c + i}
-        role="columnheader"
-        className={cn('font-mono', i < 2 ? 'text-left font-sans' : 'text-right')}
-      >
-        {c}
-      </span>
-    ))}
-  </div>
-)
+/** A section's mark: the league's logo on a small tile, or its name where it has none. */
+function SectionMark({ league }: { league: LeagueId }): React.JSX.Element {
+  return (
+    <span className="flex size-7 flex-none items-center justify-center rounded-[6px] bg-panel-2">
+      <LeagueMark
+        league={league}
+        name={LEAGUES[league].name}
+        size={22}
+        fallback={
+          <span className="text-[7px] font-bold text-fg-2">{LEAGUES[league].name.slice(0, 4)}</span>
+        }
+      />
+    </span>
+  )
+}
 
 function Section({
   league,
@@ -515,46 +727,56 @@ function Section({
     else if (section.status !== 'loading') onDays(league, section.days)
   }, [downloaded, section.status, section.days, league, onDays])
   const L = LEAGUES[league].name
-  const title = (
-    <div className="flex items-baseline gap-2.5">
-      <h2 className="m-0 text-[17px] leading-none font-semibold tracking-[-0.01em]">{L}</h2>
+  const title = (note: React.ReactNode): React.JSX.Element => (
+    <div className="flex items-center gap-2.5 border-b border-line pb-2">
+      <SectionMark league={league} />
+      {/* Each section in its own league's face, whatever league is on screen (D58). */}
+      <h2 data-lg-face={league} className="lg-display m-0 text-[19px] leading-none">
+        {L}
+      </h2>
       {section.season && (
-        <span className="font-mono text-[11.5px] text-fg-3">
+        <span className="text-[12px] text-fg-3">
           {sectionSeason(section.league, section.season.season)}
         </span>
       )}
-      {first && <span className="font-mono text-[11px] text-fg-3">on screen</span>}
+      {first && <span className="text-[11px] text-fg-3">· on screen</span>}
+      {note}
     </div>
   )
   if (!downloaded) {
     return (
-      <section aria-label={L} data-league={league} className="flex flex-col gap-2">
-        {title}
-        <div className="flex items-center gap-3 text-[12.5px] text-fg-3">
-          <span>Not downloaded</span>
+      <section aria-label={L} data-league={league} className="flex flex-col gap-3">
+        {title(
+          <span className="text-[12px] text-fg-3">
+            Not downloaded · listed by the names they were starred under
+          </span>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {favourites.map((f) => (
+            <Chip
+              key={`${f.kind}:${f.id}`}
+              kind={f.kind}
+              id={f.id}
+              name={f.name}
+              picture={<span className="size-6 rounded-full bg-panel-2" />}
+              state={null}
+            />
+          ))}
           <button
             type="button"
             onClick={() => onOpenData(league)}
-            className="cursor-pointer font-medium text-fg-2 hover:text-cobalt"
+            className="h-[34px] cursor-pointer rounded-[var(--lg-pill)] border border-line px-3.5 text-[12.5px] font-semibold text-[var(--lg-second-ink)] hover:bg-hover"
           >
-            Open the Data panel →
+            Turn it on in the Data panel
           </button>
         </div>
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px]">
-          {favourites.map((f) => (
-            <li key={`${f.kind}:${f.id}`} className="flex items-center gap-1.5">
-              <FavouriteMark kind={f.kind} id={f.id} on />
-              {f.name}
-            </li>
-          ))}
-        </ul>
       </section>
     )
   }
   if (section.status === 'loading') {
     return (
-      <section aria-label={L} data-league={league} className="flex flex-col gap-2">
-        {title}
+      <section aria-label={L} data-league={league} className="flex flex-col gap-3">
+        {title(null)}
         <div className="text-[12.5px] text-fg-3" data-loading="">
           Loading the {L}…
         </div>
@@ -563,8 +785,8 @@ function Section({
   }
   if (section.status === 'error') {
     return (
-      <section aria-label={L} data-league={league} className="flex flex-col gap-2">
-        {title}
+      <section aria-label={L} data-league={league} className="flex flex-col gap-3">
+        {title(null)}
         <div className="text-[12.5px] text-bad">{section.error}</div>
       </section>
     )
@@ -575,9 +797,9 @@ function Section({
         aria-label={L}
         data-league={league}
         data-ms={section.ms ?? ''}
-        className="flex flex-col gap-2"
+        className="flex flex-col gap-3"
       >
-        {title}
+        {title(null)}
       </section>
     )
   }
@@ -613,75 +835,72 @@ function Section({
   })
   const through = throughNote(L, section.through, day, fullDay)
   const foot = section.season ? absentNote(absent, section.league, section.season.season) : null
+  // Played and did not play are cards; no game and not loaded yet are chips, after them.
+  const cardKind = (k: string): boolean => k === 'played' || k === 'dnp'
+  const orderedPlayers = orderRows(playerRows)
+  const orderedTeams = orderRows(teamRows)
+  const items = (filter: (k: string) => boolean): React.JSX.Element[] => [
+    ...orderedPlayers
+      .filter((r) => filter(r.state.kind))
+      .map((r) => (
+        <PlayerItem
+          key={`p:${r.favourite.id}`}
+          fav={r.favourite}
+          data={r.row}
+          section={section}
+          open={open}
+        />
+      )),
+    ...orderedTeams
+      .filter((r) => {
+        const g = teamGameOn(r.favourite.id, day, section.games)
+        const lineThere =
+          g && (section.teams.get(r.favourite.id) ?? []).some((l) => l.game === g.id)
+        return filter(lineThere ? 'played' : 'nogame')
+      })
+      .map((r) => (
+        <TeamItem
+          key={`t:${r.favourite.id}`}
+          fav={r.favourite}
+          section={section}
+          day={day}
+          scorers={scorers}
+          open={open}
+        />
+      ))
+  ]
+  const cards = items(cardKind)
+  const chips = items((k) => !cardKind(k))
   return (
     <section
       aria-label={L}
       data-league={league}
       data-ms={section.ms ?? ''}
-      className="flex flex-col gap-2.5"
+      className="flex flex-col gap-3"
     >
-      <div className="flex items-baseline justify-between gap-4">
-        {title}
-        {through && (
-          <span className="text-[12px] text-warn" data-through="">
+      {title(
+        through ? (
+          <span className="ml-auto text-[12px] text-warn" data-through="">
             {through}
           </span>
-        )}
-      </div>
-      {playerRows.length > 0 && (
-        <div role="table" aria-label={`${L} favourite players`} className="flex flex-col">
-          <Head
-            grid={PLAYER_GRID}
-            cols={[
-              'Player',
-              'Game',
-              ...PLAYER_COUNTS.map((c) => LABELS[c]),
-              'FG',
-              '3P',
-              'FT',
-              '+/−'
-            ]}
-          />
-          {orderRows(playerRows).map((r) => (
-            <PlayerRow
-              key={r.favourite.id}
-              fav={r.favourite}
-              data={r.row}
-              section={section}
-              open={open}
-            />
-          ))}
+        ) : null
+      )}
+      {cards.length > 0 && (
+        <div
+          role="table"
+          aria-label={`${L} favourites with a game`}
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(540px,100%),1fr))] items-start gap-3"
+        >
+          {cards}
         </div>
       )}
-      {teamRows.length > 0 && (
-        <div role="table" aria-label={`${L} favourite teams`} className="flex flex-col">
-          <Head
-            grid={TEAM_GRID}
-            cols={[
-              'Team',
-              'Game',
-              'Record',
-              'PTS',
-              'OPP',
-              '+/−',
-              'FG%',
-              '3P%',
-              'REB',
-              'AST',
-              'TOV',
-              'Top scorer'
-            ]}
-          />
-          {orderRows(teamRows).map((r) => (
-            <TeamRow
-              key={r.favourite.id}
-              fav={r.favourite}
-              section={section}
-              day={day}
-              scorers={scorers}
-              open={open}
-            />
-          ))}
+      {chips.length > 0 && (
+        <div
+          role="table"
+          aria-label={`${L} favourites without a game`}
+          className="flex flex-wrap gap-2"
+        >
+          {chips}
         </div>
       )}
       {foot && (
@@ -738,40 +957,82 @@ export function StatsFavourites({
   const loaded = leagues.every((l) => days[l] !== undefined)
   const open = (to: NavLocation): void => onOpenPage?.(to)
 
-  const empty = (text: string): React.JSX.Element => (
-    <div className="flex flex-col gap-5 px-8 pt-[22px] pb-8">
-      <h1 className="m-0 text-[26px] leading-[1.1] font-semibold tracking-[-0.025em]">
-        Favourites
-      </h1>
-      <div className="py-16 text-center text-[13px] text-fg-3" data-empty="">
-        {text}
-      </div>
-    </div>
+  const star = (size: number, filled: boolean): React.JSX.Element => (
+    <Star
+      aria-hidden
+      className="text-fav"
+      style={{ width: size, height: size }}
+      fill={filled ? 'currentColor' : 'none'}
+      strokeWidth={filled ? 0 : 1.8}
+    />
   )
   if (ready && leagues.length === 0) {
-    return empty(
-      'No favourites yet. Star a player or a team, on their page or a leaderboard, to keep them here.'
+    const go = (screen: 'home' | 'player'): void =>
+      open({ league, screen, team: null, player: null })
+    return (
+      <div className="flex flex-col items-center gap-4 px-8 pt-24 pb-8 text-center" data-empty="">
+        <span className="flex size-24 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--fav)_14%,var(--panel-2))]">
+          {star(44, false)}
+        </span>
+        <h1 className="lg-display m-0 text-[calc(var(--lg-page-h1)*0.6)] leading-none">
+          No favourites yet
+        </h1>
+        <p className="m-0 max-w-[420px] text-[13.5px] text-fg-2">
+          Star a player or a team, on their page or a leaderboard, to keep them here.
+        </p>
+        <div className="flex gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => go('home')}
+            className="lg-skew h-9 cursor-pointer rounded-[var(--lg-pill)] bg-[var(--lg-accent)] px-4 text-[13px] font-bold text-[var(--lg-on-accent)] hover:opacity-90"
+          >
+            <span className="lg-unskew inline-block">Open the leaderboards</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => go('player')}
+            className="h-9 cursor-pointer rounded-[var(--lg-pill)] border border-line bg-panel px-4 text-[13px] font-semibold text-fg hover:bg-hover"
+          >
+            Find a player
+          </button>
+        </div>
+      </div>
     )
   }
+  const stepClass =
+    'flex size-8 cursor-pointer items-center justify-center rounded-full bg-panel-2 text-fg-2 hover:bg-hover hover:text-fg disabled:cursor-default disabled:opacity-40 disabled:hover:bg-panel-2'
   return (
-    <div className="flex flex-col gap-6 px-8 pt-[22px] pb-8">
-      <header className="flex items-end justify-between gap-6">
-        <div className="flex flex-col gap-[7px]">
-          <h1 className="m-0 text-[26px] leading-[1.1] font-semibold tracking-[-0.025em]">
-            Favourites
-          </h1>
-          <div className="text-[13px] text-fg-3" data-day={day ?? ''}>
-            {pageSubtitle(day, through, loaded, fullDay)}
+    <div className="flex flex-col gap-6 px-6 pt-[18px] pb-8">
+      <header className="relative flex items-center justify-between gap-6 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel px-5 py-4">
+        {/* The favourites' glow: their gold, faint, behind the star. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -left-10 size-48 rounded-full bg-[radial-gradient(circle,color-mix(in_oklab,var(--fav)_22%,transparent),transparent_70%)]"
+        />
+        <div className="relative flex items-center gap-3.5">
+          <span className="flex size-11 flex-none items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--fav)_16%,var(--panel-2))]">
+            {star(22, true)}
+          </span>
+          <div className="flex flex-col gap-1">
+            <h1 className="lg-display m-0 text-[calc(var(--lg-page-h1)*0.7)] leading-none">
+              Favourites
+            </h1>
+            <div className="text-[13px] text-fg-2" data-day={day ?? ''}>
+              {pageSubtitle(day, through, loaded, fullDay)}
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <NavButton
+        <div className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            className={stepClass}
             title="The day before with a favourite’s game"
+            aria-label="The day before with a favourite’s game"
             disabled={stepFavouriteDay(every, day, -1) === null}
             onClick={() => setChosen(stepFavouriteDay(every, day, -1))}
           >
-            <ChevronLeft className="size-3.5" />
-          </NavButton>
+            <ChevronLeft className="size-4" />
+          </button>
           <StatsSelect
             title="Day"
             value={day ?? ''}
@@ -780,15 +1041,18 @@ export function StatsFavourites({
               label: fullDay(d)
             }))}
             onChange={(d) => setChosen(d || null)}
-            className="w-[150px]"
+            className="w-[170px]"
           />
-          <NavButton
+          <button
+            type="button"
+            className={stepClass}
             title="The day after with a favourite’s game"
+            aria-label="The day after with a favourite’s game"
             disabled={stepFavouriteDay(every, day, 1) === null}
             onClick={() => setChosen(stepFavouriteDay(every, day, 1))}
           >
-            <ChevronRight className="size-3.5" />
-          </NavButton>
+            <ChevronRight className="size-4" />
+          </button>
         </div>
       </header>
       {loaded && every.length === 0 && sections.some((x) => x.downloaded) && (
@@ -809,6 +1073,13 @@ export function StatsFavourites({
           onOpenData={onOpenData}
         />
       ))}
+      {every.length > 0 && (
+        <p className="m-0 max-w-[880px] text-[12px] leading-relaxed text-fg-3">
+          Each figure is tinted against the player’s or the team’s own games this season, that game
+          included: green above their usual, red below. Minutes and +/− are shown plain. Players
+          first, then teams; played, then did not play, then no game, each in the order starred.
+        </p>
+      )}
     </div>
   )
 }

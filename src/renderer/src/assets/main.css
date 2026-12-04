@@ -811,6 +811,9 @@
   --lg-radius: 12px;
   --lg-pill: 8px;
   --lg-skew: 0deg;
+  /* The Data panel's hovers: a league style mixes its own ink into --hover at the root, so the scope
+     draws it again from the surfaces it keeps (T1907, PR 181's review). */
+  --hover: color-mix(in oklab, var(--fg) 5%, var(--panel));
   font-family: var(--font-sans);
 }
 .dark .metis-style {
@@ -976,6 +979,9 @@
   --color-warn: var(--warn);
   --color-good-s: var(--good-s);
   --color-bad-s: var(--bad-s);
+  /* A meaning colour's ink a step nearer the text, for small text on its tint over a row's shade. */
+  --color-good-chip: color-mix(in oklab, var(--good) 82%, var(--fg));
+  --color-bad-chip: color-mix(in oklab, var(--bad) 82%, var(--fg));
   --color-warn-s: var(--warn-s);
   --color-fav: var(--fav);
   --color-on-pos: var(--on-pos);
@@ -1072,4 +1078,88 @@
 /* Dev overlays never appear in a capture; they keep their layout meanwhile. */
 html[data-dev-capture] [data-dev-overlay] {
   visibility: hidden !important;
+}
+
+/*
+ * T1907: the league-wide screens' titles (Standings, Explore, Favourites), as the boards draw them.
+ * The home's own sizes are `--lg-h1` and `--lg-h2`; these are for a screen's band and its sections.
+ */
+:root {
+  --lg-page-h1: 40px;
+  --lg-page-h2: 16px;
+  --lg-page-figure: 24px;
+  --lg-rank-figure: 12px;
+}
+:root[data-league='nba']:not([data-league-styles='off']) {
+  --lg-page-h1: 58px;
+  --lg-page-h2: 22px;
+  --lg-page-figure: 30px;
+  --lg-rank-figure: 15px;
+}
+:root[data-league='wnba']:not([data-league-styles='off']) {
+  --lg-page-h1: 40px;
+  --lg-page-h2: 13px;
+  --lg-page-figure: 20px;
+  --lg-rank-figure: 11px;
+}
+:root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off']) {
+  --lg-page-h1: 38px;
+  --lg-page-h2: 18px;
+  --lg-page-figure: 24px;
+  --lg-rank-figure: 12px;
+}
+/* A table's leader row is washed in the accent, more on a dark ground (T1907, the Standings board). */
+:root {
+  --lg-leader-row: 8%;
+}
+:root.dark {
+  --lg-leader-row: 16%;
+}
+/* The chosen preset of Explore's chart builder is washed in the accent, more on a dark ground. */
+:root {
+  --lg-pick-wash: 10%;
+}
+:root.dark {
+  --lg-pick-wash: 18%;
+}
+
+/* T1907: a league's own face on one element, whatever league is on screen. The Favourites page
+   heads each league's section in that league's display type; the neutral style keeps one face. */
+:root:not([data-league-styles='off']) [data-lg-face='nba'] {
+  --lg-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+}
+:root:not([data-league-styles='off']) [data-lg-face='wnba'] {
+  --lg-display: 'Archivo Variable', 'Arial Black', sans-serif;
+  --lg-display-weight: 800;
+  --lg-display-stretch: 125%;
+  --lg-display-tracking: 0.1em;
+  --lg-display-case: uppercase;
+}
+:root:not([data-league-styles='off']) :is([data-lg-face='ncaam'], [data-lg-face='ncaaw']) {
+  --lg-display: 'Graduate', 'Rockwell', serif;
+  --lg-display-weight: 400;
+  --lg-display-stretch: 100%;
+  --lg-display-tracking: 0.03em;
+  --lg-display-case: uppercase;
+}
+
+/* T1907: a side of the game header, in its team's colours. `teamTheme` sets the --team-* tokens on the
+   side itself; the intensity says how far they reach: Subtle rules the panel, Vivid fills it with a
+   foot rule, Immersive adds a soft light over the fill. */
+.game-side {
+  background: var(--team-hero-bg);
+  color: var(--team-hero-fg);
+  box-shadow: inset 0 -4px 0 var(--team-hero-edge);
+}
+:root[data-intensity='subtle'] .game-side {
+  box-shadow: inset 0 4px 0 var(--team-hero-edge);
+}
+:root[data-intensity='immersive'] .game-side {
+  background:
+    radial-gradient(120% 140% at 50% 0%, rgb(255 255 255 / 0.14), transparent 60%),
+    var(--team-hero-bg);
 }

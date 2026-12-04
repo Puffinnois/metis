@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { FirstRunLeagues } from '@/components/stats/FirstRunLeagues'
 import { StatsData } from '@/screens/stats/StatsData'
@@ -136,8 +136,17 @@ const section = async (name: string): Promise<HTMLElement> => screen.findByRole(
 describe('the Data panel', () => {
   it('groups every league’s releases, whichever is on screen', async () => {
     render(<StatsData />)
-    expect(await screen.findByText(/4.3 GB on disk · 100.0 GB free/)).toBeTruthy()
+    // The page's figures: the stats files' size and the disk's free space.
+    expect(
+      (await screen.findByText('Stats files')).closest('[data-figure]')?.textContent
+    ).toContain('4.3 GB')
+    expect(screen.getByText('Free on this disk').closest('[data-figure]')?.textContent).toContain(
+      '100.0 GB'
+    )
+    expect(screen.getByText('Stats files').closest('.metis-style')).toBeTruthy()
     const nba = await section('NBA')
+    expect(within(nba).getByText('On', { selector: '[data-state-pill]' })).toBeTruthy()
+    expect(within(nba).getByText('Core')).toBeTruthy()
     expect(await within(nba).findByText('Player box scores (ESPN)')).toBeTruthy()
     expect(within(nba).getByText('1993-94 to 2026-27')).toBeTruthy()
     expect(within(nba).getByText(/On · 37 of 65 files · 4.3 GB on disk/)).toBeTruthy()
@@ -223,6 +232,29 @@ describe('the Data panel', () => {
     vi.mocked(api.stats.onChanged).mock.lastCall?.[0]('wnba')
     expect(vi.mocked(api.stats.data).mock.calls.length).toBe(calls + 1)
     expect(vi.mocked(api.stats.data).mock.lastCall?.[0]).toBe('wnba')
+  })
+
+  it('opens the releases on a failed file, and then keeps what the reader chose', async () => {
+    render(<StatsData />)
+    const nba = await section('NBA')
+    await within(nba).findByText('Failed')
+    const releases = (): HTMLDetailsElement => nba.querySelector('details')!
+    expect(releases().open).toBe(true)
+    // The reader closes them.
+    releases().open = false
+    fireEvent(releases(), new Event('toggle'))
+    // The failure clears, then comes back: the page would open them again, the reader's choice wins.
+    const reread = async (failing: boolean): Promise<void> => {
+      vi.mocked(api.stats.data).mockImplementation(async (league) =>
+        league === 'nba' && failing ? NBA_REPORT : WNBA_REPORT
+      )
+      vi.mocked(api.stats.onChanged).mock.lastCall?.[0]('nba')
+      await waitFor(() => expect(within(nba).queryByText('Failed') === null).toBe(!failing))
+    }
+    await reread(false)
+    expect(releases().open).toBe(false)
+    await reread(true)
+    expect(releases().open).toBe(false)
   })
 
   it('shows the error when a league’s report cannot be read', async () => {

@@ -130,7 +130,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
             ]}
             onChange={setOrder}
           />
-          <label className="flex h-7 w-[200px] items-center gap-[7px] rounded-[7px] border border-line bg-panel px-2.5 text-fg-3">
+          <label className="flex h-7 w-[200px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
             <Search className="size-3.5 shrink-0" />
             <input
               value={search}
@@ -161,7 +161,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
                   key={m.id}
                   // Over 800 cards: the ones off screen are laid out and painted only when scrolled to,
                   // which took the first open from 500 ms to under it (Stage 10 gate).
-                  className="rounded-[10px] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto]"
+                  className="rounded-[var(--lg-radius)] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto]"
                 >
                   <MetricCardBody info={m} className="w-full" />
                 </article>

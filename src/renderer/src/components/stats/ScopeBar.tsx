@@ -43,6 +43,7 @@ export function ScopeBar({
   seasons,
   entity = 'player',
   labelled = false,
+  seasonOnly = false,
   onChange
 }: {
   scope: StatsScope
@@ -51,6 +52,8 @@ export function ScopeBar({
   entity?: Entity
   /** Names each control, as on the home's scope row. */
   labelled?: boolean
+  /** The season alone, for a screen the type and range do not change (the published standings). */
+  seasonOnly?: boolean
   onChange: (scope: StatsScope) => void
 }): React.JSX.Element {
   const season = seasonOf(seasons, scope.season)
@@ -78,49 +81,53 @@ export function ScopeBar({
         options={seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
         onChange={(s) => onChange(moveToSeason(scope, s, seasons))}
       />
-      {labelled && <Label>Season type</Label>}
-      <StatsSelect
-        className={SELECT}
-        title="Season type"
-        value={scope.seasonType}
-        options={seasonTypes(season).map((t) => ({ value: t, label: typeLabel(t) }))}
-        onChange={(seasonType) => onChange({ ...scope, seasonType })}
-      />
-      {labelled && (
+      {!seasonOnly && labelled && <Label>Season type</Label>}
+      {!seasonOnly && (
+        <StatsSelect
+          className={SELECT}
+          title="Season type"
+          value={scope.seasonType}
+          options={seasonTypes(season).map((t) => ({ value: t, label: typeLabel(t) }))}
+          onChange={(seasonType) => onChange({ ...scope, seasonType })}
+        />
+      )}
+      {!seasonOnly && labelled && (
         <span className="ml-1.5">
           <Label>Range</Label>
         </span>
       )}
-      <div
-        role="radiogroup"
-        aria-label="Range"
-        className="lg-skew flex gap-0.5 rounded-[var(--lg-pill)] border border-line-2 bg-panel-2 p-0.5"
-      >
-        {RANGES.map((o) => {
-          const on = r.kind === o.value
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={o.value === 'dates' && !season}
-              onClick={() => !on && pickRange(o.value)}
-              className={cn(
-                'group h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50',
-                !on && 'text-fg-2 hover:text-fg'
-              )}
-              style={on ? ON_ACCENT : undefined}
-            >
-              {/* The focus ring is the label's, set straight, never the skewed button's. */}
-              <span className="lg-unskew rounded-[2px] outline-offset-2 group-focus-visible:outline-2 group-focus-visible:outline-[var(--fg)] group-focus-visible:outline-solid">
-                {o.label}
-              </span>
-            </button>
-          )
-        })}
-      </div>
-      {r.kind === 'dates' && (
+      {!seasonOnly && (
+        <div
+          role="radiogroup"
+          aria-label="Range"
+          className="lg-skew flex gap-0.5 rounded-[var(--lg-pill)] border border-line-2 bg-panel-2 p-0.5"
+        >
+          {RANGES.map((o) => {
+            const on = r.kind === o.value
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={o.value === 'dates' && !season}
+                onClick={() => !on && pickRange(o.value)}
+                className={cn(
+                  'group h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50',
+                  !on && 'text-fg-2 hover:text-fg'
+                )}
+                style={on ? ON_ACCENT : undefined}
+              >
+                {/* The focus ring is the label's, set straight, never the skewed button's. */}
+                <span className="lg-unskew rounded-[2px] outline-offset-2 group-focus-visible:outline-2 group-focus-visible:outline-[var(--fg)] group-focus-visible:outline-solid">
+                  {o.label}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {!seasonOnly && r.kind === 'dates' && (
         <>
           <input
             type="date"
@@ -145,7 +152,7 @@ export function ScopeBar({
           />
         </>
       )}
-      {r.kind === 'last' && (
+      {!seasonOnly && r.kind === 'last' && (
         <>
           <StatsSelect
             className={SELECT}

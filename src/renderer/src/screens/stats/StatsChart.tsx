@@ -20,6 +20,7 @@ import {
   chartView,
   compareSubjects,
   CONFERENCE_COLOUR,
+  TEAM_COLOUR,
   corners,
   fewNote,
   isCategory,
@@ -35,7 +36,6 @@ import {
   type ChartState,
   type ChartView
 } from '@/lib/stats/chart'
-import { dashboardModes } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
 import { heatColor } from '@/lib/stats/format'
 import { RAIL_POSITIONS } from '@/lib/stats/player'
@@ -72,7 +72,8 @@ export interface ChartProps {
 }
 
 const FRESH = { keepLast: false }
-const LABEL = 'font-mono text-[11px] tracking-[0.04em] text-fg-3 uppercase'
+// The builder's section labels (T1907, the Explore board).
+const LABEL = 'text-[11px] font-bold tracking-[0.06em] text-fg-3 uppercase'
 const POSITION_LABELS: Record<string, string> = { ALL: 'All', G: 'G', F: 'F', C: 'C' }
 const CATEGORY_WORDS: Record<string, string> = { G: 'Guard', F: 'Forward', C: 'Center' }
 
@@ -185,7 +186,7 @@ export function StatsChart({
       title={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-7 w-full min-w-0 cursor-pointer rounded-[6px] border border-line bg-panel px-1.5 text-[12.5px] text-fg"
+      className="h-7 w-full min-w-0 cursor-pointer rounded-[var(--lg-pill)] border border-line bg-panel px-1.5 text-[12.5px] text-fg"
     >
       {children}
     </select>
@@ -211,18 +212,12 @@ export function StatsChart({
             onChange={(p) => set({ position: p, picks: [] })}
           />
         )}
-        <Segmented
-          label="Totals or per game"
-          value={mode}
-          options={dashboardModes()}
-          onChange={(m) => set({ mode: m })}
-        />
       </div>
       <div className="flex min-w-0 gap-6">
-        <aside className="flex w-[280px] shrink-0 flex-col gap-5 border-r border-line pr-5">
+        <aside className="flex w-[262px] shrink-0 flex-col gap-4 self-start rounded-[var(--lg-radius)] border border-line bg-panel p-4">
           <section className="flex flex-col gap-2">
             <span className={LABEL}>Presets</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-col gap-1.5">
               {presetsIn(entity, data.byId).map((p) => {
                 const on = p.x === axes.x && p.y === axes.y
                 return (
@@ -230,15 +225,25 @@ export function StatsChart({
                     key={p.label}
                     type="button"
                     aria-pressed={on}
+                    aria-label={p.label}
                     onClick={() => set({ x: p.x, y: p.y, picks: [] })}
                     className={cn(
-                      'h-[26px] cursor-pointer rounded-[13px] px-3 text-[12px] font-medium',
-                      on
-                        ? 'bg-cobalt-soft text-cobalt shadow-[inset_0_0_0_1px_var(--cobalt)]'
-                        : 'text-fg-2 shadow-[inset_0_0_0_1px_var(--line)] hover:text-fg'
+                      'flex cursor-pointer flex-col gap-0.5 rounded-[var(--lg-pill)] border px-2.5 py-[7px] text-left',
+                      on ? 'border-[var(--lg-accent)]' : 'border-line-2 hover:bg-hover'
                     )}
+                    style={
+                      on
+                        ? {
+                            background:
+                              'color-mix(in oklab, var(--lg-accent) var(--lg-pick-wash), var(--panel))'
+                          }
+                        : undefined
+                    }
                   >
-                    {p.label}
+                    <span className="text-[12.5px] font-semibold text-fg">{p.label}</span>
+                    <span className="text-[11px] text-fg-3">
+                      {[p.x, p.y].map((m) => data.byId.get(m)?.short ?? m).join(' · ')}
+                    </span>
                   </button>
                 )
               })}
@@ -262,7 +267,7 @@ export function StatsChart({
                 title="Swap the axes"
                 aria-label="Swap the axes"
                 onClick={() => set({ x: axes.y, y: axes.x })}
-                className="flex h-[68px] w-[30px] cursor-pointer items-center justify-center rounded-[6px] border border-line bg-panel text-fg-2 hover:bg-hover hover:text-fg"
+                className="flex h-[68px] w-[30px] cursor-pointer items-center justify-center rounded-[var(--lg-pill)] border border-line bg-panel text-fg-2 hover:bg-hover hover:text-fg"
               >
                 <ArrowUpDown className="size-3.5" />
               </button>
@@ -290,6 +295,7 @@ export function StatsChart({
                 <>
                   <option value="">None</option>
                   <option value={category}>{isPlayer ? 'Position' : 'Conference'}</option>
+                  <option value={TEAM_COLOUR}>Team colours</option>
                   {metricOptions((m) => scaled([m]).length > 0)}
                 </>
               )}
@@ -355,7 +361,7 @@ export function StatsChart({
                 {note}
               </p>
             )}
-            <label className="flex h-7 items-center gap-1.5 rounded-[6px] border border-line bg-panel px-2 text-fg-3">
+            <label className="flex h-7 items-center gap-1.5 rounded-[var(--lg-pill)] border border-line bg-panel px-2 text-fg-3">
               <Search className="size-3.5 shrink-0" />
               <input
                 type="search"
@@ -375,9 +381,12 @@ export function StatsChart({
         <section className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="m-0 text-[22px] leading-tight font-bold tracking-[-0.02em]">
+              <h2
+                className="lg-display m-0 leading-tight"
+                style={{ fontSize: 'calc(var(--lg-page-h2) * 0.9)' }}
+              >
                 {chartTitle(X, axes.x, Y, axes.y)}
-              </h1>
+              </h2>
               <span className="text-[12.5px] text-fg-2">{chartSubtitle(state, scope)}</span>
             </div>
             <Picks
@@ -444,6 +453,13 @@ export function StatsChart({
 
 /** A metric's colour scale, or the category's key. */
 function ColourKey({ colour }: { colour: string }): React.JSX.Element {
+  if (colour === TEAM_COLOUR) {
+    return (
+      <div className="col-span-2 text-[11.5px] text-fg-2" data-key="">
+        Each dot in its team’s colour; grey where the data has none.
+      </div>
+    )
+  }
   if (isCategory(colour)) {
     return (
       <div className="col-span-2 flex flex-wrap gap-3 text-[11.5px] text-fg-2" data-key="">
@@ -506,14 +522,14 @@ function Picks({
       <button
         type="button"
         onClick={onClear}
-        className="h-7 cursor-pointer rounded-[6px] px-2 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg"
+        className="h-7 cursor-pointer rounded-[var(--lg-pill)] px-2 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg"
       >
         Clear
       </button>
       <button
         type="button"
         onClick={onCompare}
-        className="h-7 cursor-pointer rounded-[6px] bg-cobalt px-3 text-[12.5px] font-semibold text-on-cobalt hover:opacity-90"
+        className="h-7 cursor-pointer rounded-[var(--lg-pill)] bg-cobalt px-3 text-[12.5px] font-semibold text-on-cobalt hover:opacity-90"
       >
         Compare these →
       </button>
@@ -531,7 +547,7 @@ function Empty({
   return (
     <div
       role="status"
-      className="flex min-h-[300px] flex-col items-center justify-center gap-3 rounded-[10px] border-[1.5px] border-dashed border-line px-6 text-center"
+      className="flex min-h-[300px] flex-col items-center justify-center gap-3 rounded-[var(--lg-radius)] border-[1.5px] border-dashed border-line px-6 text-center"
     >
       <span className="text-[15px] font-semibold text-fg">{title}</span>
       {children}
@@ -553,7 +569,7 @@ function EmptyButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'h-7 cursor-pointer rounded-[6px] px-3 text-[12.5px] font-semibold',
+        'h-7 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12.5px] font-semibold',
         primary
           ? 'bg-cobalt text-on-cobalt hover:opacity-90'
           : 'border border-line bg-panel text-fg hover:bg-hover'
@@ -624,7 +640,7 @@ function Ready({
   const style = { '--n': cols.length } as React.CSSProperties
   return (
     <>
-      <div className="rounded-[10px] bg-panel px-2 pt-3 pb-1 shadow-[0_0_0_1px_var(--line)]">
+      <div className="rounded-[var(--lg-radius)] bg-panel px-2 pt-3 pb-1 shadow-[0_0_0_1px_var(--line)]">
         <Scatter
           entity={entity}
           dots={view.dots}

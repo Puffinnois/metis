@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
+import { RowLogo } from '@/components/stats/RowLogo'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
 import { amongWords, cellTitle, fmtStat, heatOf, type Heat } from '@/lib/stats/format'
 import {
@@ -13,7 +14,14 @@ import {
 import { rawLine } from '@/lib/stats/stability'
 import { fmtZ, zTitle } from '@/lib/stats/zScores'
 import { cn } from '@/lib/utils'
-import type { LeaderboardBoard, MetricInfo, StatsResultColumn, StatsRow } from '@shared/stats/types'
+import type { LeagueId } from '@shared/leagues'
+import type {
+  LeaderboardBoard,
+  MetricInfo,
+  StatsResultColumn,
+  StatsRow,
+  StatsTeam
+} from '@shared/stats/types'
 
 // A shaded cell takes the full ink: the second ink falls under 4.5:1 on the deepest dark shades.
 const HEAT: Record<Heat, string> = {
@@ -66,7 +74,8 @@ const arrow = (dir: 'asc' | 'desc'): string => (dir === 'asc' ? '▲' : '▼')
 /**
  * The leaderboard table: a sticky header in two rows (groups, labels) and a sticky identity column;
  * each value shaded by its percentile within the position, its hover saying the rank and sample; rows
- * below the qualifying sample greyed and marked NQ.
+ * below the qualifying sample greyed and marked NQ. With the league and its teams, each row draws its
+ * team's logo before the name (T1907).
  */
 export function LeaderTable({
   rows,
@@ -78,7 +87,9 @@ export function LeaderTable({
   selected,
   onSelect,
   onOpen,
-  onSort
+  onSort,
+  league,
+  teams
 }: {
   rows: StatsRow[]
   /**
@@ -96,6 +107,10 @@ export function LeaderTable({
   /** A name opens its dashboard. */
   onOpen?: (id: string) => void
   onSort: (by: string) => void
+  /** The league on screen: with it, each row draws its team's logo. */
+  league?: LeagueId
+  /** The season's teams by code, for a player row's logo; a team row is its own. */
+  teams?: ReadonlyMap<string, StatsTeam>
 }): React.JSX.Element {
   const player = board.entity === 'player'
   const groups = columnGroups(board.columns, tab, byId, board.category ?? '')
@@ -134,8 +149,8 @@ export function LeaderTable({
               className={cn(
                 'grid items-center gap-x-2 pr-2.5 pl-3 text-left font-mono text-[11px] leading-none font-medium text-fg-3',
                 player
-                  ? 'w-[300px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
-                  : 'w-[240px] grid-cols-[34px_minmax(0,1fr)]'
+                  ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
+                  : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
               )}
             >
               <span>#</span>
@@ -236,8 +251,8 @@ export function LeaderTable({
                   className={cn(
                     'grid items-center gap-x-2 pr-2.5 pl-3',
                     player
-                      ? 'w-[300px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
-                      : 'w-[240px] grid-cols-[34px_minmax(0,1fr)]'
+                      ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
+                      : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
                   )}
                 >
                   <span className="font-mono text-[12px] leading-none text-fg-3">
@@ -246,6 +261,17 @@ export function LeaderTable({
                   <div className="flex min-w-0 items-center gap-1.5">
                     {/* Before the name, its room kept while hidden: no column moves (D49). */}
                     <FavouriteStar kind={board.entity} id={r.id} name={r.name} reveal />
+                    {league &&
+                      (player ? (
+                        <RowLogo
+                          league={league}
+                          team={r.team ? teams?.get(r.team) : undefined}
+                          name={r.team ?? ''}
+                          code={r.team}
+                        />
+                      ) : (
+                        <RowLogo league={league} teamId={r.id} name={r.name} code={r.team} />
+                      ))}
                     {onOpen ? (
                       <button
                         type="button"
@@ -259,7 +285,10 @@ export function LeaderTable({
                         {r.name}
                       </button>
                     ) : (
-                      <span className="truncate text-[13px] leading-[1.1] font-medium">
+                      <span
+                        title={r.name}
+                        className="truncate text-[13px] leading-[1.1] font-medium"
+                      >
                         {r.name}
                       </span>
                     )}

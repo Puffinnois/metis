@@ -96,9 +96,36 @@ export function GameFlowChart({
             >
               {away} ahead
             </text>
-            <path d={geo.area} clipPath="url(#flow-above)" className="fill-cobalt/20" />
-            <path d={geo.area} clipPath="url(#flow-below)" className="fill-bad/20" />
-            <path d={geo.path} fill="none" className="stroke-fg" strokeWidth={1.25} />
+            {/* Each side's lead in its team's colour where the game page sets them (T1907). */}
+            <path
+              d={geo.area}
+              clipPath="url(#flow-above)"
+              style={{ fill: 'color-mix(in oklab, var(--h-team, var(--cobalt)) 30%, transparent)' }}
+            />
+            <path
+              d={geo.area}
+              clipPath="url(#flow-below)"
+              style={{ fill: 'color-mix(in oklab, var(--a-team, var(--bad)) 30%, transparent)' }}
+            />
+            {/* The margin's line in the leading side's colour, which the page fits at 3:1 to its
+                ground: a tint alone cannot part a dark team from a dark page. Without the page's
+                colours it is drawn in ink, as before. */}
+            <path
+              d={geo.path}
+              fill="none"
+              clipPath="url(#flow-above)"
+              strokeWidth={1.75}
+              style={{ stroke: 'var(--h-team, var(--fg))' }}
+              data-flow-line="home"
+            />
+            <path
+              d={geo.path}
+              fill="none"
+              clipPath="url(#flow-below)"
+              strokeWidth={1.75}
+              style={{ stroke: 'var(--a-team, var(--fg))' }}
+              data-flow-line="away"
+            />
             {geo.changes.map((c, i) => (
               <circle key={i} cx={c.x} cy={c.y} r={2.5} className="fill-fg" />
             ))}

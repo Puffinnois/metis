@@ -35,6 +35,8 @@ import {
   ticks,
   whoWords,
   dotPaint,
+  teamDotFill,
+  TEAM_COLOUR,
   type ChartDot,
   type ChartState
 } from '@/lib/stats/chart'
@@ -470,6 +472,7 @@ describe('the drawing', () => {
     values: {},
     percentiles: { ast: 80, reb: null },
     category: null,
+    teamFill: null,
     matched: false,
     pick: -1,
     games: 10,
@@ -539,6 +542,7 @@ describe('dotPaint: a favourite on the chart (T1601.2)', () => {
     values: {},
     percentiles: { ast: 80 },
     category: 'G',
+    teamFill: null,
     matched: false,
     pick: -1,
     games: 10,
@@ -584,5 +588,38 @@ describe('dotPaint: a favourite on the chart (T1601.2)', () => {
     )
     expect(dotPaint(d({ matched: true }), { colour, ...fav }).ring).toBe('var(--fav)')
     expect(dotPaint(d({ matched: true }), { colour, ...off }).ring).toBe('var(--fg)')
+  })
+})
+
+describe('teamDotFill: a team’s colour on a chart dot (T1907)', () => {
+  it('gives the colour as hex for the chart to fit, and none without', () => {
+    expect(teamDotFill('007A33')).toBe('#007A33')
+    expect(teamDotFill('#000000')).toBe('#000000')
+    expect(teamDotFill(null)).toBeNull()
+    expect(teamDotFill('blue')).toBeNull()
+  })
+
+  it('paints a dot coloured by team in its fill, and grey where the team has none', () => {
+    const base: ChartDot = {
+      id: '1',
+      name: 'Someone',
+      team: 'BOS',
+      position: 'G',
+      x: 0,
+      y: 0,
+      qualified: true,
+      values: {},
+      percentiles: {},
+      category: null,
+      teamFill: '#007A33',
+      matched: false,
+      pick: -1,
+      games: 10,
+      sample: null
+    }
+    const paint = (d: ChartDot): string =>
+      dotPaint(d, { colour: TEAM_COLOUR, hovered: false, favourite: false }).fill
+    expect(paint(base)).toBe('#007A33')
+    expect(paint({ ...base, teamFill: null })).toBe('var(--fg-3)')
   })
 })

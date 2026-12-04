@@ -1,10 +1,18 @@
 import { GameFlowChart } from '@/components/stats/GameFlowChart'
-import { useMemo, useState } from 'react'
+import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { RowLogo } from '@/components/stats/RowLogo'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CheckToggle, StatsSelect } from '@/components/stats/controls'
 import { FavouriteMark, FavouriteName } from '@/components/stats/FavouriteStar'
 import { Loading, MiniTable, NavButton, SectionHead, TABLE_SCROLL } from '@/components/stats/parts'
 import { useNoteContext } from '@/lib/dev/noteContext'
+import { useAppearance } from '@/lib/appearance'
+import { gameSideThemes, pairOf, type GameSideThemes } from '@/lib/stats/gameTheme'
+import { teamTheme } from '@/lib/teamTheme'
+import { resolveAppearance } from '@shared/appearance'
+import { fitOnGrounds, fitTeamVars, usePageGrounds } from '@/lib/pageGrounds'
 import { usePageTitle } from '@/lib/pageTitle'
 import {
   BOX_HEAD,
@@ -71,7 +79,7 @@ import {
 } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
 import { currentLeague, inLeague, seasonLabel } from '@/lib/stats/league'
-import type { GameType, StatsGame } from '@shared/stats/types'
+import type { GameType, StatsGame, StatsTeam } from '@shared/stats/types'
 
 /** A day's games on a date rail, and a game: its header, scores by period, comparison and box score. */
 export function StatsGames({
@@ -122,6 +130,23 @@ export function StatsGames({
     [favourites.teams, playerTeams, data.seasons, scope.season]
   )
   const day = games ? railGames(games, date, through) : []
+  // Each card's edge in its home team's colour, fitted to the page (T1907, the Games board).
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const grounds = usePageGrounds()
+  const homeAccent = useMemo(() => {
+    const league = currentLeague().id
+    return new Map(
+      (seasonOf(data.seasons, scope.season)?.teams ?? []).map((t) => [
+        t.id,
+        fitOnGrounds(
+          teamTheme(pairOf(t), league, applied.theme, applied.intensity).vars['--team'],
+          grounds,
+          applied.theme === 'dark'
+        )
+      ])
+    )
+  }, [data.seasons, scope.season, applied.theme, applied.intensity, grounds])
   const rail = favouritesOn ? favouriteRail(day, keptTeams) : day
   const game: StatsGame | null =
     named && named.date === date && rail.some((r) => r.id === named.id)
@@ -214,6 +239,7 @@ export function StatsGames({
             <RailItem
               key={r.id}
               game={r}
+              homeEdge={r.homeId === null ? null : (homeAccent.get(r.homeId) ?? null)}
               on={r.id === game?.id}
               onClick={() => put({ date, game: r.id })}
             />
@@ -273,14 +299,22 @@ export function StatsGames({
 
 function RailItem({
   game: g,
+  homeEdge,
   on,
   onClick
 }: {
   game: RailGame
+  /** The home team's colour, for the card's edge where it is not a favourite's. */
+  homeEdge: string | null
   on: boolean
   onClick: () => void
 }): React.JSX.Element {
   const { teams } = useFavourites()
+  const league = currentLeague().id
+  const favourite = gameHasFavourite(
+    teams,
+    [g.awayId, g.homeId].filter((t) => t !== null)
+  )
   const line = (
     team: string,
     id: string | null,
@@ -290,14 +324,17 @@ function RailItem({
   ): React.JSX.Element => (
     <span
       className={cn(
-        'flex justify-between gap-2 font-mono text-[12.5px] leading-none tabular-nums',
+        'flex items-center justify-between gap-2 font-mono text-[12.5px] leading-none tabular-nums',
         won && 'font-semibold',
-        lost && 'text-fg-3'
+        lost && 'text-fg-2'
       )}
     >
-      <FavouriteName kind="team" id={id}>
-        {team}
-      </FavouriteName>
+      <span className="flex min-w-0 items-center gap-2">
+        <RowLogo league={league} teamId={id} name={team} code={team} />
+        <FavouriteName kind="team" id={id}>
+          {team}
+        </FavouriteName>
+      </span>
       <span>{score}</span>
     </span>
   )
@@ -307,15 +344,12 @@ function RailItem({
       role="listitem"
       aria-current={on ? 'true' : undefined}
       onClick={onClick}
+      // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
+      style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
+      data-edge={favourite ? 'favourite' : homeEdge ? 'home' : undefined}
       className={cn(
         'flex w-full cursor-pointer flex-col gap-[5px] border-b border-line-2 py-[9px] pr-3.5 pl-4 text-left',
-        // The card is edged when either team is a favourite; a selected one keeps bg-sel too.
-        favouriteEdge(
-          gameHasFavourite(
-            teams,
-            [g.awayId, g.homeId].filter((t) => t !== null)
-          )
-        ),
+        favouriteEdge(favourite),
         on ? 'bg-sel' : 'hover:bg-hover'
       )}
     >
@@ -358,11 +392,43 @@ function GameBody({
   const teams = results?.get('teams')
   const sides = players && teams ? boxSides(game, players, teams, data.byId) : null
   const compare = teams ? compareRows(game, teams, data.byId) : []
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const seasonTeams = seasonOf(data.seasons, game.season)?.teams ?? []
+  const teamOf = (id: string | null): StatsTeam | undefined =>
+    id === null ? undefined : seasonTeams.find((t) => t.id === id)
+  const grounds = usePageGrounds()
+  const drawn = gameSideThemes(
+    { code: game.home.code, colours: pairOf(teamOf(game.home.id)) },
+    { code: game.away.code, colours: pairOf(teamOf(game.away.id)) },
+    currentLeague().id,
+    applied.theme,
+    applied.intensity
+  )
+  // The accents are fitted to the neutral page; a league's tint under them is measured here (T1907).
+  const themes: GameSideThemes = {
+    ...drawn,
+    home: fitTeamVars(drawn.home, grounds, applied.theme === 'dark'),
+    away: fitTeamVars(drawn.away, grounds, applied.theme === 'dark'),
+    shared: fitTeamVars(drawn.shared, grounds, applied.theme === 'dark')
+  }
+  // `boxSides` gives the away side first, the home side second: colours by place, not by id, so a
+  // side without an id or two equal ids still get one colour each.
+  const sideVars = (i: number): Record<string, string> => (i === 1 ? themes.home : themes.away)
   return (
-    <div className="flex flex-col gap-[22px] px-8 pt-[22px] pb-8">
-      <Header view={header} onOpenTeam={onOpenTeam} />
+    <div
+      className="flex flex-col gap-[22px] px-8 pt-[22px] pb-8"
+      style={themes.shared as React.CSSProperties}
+    >
+      <Header
+        view={header}
+        themes={themes}
+        // Known only from the Elo row: until it loads, or for a game without one, unknown.
+        neutral={detail?.elo ? detail.elo.neutral : null}
+        onOpenTeam={onOpenTeam}
+      />
       {detail && game.played && (
-        <p className="m-0 text-center text-[12px] text-fg-3" aria-label="Officials">
+        <p className="m-0 text-[12px] text-fg-3" aria-label="Officials">
           {detail.officials.length > 0 ? (
             <>
               Officials:{' '}
@@ -385,54 +451,56 @@ function GameBody({
           )}
         </p>
       )}
-      {periods && (
-        <section className="flex max-w-[520px] flex-col gap-2 self-center">
-          <MiniTable
-            label="Score by period"
-            columns={`56px ${periods.head.map(() => '34px').join(' ')}`}
-            head={['', ...periods.head]}
-            rows={[
-              { key: 'away', id: game.away.id, code: game.away.code, cells: periods.away },
-              { key: 'home', id: game.home.id, code: game.home.code, cells: periods.home }
-            ].map((r) => ({
-              key: r.key,
-              favourite: r.id !== null && favourites.isFavourite('team', r.id),
-              cells: [
-                <FavouriteName key="c" kind="team" id={r.id} className="font-semibold">
-                  {r.code}
-                </FavouriteName>,
-                ...r.cells.map((c, i) => (
-                  <span key={i} className={cn(i === r.cells.length - 1 && 'font-semibold')}>
-                    {c}
-                  </span>
-                ))
-              ]
-            }))}
-          />
-        </section>
-      )}
-      {elo && (
-        <section className="flex max-w-[520px] flex-col gap-2 self-center" aria-label="Elo">
-          {elo.rows.length > 0 && (
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(420px,100%),1fr))] items-start gap-[22px]">
+        {periods && (
+          <section className="flex flex-col gap-2">
             <MiniTable
-              label="Elo"
-              columns="150px 64px 64px"
-              head={['Elo', game.away.code, game.home.code]}
-              rows={elo.rows.map((r) => ({
-                key: r.label,
+              label="Score by period"
+              columns={`56px ${periods.head.map(() => '34px').join(' ')}`}
+              head={['', ...periods.head]}
+              rows={[
+                { key: 'away', id: game.away.id, code: game.away.code, cells: periods.away },
+                { key: 'home', id: game.home.id, code: game.home.code, cells: periods.home }
+              ].map((r) => ({
+                key: r.key,
+                favourite: r.id !== null && favourites.isFavourite('team', r.id),
                 cells: [
-                  <span key="l" className="font-sans text-[12.5px] text-fg-2">
-                    {r.label}
-                  </span>,
-                  <span key="a">{r.away}</span>,
-                  <span key="h">{r.home}</span>
+                  <FavouriteName key="c" kind="team" id={r.id} className="font-semibold">
+                    {r.code}
+                  </FavouriteName>,
+                  ...r.cells.map((c, i) => (
+                    <span key={i} className={cn(i === r.cells.length - 1 && 'font-semibold')}>
+                      {c}
+                    </span>
+                  ))
                 ]
               }))}
             />
-          )}
-          <p className="m-0 text-center text-[12px] text-fg-3">{elo.note}</p>
-        </section>
-      )}
+          </section>
+        )}
+        {elo && (
+          <section className="flex flex-col gap-2" aria-label="Elo">
+            {elo.rows.length > 0 && (
+              <MiniTable
+                label="Elo"
+                columns="150px 64px 64px"
+                head={['Elo', game.away.code, game.home.code]}
+                rows={elo.rows.map((r) => ({
+                  key: r.label,
+                  cells: [
+                    <span key="l" className="font-sans text-[12.5px] text-fg-2">
+                      {r.label}
+                    </span>,
+                    <span key="a">{r.away}</span>,
+                    <span key="h">{r.home}</span>
+                  ]
+                }))}
+              />
+            )}
+            <p className="m-0 text-[12px] text-fg-3">{elo.note}</p>
+          </section>
+        )}
+      </div>
       {game.played && (
         <GameFlowChart
           game={game.id}
@@ -449,8 +517,14 @@ function GameBody({
         <Loading error={error} />
       ) : (
         <>
-          {sides.map((s) => (
-            <Box key={s.code} side={s} onOpenPlayer={onOpenPlayer} onOpenTeam={onOpenTeam} />
+          {sides.map((s, i) => (
+            <Box
+              key={i}
+              side={s}
+              vars={sideVars(i)}
+              onOpenPlayer={onOpenPlayer}
+              onOpenTeam={onOpenTeam}
+            />
           ))}
           <section className="flex max-w-[640px] flex-col gap-2 self-center" aria-label="The teams">
             <SectionHead title="The teams" />
@@ -750,90 +824,221 @@ function OfficialNotes(): React.JSX.Element {
   )
 }
 
+/** A side of the game header, in its team's colours: the tokens are set on the side itself. */
+function HeaderSideCard({
+  s,
+  home,
+  neutral,
+  vars,
+  onOpenTeam
+}: {
+  s: HeaderSide
+  home: boolean
+  /** A neutral site (true) or not (false); null while unknown. Only false labels home and away. */
+  neutral: boolean | null
+  vars: Record<string, string>
+  onOpenTeam: (team: string) => void
+}): React.JSX.Element {
+  const league = currentLeague().id
+  // The name at 30 px where its longest word fits the room the side leaves it, smaller where not:
+  // a glyph of the widest display type (the WNBA’s, tracked) takes about 1.1 em.
+  const longest = Math.max(4, ...s.name.split(/\s+/).map((w) => w.length))
+  const nameSize = `min(30px, calc(100cqi / ${(longest * 1.1).toFixed(1)}))`
+  return (
+    <div
+      data-game-side={home ? 'home' : 'away'}
+      style={vars as React.CSSProperties}
+      className={cn(
+        'game-side @container flex min-w-0 items-center gap-5 px-6 py-5',
+        home && 'flex-row-reverse'
+      )}
+    >
+      <span className="flex size-[86px] flex-none items-center justify-center rounded-full bg-white shadow-[0_2px_10px_rgb(0_0_0/0.18)]">
+        <TeamLogo league={league} teamId={s.id} name={s.name} code={s.code} size={62} />
+      </span>
+      <span
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-1.5 @container',
+          home ? 'items-end' : 'items-start'
+        )}
+      >
+        <span className="lg-display text-[13px] leading-none" data-side-label="">
+          {neutral === false ? `${home ? 'Home' : 'Away'} · ${s.code}` : s.code}
+        </span>
+        <span
+          className={cn('flex max-w-full min-w-0 items-center gap-1.5', home && 'flex-row-reverse')}
+        >
+          {s.id ? (
+            <button
+              type="button"
+              title={`Open the ${s.name} dashboard`}
+              onClick={() => s.id && onOpenTeam(s.id)}
+              className={cn(
+                'lg-display line-clamp-3 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
+                home ? 'text-right' : 'text-left'
+              )}
+              style={{ fontSize: nameSize }}
+            >
+              {s.name}
+            </button>
+          ) : (
+            <span
+              className="lg-display line-clamp-3 min-w-0 text-[30px] leading-[0.95] uppercase"
+              style={{ fontSize: nameSize }}
+            >
+              {s.name}
+            </span>
+          )}
+          <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
+        </span>
+        {s.record && (
+          // Short enough to fit the card on one line at every width and in every league's face, so
+          // the fact is never cut; the title says it in full.
+          <span
+            className="font-mono text-[11.5px] leading-none whitespace-nowrap"
+            title={`Record before this game: ${s.record}`}
+            data-record
+          >
+            {s.record} coming in
+          </span>
+        )}
+        {s.form.length > 0 && (
+          <span className="flex gap-[3px]">
+            {s.form.map((f, i) => (
+              <span
+                key={i}
+                title={f.title}
+                className={cn(
+                  'flex size-[18px] items-center justify-center rounded-[4px] font-mono text-[10px] font-bold text-on-pos',
+                  f.result === 'W' ? 'bg-good' : 'bg-bad'
+                )}
+              >
+                {f.result}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+      {s.score && <GameScore code={s.code} score={s.score} lost={s.lost} />}
+    </div>
+  )
+}
+
+/**
+ * The room the side card keeps for the name, the record and the form, beside the score: the widest
+ * record ("88-88 coming in") and the five results each need about 104 px.
+ */
+const IDENTITY_MIN = 112
+/** The card’s fixed widths inside its padding (which 100cqi already leaves out): the logo (86) and the two gaps (2 × 20). */
+const SIDE_FIXED = 86 + 40
+
+/**
+ * The score at 92 px where the card has room, smaller where not, so the name, record and form keep
+ * IDENTITY_MIN. Its width at 92 px is measured in place, since it depends on the league's face (the
+ * WNBA's wide type takes about 1.8 em for two digits, the NBA's about 1.1) and on the digits.
+ */
+function GameScore({
+  code,
+  score,
+  lost
+}: {
+  code: string
+  score: string
+  lost: boolean
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [natural, setNatural] = useState<number | null>(null)
+  // The root's marks (league, league styles, theme) change the face; the hook changes with them.
+  const grounds = usePageGrounds()
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let live = true
+    const measure = (): void => {
+      if (!live) return
+      const kept = el.style.fontSize
+      el.style.fontSize = '92px'
+      const w = el.getBoundingClientRect().width
+      el.style.fontSize = kept
+      if (w > 0) setNatural(w)
+    }
+    measure()
+    void document.fonts?.ready.then(measure)
+    return () => {
+      live = false
+    }
+  }, [score, grounds])
+  const size =
+    natural === null
+      ? '92px'
+      : `min(92px, calc((100cqi - ${SIDE_FIXED + IDENTITY_MIN}px) * ${(92 / natural).toFixed(4)}))`
+  return (
+    <span
+      ref={ref}
+      data-score={code}
+      className={cn(
+        'lg-display flex-none text-[92px] leading-[0.8] tabular-nums',
+        lost && 'opacity-[0.76]'
+      )}
+      style={{ fontSize: size }}
+    >
+      {score}
+    </span>
+  )
+}
+
 function Header({
   view,
+  themes,
+  neutral,
   onOpenTeam
 }: {
   view: GameHeader
+  themes: GameSideThemes
+  neutral: boolean | null
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
-  const side = (s: HeaderSide, home: boolean): React.JSX.Element => {
-    const body = (
-      <>
-        <span className={cn('flex flex-col gap-[7px]', home ? 'items-start' : 'items-end')}>
-          <span
-            className={cn(
-              'flex items-center gap-1.5 text-[34px] leading-[0.9] font-bold tracking-[-0.04em]',
-              home ? 'flex-row' : 'flex-row-reverse'
-            )}
-          >
-            {s.code}
-            <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
-          </span>
-          <span className="text-[12.5px] leading-none text-fg-2">{s.name}</span>
-          {s.record && (
-            <span className="font-mono text-[11px] leading-none text-fg-3">
-              {s.record} before this game
-            </span>
-          )}
-          {s.form.length > 0 && (
-            <span className="flex gap-[3px]">
-              {s.form.map((f, i) => (
-                <span
-                  key={i}
-                  title={f.title}
-                  className={cn(
-                    'flex size-[17px] items-center justify-center rounded-[4px] font-mono text-[10px] font-semibold',
-                    f.result === 'W' ? 'bg-good-s text-good' : 'bg-bad-s text-bad'
-                  )}
-                >
-                  {f.result}
-                </span>
-              ))}
-            </span>
-          )}
-        </span>
-        {s.score && (
-          <span
-            data-score={s.code}
-            className={cn(
-              'font-cond text-[64px] leading-[0.8] font-extrabold tabular-nums',
-              s.lost && 'text-fg-3'
-            )}
-          >
-            {s.score}
+  return (
+    <header className="grid grid-cols-[minmax(0,1fr)_210px_minmax(0,1fr)] overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel">
+      <HeaderSideCard
+        s={view.away}
+        home={false}
+        neutral={neutral}
+        vars={themes.away}
+        onOpenTeam={onOpenTeam}
+      />
+      <div
+        className="flex flex-col items-center justify-center gap-2 px-3 py-4 text-center"
+        title={themes.title ?? undefined}
+        aria-describedby={themes.title ? 'game-clash-title' : undefined}
+        data-clash={themes.rule}
+      >
+        <h1 className="lg-display m-0 text-[22px] leading-none">{view.status}</h1>
+        <span className="text-[12px] leading-[1.35] text-fg-2">{view.line}</span>
+        {view.place && <span className="text-[12px] leading-[1.35] text-fg-3">{view.place}</span>}
+        {neutral === true && (
+          <span className="text-[12px] leading-[1.35] text-fg-2" data-neutral="">
+            Neutral site
           </span>
         )}
-      </>
-    )
-    const style = cn(
-      'flex items-center gap-[22px]',
-      home ? 'flex-row-reverse justify-end text-left' : 'justify-end text-right'
-    )
-    return s.id ? (
-      <button
-        type="button"
-        title={`Open the ${s.name} dashboard`}
-        onClick={() => s.id && onOpenTeam(s.id)}
-        className={cn(style, 'cursor-pointer')}
-      >
-        {body}
-      </button>
-    ) : (
-      <div className={style}>{body}</div>
-    )
-  }
-  return (
-    <header className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-7 border-b border-line pb-5">
-      {side(view.away, false)}
-      <div className="flex min-w-[190px] flex-col items-center gap-2 text-center">
-        <h1 className="m-0 rounded-[5px] bg-panel-2 px-[9px] py-[5px] font-mono text-[11px] leading-none font-semibold text-fg-2">
-          {view.status}
-        </h1>
-        <span className="text-[12px] leading-[1.35] text-fg-3">{view.line}</span>
-        {view.place && <span className="text-[12px] leading-[1.35] text-fg-3">{view.place}</span>}
+        {themes.title && (
+          <span id="game-clash-title" className="sr-only">
+            {themes.title}
+          </span>
+        )}
+        {themes.note && (
+          <span className="text-[11.5px] leading-[1.35] text-fg-3" data-clash-note="">
+            {themes.note}
+          </span>
+        )}
       </div>
-      {side(view.home, true)}
+      <HeaderSideCard
+        s={view.home}
+        home
+        neutral={neutral}
+        vars={themes.home}
+        onOpenTeam={onOpenTeam}
+      />
     </header>
   )
 }
@@ -844,13 +1049,17 @@ const BOX_COLUMNS = `minmax(190px,1.6fr) ${BOX_HEAD.map((h) =>
 
 function Box({
   side,
+  vars,
   onOpenPlayer,
   onOpenTeam
 }: {
   side: BoxSide
+  /** The side's team tokens, for its head bar. */
+  vars: Record<string, string>
   onOpenPlayer: (id: string) => void
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
+  const league = currentLeague().id
   const favourites = useFavourites()
   const player = (
     r: BoxSide['starters'][number]
@@ -861,6 +1070,7 @@ function Box({
     favourite: favourites.isFavourite('player', r.id),
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
+        <PlayerHeadshot league={league} playerId={r.id} name={r.name} size={26} />
         <FavouriteName kind="player" id={r.id}>
           {r.name}
         </FavouriteName>
@@ -893,19 +1103,24 @@ function Box({
   })
   return (
     <section className="flex flex-col gap-2" aria-label={`${side.code} box score`}>
-      <div className="flex items-baseline gap-2">
+      <div
+        style={vars as React.CSSProperties}
+        data-box-head=""
+        className="flex items-center gap-2.5 rounded-[var(--lg-radius)] border-l-4 border-[var(--team)] bg-[var(--team-panel)] py-2 pr-3 pl-3"
+      >
+        <RowLogo league={league} teamId={side.id} name={side.name} code={side.code} />
         {side.id ? (
           <button
             type="button"
             onClick={() => side.id && onOpenTeam(side.id)}
-            className="cursor-pointer text-[15px] leading-none font-semibold tracking-[-0.01em] hover:text-cobalt"
+            className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
           >
             <FavouriteName kind="team" id={side.id}>
               {side.name}
             </FavouriteName>
           </button>
         ) : (
-          <span className="text-[15px] leading-none font-semibold">{side.name}</span>
+          <span className="lg-display text-[17px] leading-none">{side.name}</span>
         )}
         <span className="text-[12px] leading-none text-fg-3">
           {side.startersKnown ? 'Box score' : 'Box score · who started is not listed'}

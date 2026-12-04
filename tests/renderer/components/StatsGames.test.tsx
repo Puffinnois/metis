@@ -278,11 +278,107 @@ describe('the games screen', () => {
     expect(await screen.findByText('No games on the schedule for 2024-25.')).toBeTruthy()
   })
 
-  it('opens the team', async () => {
+  it('opens the team, from the header and from its box score', async () => {
     await openGames()
     await screen.findByRole('table', { name: 'BOS box score' })
-    fireEvent.click(screen.getByRole('button', { name: 'Boston Celtics' }))
+    // The header draws each side in its colours: the home side holds its team's tokens.
+    const home = document.querySelector('[data-game-side="home"]') as HTMLElement
+    expect(home.style.getPropertyValue('--team-hero-bg')).not.toBe('')
+    // From the header: the home side's name opens its team.
+    fireEvent.click(within(home).getByRole('button', { name: 'Boston Celtics' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
+    cleanup()
+    // From the box score, on the game opened again.
+    await openGames()
+    const box = within(await screen.findByRole('region', { name: 'BOS box score' }))
+    fireEvent.click(box.getByRole('button', { name: 'Boston Celtics' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
+  })
+
+  it('labels the sides home and away only once the site is known not to be neutral', async () => {
+    const label = (side: string): string =>
+      document.querySelector(`[data-game-side="${side}"] [data-side-label]`)?.textContent ?? ''
+    const withElo = (neutral: boolean | null): void => {
+      vi.mocked(api.stats.game).mockImplementation((_league, id) =>
+        Promise.resolve({
+          id,
+          venue: null,
+          city: null,
+          attendance: null,
+          note: null,
+          periods: null,
+          officials: [],
+          elo:
+            neutral === null
+              ? null
+              : {
+                  neutral,
+                  homeCourt: neutral ? 0 : 80,
+                  homeWin: 0.5,
+                  homeMargin: 0,
+                  home: { pre: 1500, post: 1510 },
+                  away: { pre: 1500, post: 1490 }
+                }
+        })
+      )
+    }
+    // No Elo row: the site is unknown, so neither side is called home or away.
+    withElo(null)
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    expect(label('home')).toBe('BOS')
+    expect(label('away')).toBe('LAL')
+    expect(document.querySelector('[data-neutral]')).toBeNull()
+    cleanup()
+    withElo(false)
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    await waitFor(() => expect(label('home')).toBe('Home · BOS'))
+    expect(label('away')).toBe('Away · LAL')
+    expect(document.querySelector('[data-neutral]')).toBeNull()
+    cleanup()
+    withElo(true)
+    await openGames()
+    expect((await screen.findByText('Neutral site')).dataset.neutral).toBe('')
+    expect(label('home')).toBe('BOS')
+    expect(label('away')).toBe('LAL')
+  })
+
+  it.each([
+    ['without an id', { id: null, code: 'BOS', name: 'Boston Celtics', score: 110 }],
+    [
+      'with the same id as the away side',
+      { id: '20', code: 'BOS', name: 'Boston Celtics', score: 110 }
+    ]
+  ])('colours each box score by its side, the home side %s', async (_case, home) => {
+    vi.mocked(api.stats.games).mockImplementation((_league, s) =>
+      Promise.resolve(s === 2026 ? [game('last', '2026-01-07', { home })] : [])
+    )
+    await openGames()
+    const boxes = await screen.findAllByRole('region', { name: /box score$/ })
+    expect(boxes).toHaveLength(2)
+    const head = (box: HTMLElement): HTMLElement =>
+      box.querySelector('[data-box-head]') as HTMLElement
+    const card = (side: string): HTMLElement =>
+      document.querySelector(`[data-game-side="${side}"]`) as HTMLElement
+    // Away first, home second: each head holds its own side's colours, as the header draws them.
+    const bg = (el: HTMLElement): string => el.style.getPropertyValue('--team-hero-bg')
+    expect(bg(head(boxes[0]))).toBe(bg(card('away')))
+    expect(bg(head(boxes[1]))).toBe(bg(card('home')))
+    expect(bg(head(boxes[1]))).not.toBe('')
+  })
+
+  it('gives each side’s record in full on one line, never cut', async () => {
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    const records = [...document.querySelectorAll<HTMLElement>('[data-record]')]
+    expect(records.length).toBeGreaterThan(0)
+    for (const r of records) {
+      expect(r.textContent).toMatch(/^\d+-\d+ coming in$/)
+      expect(r.className).toContain('whitespace-nowrap')
+      expect(r.className).not.toMatch(/truncate|ellipsis/)
+      expect(r.title).toMatch(/^Record before this game: \d+-\d+$/)
+    }
   })
 
   it('opens a player from the box score', async () => {

@@ -10,12 +10,15 @@ export function PictureOver({
   src,
   fallback,
   imgClassName,
-  imgStyle
+  imgStyle,
+  lazy = false
 }: {
   src: string | null
   fallback: React.ReactNode
   imgClassName?: string
   imgStyle?: React.CSSProperties
+  /** Fetched only when near the screen: for a picture repeated down a long table. */
+  lazy?: boolean
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -28,6 +31,7 @@ export function PictureOver({
           src={src}
           alt=""
           draggable={false}
+          loading={lazy ? 'lazy' : undefined}
           decoding="async"
           onLoad={() => setLoaded(src)}
           onError={() => setFailed(src)}

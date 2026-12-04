@@ -9,6 +9,7 @@ import { ScopeBar } from '@/components/stats/ScopeBar'
 import { ViewsMenu } from '@/components/stats/ViewsMenu'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
+import { teamsByCode } from '@/lib/stats/home'
 import { useScreenState } from '@/lib/stats/session'
 import {
   boardCategories,
@@ -453,7 +454,7 @@ export function StatsLeaderboard({
             className="w-[110px]"
           />
         )}
-        <label className="flex h-7 w-[180px] items-center gap-[7px] rounded-[7px] border border-line bg-panel px-2.5 text-fg-3">
+        <label className="flex h-7 w-[180px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
           <Search className="size-3.5 shrink-0" />
           <input
             value={search}
@@ -480,7 +481,7 @@ export function StatsLeaderboard({
       <div
         data-keep-scroll="board"
         className={cn(
-          'relative min-h-0 flex-1 overflow-auto rounded-[8px] border border-line bg-panel transition-opacity duration-150',
+          'relative min-h-0 flex-1 overflow-auto rounded-[var(--lg-radius)] border border-line bg-panel transition-opacity duration-150',
           loading && result && 'opacity-60'
         )}
       >
@@ -496,6 +497,8 @@ export function StatsLeaderboard({
             onSelect={(id) => setPicked({ nonce: opened?.nonce ?? null, id })}
             onOpen={onOpenRow}
             onSort={sortBy}
+            league={league.id}
+            teams={teamsByCode(seasonOf(data.seasons, scope.season))}
           />
         )}
         {!result && loading && (
@@ -524,7 +527,7 @@ export function StatsLeaderboard({
                 setSearch('')
                 update({ team: null, qualifiedOnly: false, filters: [] })
               }}
-              className="h-7 cursor-pointer rounded-[6px] bg-cobalt px-3 text-[12.5px] font-semibold text-on-cobalt"
+              className="h-7 cursor-pointer rounded-[var(--lg-pill)] bg-cobalt px-3 text-[12.5px] font-semibold text-on-cobalt"
             >
               Reset filters
             </button>
@@ -543,7 +546,7 @@ export function StatsLeaderboard({
               <button
                 type="button"
                 onClick={() => setLimit(shown + PAGE)}
-                className="h-6 cursor-pointer rounded-[6px] border border-line bg-panel px-2 text-[12px] font-medium text-fg hover:bg-hover"
+                className="h-6 cursor-pointer rounded-[var(--lg-pill)] border border-line bg-panel px-2 text-[12px] font-medium text-fg hover:bg-hover"
               >
                 Show {Math.min(PAGE, rows.length - shown)} more
               </button>

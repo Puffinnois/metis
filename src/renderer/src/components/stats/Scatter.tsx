@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useAppearance } from '@/lib/appearance'
+import { fitOnGrounds, usePageGrounds } from '@/lib/pageGrounds'
+import { resolveAppearance } from '@shared/appearance'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import {
   DOT_SERIES,
@@ -73,8 +76,18 @@ export function Scatter({
   // A favourite's paint (T1601.2): gold, or its colour-by's fill with a gold ring (`dotPaint`).
   const favourites = useFavourites()
   const isFav = (d: ChartDot): boolean => favourites.isFavourite(entity, d.id)
-  const paint = (d: ChartDot): DotPaint =>
-    dotPaint(d, { colour, hovered: d.id === hover, favourite: isFav(d) })
+  // A team's colour fitted to 3:1 against the chart's ground, which is the page's (T1907); the
+  // gloss is drawn only with Shine on, so a plain chart draws one circle a dot.
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const grounds = usePageGrounds()
+  // A team's colour is drawn opaque, so the 3:1 it is fitted to is the contrast it shows.
+  const paint = (d: ChartDot): DotPaint & { team: boolean } => {
+    const p = dotPaint(d, { colour, hovered: d.id === hover, favourite: isFav(d) })
+    return d.teamFill && p.fill === d.teamFill
+      ? { ...p, fill: fitOnGrounds(d.teamFill, grounds, applied.theme === 'dark'), team: true }
+      : { ...p, team: false }
+  }
   // Favourites over the crowd, and the hovered last, over every other dot.
   const layered = favouritesLast(dots, isFav)
   const order = hovered ? [...layered.filter((d) => d.id !== hover), hovered] : layered
@@ -92,6 +105,13 @@ export function Scatter({
         className="block overflow-visible"
         onMouseLeave={() => setHover(null)}
       >
+        <defs>
+          {/* The dots' shine (T1907, the Explore board): a soft light at the upper left. */}
+          <radialGradient id="dot-gloss" cx="35%" cy="30%" r="60%">
+            <stop offset="0" stopColor="white" stopOpacity={0.55} />
+            <stop offset="0.9" stopColor="white" stopOpacity={0} />
+          </radialGradient>
+        </defs>
         {s.xTicks.map((v) => (
           <g key={`x${v}`}>
             <line x1={s.x(v)} x2={s.x(v)} y1={T} y2={H - B} stroke="var(--line-2)" />
@@ -144,8 +164,10 @@ export function Scatter({
           const { cx, cy, r } = at(d)
           const p = paint(d)
           const rim = p.ring
-          // Special dots are opaque; coloured ones nearly; the rest let the crowd show through.
-          const opacity = rim !== null ? 1 : colour !== null ? 0.85 : entity === 'team' ? 0.62 : 0.5
+          // Special dots and team colours are opaque; other coloured ones nearly; the rest let the
+          // crowd show through.
+          const opacity =
+            rim !== null || p.team ? 1 : colour !== null ? 0.85 : entity === 'team' ? 0.62 : 0.5
           return (
             <g
               key={d.id}
@@ -168,11 +190,23 @@ export function Scatter({
                 cx={cx}
                 cy={cy}
                 r={r}
+                data-fill=""
                 fill={p.fill}
                 fillOpacity={opacity}
                 stroke="var(--panel)"
                 strokeWidth={rim !== null ? 2 : 1}
               />
+              {applied.shine && (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={r}
+                  fill="url(#dot-gloss)"
+                  fillOpacity={opacity}
+                  pointerEvents="none"
+                  className="dot-gloss"
+                />
+              )}
             </g>
           )
         })}

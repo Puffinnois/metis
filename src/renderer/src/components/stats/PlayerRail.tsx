@@ -26,14 +26,19 @@ const PAGE = 25
 
 const NO_MORE: MoreRows = { rows: [], hidden: 0 }
 
+/**
+ * The chip's tint sits over the row's own shade (hover, selection), a darker ground than the soft tint
+ * alone that the meaning colours are fitted on, so its 12 px ink is drawn a step nearer the text
+ * colour. The tints stay as they are.
+ */
 const CHIP: Record<Heat, string> = {
-  h3: 'bg-good-s text-good font-semibold',
-  h2: 'bg-good-s text-good font-semibold',
+  h3: 'bg-good-s text-good-chip font-semibold',
+  h2: 'bg-good-s text-good-chip font-semibold',
   h1: 'bg-panel-2 text-fg',
   n: 'bg-panel-2 text-fg',
   l1: 'bg-panel-2 text-fg',
-  l2: 'bg-bad-s text-bad font-semibold',
-  l3: 'bg-bad-s text-bad font-semibold'
+  l2: 'bg-bad-s text-bad-chip font-semibold',
+  l3: 'bg-bad-s text-bad-chip font-semibold'
 }
 
 /**
