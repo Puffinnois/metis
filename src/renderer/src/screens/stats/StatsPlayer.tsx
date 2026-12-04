@@ -13,7 +13,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Segmented } from '@/components/stats/controls'
 import { GameChart } from '@/components/stats/GameChart'
 import {
-  Initials,
   Loading,
   MiniTable,
   Notes,
@@ -24,6 +23,17 @@ import {
   TABLE_SCROLL
 } from '@/components/stats/parts'
 import { PlayerRail } from '@/components/stats/PlayerRail'
+import {
+  GlanceStrip,
+  HeroNumber,
+  ToneChip,
+  PageHero,
+  PageToolbar,
+  PlayerPortrait,
+  TeamPage
+} from '@/components/stats/PageHero'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import { playSplitDefs, playSplitTableNotes } from '@/lib/stats/splits'
 import { CompareButton } from '@/screens/stats/StatsCompare'
 import { StatusChip } from '@/components/stats/StatusChip'
@@ -36,6 +46,7 @@ import {
   dashboardModes,
   sectionMetrics,
   sectionViews,
+  type SectionView,
   shownTab,
   shownTabs
 } from '@/lib/stats/dashboard'
@@ -71,6 +82,7 @@ import {
   logTotalCells,
   logTotalQuery,
   OVERVIEW_SECTION,
+  glanceLines,
   PLAYER_DASH_TABS,
   playerFacts,
   playerTabOf,
@@ -82,13 +94,13 @@ import {
   selfQuery,
   SPLIT_METRICS,
   splitDefs,
-  splitName,
   splitQueries,
   splitTable,
   TAB_SECTIONS,
   tileViews,
   type LineRow,
   type PlayerTab,
+  type TileView,
   type RailPosition
 } from '@/lib/stats/player'
 import {
@@ -173,6 +185,10 @@ interface TabProps {
   onSettled: () => void
   /** Opens another of the page's tabs: Impact's link to the ratings over time. */
   onTab: (tab: PlayerTab) => void
+  /** The notes of the page's read behind the headline numbers and the summary. */
+  notes?: string[]
+  /** That read's percentile rankings, whole: the Overview shows them, the strip six of them. */
+  rankings?: SectionView | null
 }
 
 /** Rail, header, and one set of tabs for every position. */
@@ -266,6 +282,22 @@ export function StatsPlayer({
   const self = useStatsQuery(sq, data.version, FRESH)
   const row = self.result?.rows.find((r) => r.id === player) ?? null
   const position = row?.position ?? info?.position ?? null
+  // The headline numbers and the summary above the tabs: one read for the page, as the Overview's was.
+  const played = row !== null
+  // The query hook keys on the query's text, so a new object each render reads nothing again.
+  const oq = played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null
+  const overview = useStatsQuery(oq, data.version, FRESH)
+  const ranked = overview.result ? rankedPool(overview.result, position) : null
+  const pool = ranked ? poolSize(ranked, position) : 0
+  const tiles = ranked ? tileViews(ranked, player, data.byId, mode, position, pool) : []
+  const glance = ranked
+    ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)[0]
+    : null
+  // Their team's colours in the season in scope: a traded player's last team that season (the row's
+  // code is the latest in scope). With no games in scope there is no team of that season to wear (their
+  // team now, mapped into the past, could be another city's), so the page takes the league's colours.
+  const teamRow = row ? seasonTeam(data.seasons, scope.season, { code: row.team }) : null
+  const colours = pairOf(teamRow)
   // The other career, read once the page's own reads are done: the career table in (the Overview),
   // or a moment after the header on another tab. Asked any sooner, the links file's read ran beside
   // the career query and could slow it. The header's hint and the strip share the one read.
@@ -349,7 +381,7 @@ export function StatsPlayer({
   })
 
   return (
-    <div className="flex min-h-0 flex-1">
+    <TeamPage pair={colours} className="flex min-h-0 flex-1">
       <PlayerRail
         position={railPosition}
         onPosition={setRailPosition}
@@ -405,7 +437,7 @@ export function StatsPlayer({
         ) : !info || !self.result ? (
           <Loading />
         ) : (
-          <div className="flex flex-col gap-5 px-8 pt-[22px] pb-8">
+          <div className="flex flex-col">
             <Header
               data={data}
               scope={scope}
@@ -416,78 +448,97 @@ export function StatsPlayer({
               onCompare={onCompare && (() => onCompare([{ entity: 'player', id: player }]))}
               hint={hint}
               onHint={showStrip}
+              colours={colours}
+              tiles={tiles}
+              tilesPending={played && !overview.result && !overview.error}
             />
-            <TabRow label="Player dashboard" tabs={tabs} value={tab} onChange={onTab}>
-              <div className="mb-2 flex shrink-0 items-center gap-4">
-                {onTrend && (
+            {played && (
+              <GlanceStrip
+                title="At a glance"
+                note={`Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`}
+                lines={glance ? glanceLines(glance.lines) : null}
+                error={overview.error}
+              />
+            )}
+            <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
+              <TabRow label="Player dashboard" tabs={tabs} value={tab} onChange={onTab}>
+                <div className="mb-2 flex shrink-0 items-center gap-4">
+                  {onTrend && (
+                    <button
+                      type="button"
+                      onClick={() => onTrend()}
+                      className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
+                    >
+                      Trends →
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onTrend()}
+                    onClick={onOpenLeaderboard}
                     className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
                   >
-                    Trends →
+                    Player leaderboards →
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenLeaderboard}
-                  className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
-                >
-                  Player leaderboards →
-                </button>
+                </div>
+              </TabRow>
+              <div className="-mt-3 border-b border-line">
+                <CategoryTabs
+                  categories={categories}
+                  value={category ?? ''}
+                  withOverview={false}
+                  label="Stats by category"
+                  onChange={(id) => onTab(categoryTab(id))}
+                />
               </div>
-            </TabRow>
-            <div className="-mt-3 border-b border-line">
-              <CategoryTabs
-                categories={categories}
-                value={category ?? ''}
-                withOverview={false}
-                label="Stats by category"
-                onChange={(id) => onTab(categoryTab(id))}
-              />
-            </div>
-            {row === null && tab !== 'profile' && (
-              <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
-                {info.name} played no games in {scopeLabel(scope)}.
-              </div>
-            )}
-            {tab !== 'log' &&
-              tab !== 'profile' &&
-              tab !== 'highs' &&
-              (row !== null || tab === 'overview') &&
-              rescalesOn(data, tab) && (
-                <div className="self-start">
-                  <Segmented
-                    label="Totals or rates"
-                    value={mode}
-                    options={dashboardModes()}
-                    onChange={setMode}
-                  />
+              {row === null && tab !== 'profile' && (
+                <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
+                  {info.name} played no games in {scopeLabel(scope)}.
                 </div>
               )}
-            <TabBody
-              key={`${player}:${tab}`}
-              tab={tab}
-              played={row !== null}
-              data={data}
-              scope={scope}
-              player={player}
-              position={position}
-              info={info}
-              mode={mode}
-              onOpenGame={onOpenGame}
-              onOpenPlayer={onPlayer}
-              onOpenData={onOpenData}
-              onOpenPage={onOpenPage}
-              career={career}
-              seekStrip={seekStrip}
-              onSettled={settle}
-              onTab={onTab}
-            />
+              {tab !== 'log' &&
+                tab !== 'profile' &&
+                tab !== 'highs' &&
+                (row !== null || tab === 'overview') &&
+                rescalesOn(data, tab) && (
+                  <div className="self-start">
+                    <Segmented
+                      label="Totals or rates"
+                      value={mode}
+                      options={dashboardModes()}
+                      onChange={setMode}
+                    />
+                  </div>
+                )}
+              <TabBody
+                key={`${player}:${tab}`}
+                tab={tab}
+                played={row !== null}
+                data={data}
+                scope={scope}
+                player={player}
+                position={position}
+                info={info}
+                mode={mode}
+                onOpenGame={onOpenGame}
+                onOpenPlayer={onPlayer}
+                onOpenData={onOpenData}
+                onOpenPage={onOpenPage}
+                career={career}
+                seekStrip={seekStrip}
+                onSettled={settle}
+                onTab={onTab}
+                notes={overview.result?.notes ?? []}
+                rankings={
+                  glance
+                    ? { ...glance, note: `Among ${count(pool)} qualified ${amongWords(position)}` }
+                    : null
+                }
+              />
+            </div>
           </div>
         )}
       </div>
-    </div>
+    </TeamPage>
   )
 }
 
@@ -826,7 +877,10 @@ function Header({
   onOpenTeam,
   onCompare,
   hint,
-  onHint
+  onHint,
+  colours,
+  tiles,
+  tilesPending = false
 }: {
   data: StatsData
   scope: StatsScope
@@ -838,28 +892,49 @@ function Header({
   /** The way to the career strip, at the end of the facts line; null for a player with no link. */
   hint: StripHint | null
   onHint: () => void
+  colours: ReturnType<typeof pairOf>
+  /** The headline numbers, with their percentiles among the position. */
+  tiles: TileView[]
+  /** The numbers are being read: their place is kept, so the band does not change height. */
+  tilesPending?: boolean
 }): React.JSX.Element {
-  const { first, last } = splitName(info.name)
+  const league = useLeague().id
+  const tile = useLogoTile()
   const code = row?.team ?? info.team?.code ?? null
   // Their team that season, not their team now: a player who moved since.
-  const teamId =
-    seasonOf(data.seasons, scope.season)?.teams.find((t) => t.code === code)?.id ??
-    (row ? null : (info.team?.id ?? null))
+  const team = seasonOf(data.seasons, scope.season)?.teams.find((t) => t.code === code) ?? null
+  const teamId = team?.id ?? (row ? null : (info.team?.id ?? null))
   const position = row?.position ?? info.position
   const qualified = row ? qualifies(row, tabOf('player', 'ALL')) : true
   const ids = useMemo(() => [info.id], [info.id])
   const { value: availability } = useAvailability(ids, data.version)
   const tag = statusTag(availability?.[0])
   return (
-    <header className="flex items-end justify-between gap-6">
-      <div className="flex min-w-0 items-end gap-4">
-        <Initials name={info.name} size={72} />
-        <div className="flex min-w-0 flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 text-[12.5px] leading-none font-medium text-fg-2">
-            {position && (
-              <span className="rounded-[4px] bg-cobalt px-[7px] py-1 font-mono text-[11.5px] font-semibold text-on-cobalt">
-                {position}
-              </span>
+    <>
+      <PageHero
+        align="end"
+        ghost={info.number ?? null}
+        media={
+          <PlayerPortrait
+            league={league}
+            playerId={info.id}
+            name={info.name}
+            color={colours.primary}
+          />
+        }
+        kicker={
+          <>
+            {code && (
+              <TeamLogo
+                league={league}
+                teamId={teamId}
+                name={team?.name ?? code}
+                code={code}
+                size={34}
+                color={colours.primary}
+                alternate={colours.alternate}
+                tile={tile}
+              />
             )}
             {code &&
               (teamId ? (
@@ -867,74 +942,101 @@ function Header({
                   type="button"
                   title="Open the team’s dashboard"
                   onClick={() => onOpenTeam(teamId)}
-                  className="cursor-pointer underline decoration-line underline-offset-[3px] hover:text-cobalt"
+                  className="lg-display cursor-pointer text-fg underline decoration-transparent underline-offset-[3px] hover:decoration-current"
                 >
-                  {code}
+                  {team?.name ?? code}
                 </button>
               ) : (
-                <span>{code}</span>
+                <span className="text-fg">{code}</span>
               ))}
-            <span className="text-fg-3">·</span>
-            <span>
-              {row ? `${row.games} ${row.games === 1 ? 'game' : 'games'}` : 'No games'} ·{' '}
-              {rangeLabel(scope)}
+            {position && <span>{position}</span>}
+          </>
+        }
+        title={info.name}
+        star={<FavouriteStar kind="player" id={info.id} name={info.name} size="lg" />}
+        sub={
+          <span data-facts-line="" className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <span data-facts="" title={playerFacts(info).join(' · ')}>
+              {playerFacts(info).join(' · ')}
             </span>
-            {row && !qualified && (
-              <span
-                title={`Below ${rowQualifier()}, scaled to the games in range`}
-                className="rounded-[4px] px-1.5 py-[3px] font-mono text-[11px] text-fg-3 shadow-[inset_0_0_0_1px_var(--line)]"
-              >
-                Not qualified
-              </span>
-            )}
-            {tag && <StatusChip tag={tag} />}
-            {/* The way to the career strip, once the read finds a link: last on the line, with no
-                width of its own (basis 0), so it never wraps the line or moves what is on it; it takes
-                the room left and is cut, whole on hover, where there is too little. */}
+            {/* The way to the career strip, once the read finds a link: last on the line. It wraps
+                rather than cut, since the other league's team is its point; in the compact band of a
+                short window (pages.css) it keeps to the facts' line, cut, whole on hover. */}
             {hint && (
-              <span className="flex min-w-0 flex-[1_1_0] items-center gap-2">
-                <span className="text-fg-3">·</span>
+              <span data-hint="" className="flex min-w-0 items-baseline gap-2">
+                <span>·</span>
                 <button
                   type="button"
                   title={`${hint.text}. ${hint.title}`}
                   onClick={onHint}
-                  className="min-w-0 cursor-pointer truncate text-left underline decoration-line underline-offset-[3px] hover:text-cobalt"
+                  className="min-w-0 cursor-pointer text-left underline decoration-current/40 underline-offset-[3px] hover:text-fg"
                 >
                   {hint.text} ↓
                 </button>
               </span>
             )}
-          </div>
-          <div className="flex items-end gap-1.5">
-            <h1 className="m-0 flex flex-col gap-0.5">
-              {first && (
-                <span className="text-[20px] leading-none font-normal tracking-[-0.01em] text-fg-2">
-                  {first}
-                </span>
-              )}
-              <span className="text-[40px] leading-none font-bold tracking-[-0.035em]">{last}</span>
-            </h1>
-            <FavouriteStar kind="player" id={info.id} name={info.name} size="lg" />
-          </div>
-          <span className="text-[12px] leading-[1.35] text-fg-3">
-            {playerFacts(info).join(' · ')}
           </span>
+        }
+        aside={
+          tiles.length > 0 || tilesPending ? (
+            <div
+              aria-busy={tilesPending}
+              className={cn(
+                'grid grid-cols-[repeat(4,auto)] gap-x-[26px] max-[1279px]:grid-cols-[repeat(2,auto)] max-[1279px]:gap-y-3',
+                tilesPending && tiles.length === 0 && 'invisible'
+              )}
+            >
+              {(tiles.length > 0 ? tiles : PENDING_TILES).map((t) => (
+                <HeroNumber
+                  key={t.metric}
+                  value={t.value}
+                  label={t.label}
+                  title={t.title}
+                  note={t.chip ? <ToneChip tone={t.tone}>{t.chip}</ToneChip> : undefined}
+                />
+              ))}
+            </div>
+          ) : undefined
+        }
+      />
+      <PageToolbar>
+        <span className="text-[12.5px] text-fg-2">
+          {row ? `${row.games} ${row.games === 1 ? 'game' : 'games'}` : 'No games'} ·{' '}
+          {rangeLabel(scope)}
+        </span>
+        {row && !qualified && (
+          <span
+            title={`Below ${rowQualifier()}, scaled to the games in range`}
+            className="rounded-[4px] px-1.5 py-[3px] font-mono text-[11px] text-fg-3 shadow-[inset_0_0_0_1px_var(--line)]"
+          >
+            Not qualified
+          </span>
+        )}
+        {tag && <StatusChip tag={tag} />}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {onCompare && <CompareButton onClick={onCompare} />}
+          <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} />
         </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {onCompare && <CompareButton onClick={onCompare} />}
-        <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} />
-      </div>
-    </header>
+      </PageToolbar>
+    </>
   )
 }
 
-/** The tiles, the percentile rankings, points by game, and the career by season. */
+/** Stand-ins of the headline numbers' size, kept invisible while the real ones are read. */
+const PENDING_TILES: TileView[] = [0, 1, 2, 3].map((i) => ({
+  metric: `pending-${i}`,
+  label: 'Points',
+  value: '00.0',
+  chip: '50th',
+  tone: 'mid',
+  title: ''
+}))
+
+/** The percentile rankings, points by game, and the career by season. */
 function Overview({
   data,
   scope,
   player,
-  position,
   info,
   mode,
   played,
@@ -942,71 +1044,27 @@ function Overview({
   onOpenPage,
   career,
   seekStrip,
-  onSettled
+  onSettled,
+  notes = [],
+  rankings = null
 }: TabProps & { played: boolean }): React.JSX.Element {
-  const q = useMemo(
-    () => (played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null),
-    [played, position, scope, mode]
-  )
-  const { result, error } = useStatsQuery(q, data.version, FRESH)
   const gq = useMemo(
     () => (played ? { ...logQuery(player, scope), metrics: ['pts'] } : null),
     [played, player, scope]
   )
   const { result: byGame } = useStatsQuery(gq, data.version, FRESH)
   const { value: games } = useSeasonGames(scope.season, data.version)
-  const ranked = result ? rankedPool(result, position) : null
-  const pool = ranked ? poolSize(ranked, position) : 0
-  const tiles = ranked ? tileViews(ranked, player, data.byId, mode, position, pool) : []
-  const view = ranked
-    ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)[0]
-    : null
   const series = gameSeries(byGame, games, 'pts', 'Points')
   const fmt = (x: number): string => fmtStat(x, { unit: 'number', decimals: 1 })
   return (
-    <div className="flex flex-col gap-7">
+    // Measured on its own width (a container), since the rail takes part of the window. A stat line
+    // needs 442px (StatLines' Line), which the rankings' column has from 860px of page; under that the
+    // two columns stack.
+    <div className="@container flex flex-col gap-7">
       {played && (
         <>
-          {error && <Loading error={error} />}
-          <div className="grid grid-cols-4 gap-px overflow-hidden rounded-[10px] bg-line shadow-[0_0_0_1px_var(--line)]">
-            {tiles.map((t) => (
-              <div
-                key={t.metric}
-                className="flex flex-col gap-2 bg-panel px-4 py-3.5"
-                title={t.title || undefined}
-              >
-                <span className="text-[12px] leading-[1.2] font-medium text-fg-3">{t.label}</span>
-                <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-cond text-[40px] leading-[0.85] font-extrabold tabular-nums">
-                    {t.value}
-                  </span>
-                  {t.chip && (
-                    <span
-                      className={cn(
-                        'rounded-[4px] px-1.5 py-[3px] font-mono text-[11px] leading-none',
-                        t.tone === 'good' && 'bg-good-s font-semibold text-good',
-                        t.tone === 'bad' && 'bg-bad-s font-semibold text-bad',
-                        t.tone === 'mid' && 'font-medium text-fg-3'
-                      )}
-                    >
-                      {t.chip}
-                    </span>
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start gap-8">
-            {view ? (
-              <StatSection
-                section={{
-                  ...view,
-                  note: `Among ${count(pool)} qualified ${amongWords(position)}`
-                }}
-              />
-            ) : (
-              <span />
-            )}
+          <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start gap-8 @max-[860px]:grid-cols-1">
+            {rankings ? <StatSection section={rankings} /> : <span />}
             <section className="flex flex-col gap-2.5">
               <SectionHead title="Points by game" note={rangeLabel(scope)} />
               <GameChart
@@ -1016,7 +1074,7 @@ function Overview({
               />
             </section>
           </div>
-          <Notes notes={result?.notes ?? []} />
+          <Notes notes={notes} />
         </>
       )}
       {/* The strip comes after the career table, once that is in, so neither moves the other. */}
