@@ -1,6 +1,7 @@
 import { modeWords, tabOf } from '@/lib/stats/leaderboard'
 import { seasonLabel } from '@/lib/stats/league'
 import { rangeLabel, typeLabel, type StatsScope } from '@/lib/stats/scope'
+import { isComplete } from '@/lib/stats/filters'
 import { MOMENTS } from '@/lib/stats/splits'
 import type { LeaderboardBoard, StatsFilter } from '@shared/stats/types'
 
@@ -93,6 +94,39 @@ export function sameBoard(a: LeaderboardBoard, b: LeaderboardBoard): boolean {
     x.category ?? '',
     x.category ? (x.view ?? '') : '',
     x.filters ?? []
+  ]
+  return same(norm(a), norm(b))
+}
+
+/** A board and the scope it is read in: what a question to the engine is made of. */
+export interface Asked {
+  board: LeaderboardBoard
+  /** Left out where only the board changes. */
+  scope?: StatsScope
+}
+
+/**
+ * Two boards ask the engine the same question (T1909): the same rows in the same order. The columns
+ * shown (and the category's preset, which only picks columns) are not part of it, nor a condition not
+ * yet finished, which the engine is not sent; an absent optional setting is read as its default, as in
+ * `sameBoard`. A new question puts the reader at the top of the board; the same one keeps the place.
+ */
+export function sameQuestion(a: Asked, b: Asked): boolean {
+  const norm = (x: Asked): unknown[] => [
+    x.board.entity,
+    x.board.tab,
+    x.board.sort.by,
+    x.board.sort.dir,
+    x.board.mode,
+    x.board.qualifiedOnly,
+    x.board.shrunk ?? false,
+    x.board.zScores ?? false,
+    x.board.team ?? null,
+    x.board.split ?? null,
+    x.board.favourites ?? false,
+    x.board.category ?? '',
+    (x.board.filters ?? []).filter(isComplete),
+    x.scope ?? null
   ]
   return same(norm(a), norm(b))
 }

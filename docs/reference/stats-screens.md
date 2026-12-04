@@ -433,6 +433,74 @@ What it says:
 
 The renderer's store (`lib/stats/kept.ts`) keeps each answer by its query, per league, under the build time of the league's tables; a new build time drops the league's answers. The read-ahead (`lib/stats/readAhead.ts`) reads a page's first reads after a rest on its link (the pointer held still there for 150 ms; a move of more than 4 px starts the wait again, so a pointer drawn down a board reads nothing ahead), at most four a page, one page at a time, only while no read the screen asked for is under way, and never while any league's refresh is busy: each league's heavy steps run in their own worker, on the same cores and memory as this league's reads. What a hook has shown it holds itself, so a render never depends on the store once an answer is on screen, and the rows held while the next query loads are the last ones the reader saw.
 
+### Stage 19: the long lists drawn where they are seen (T1909, second part)
+
+The leaderboard's table and the player rail draw only the rows in view, and a few more on each side (`lib/virtualRows.ts`, on `@tanstack/react-virtual`). The rows not drawn are stood in for by spacers of their height, so the scroll bar, the kept scroll and a jump to a row work as if every row were there. Rows that are always drawn: the selected one, and the one holding the focus, so scrolling away never drops the focus to the page. "Show more" is gone from both: the board lists every row its query returns (the footer counts them, "490 players"), and so does the rail.
+
+**How a board gets to 1,000 rows.** A board lists at most 1,000 rows (the query's limit) and starts on "Qualified only". Untick it under "How counted" for every player. In one season only the college leagues reach the limit: on 2026-27 the NBA has 290 qualified players and 490 in all, the WNBA 125 and 238, each college league 1,000 either way.
+
+**What find-in-page (Ctrl+F) no longer finds:** a row of a board or of the rail that is not drawn. Those are the rows more than about eight rows above or below what is on screen. The board's own search field ("Search", by the team chooser) and the rail's ("Player") find any row, drawn or not. The CSV is built from the rows the query returned, not from the page, so it still holds every row.
+
+Measured on 2026-12-04 in the built app on the full four-league database (`t1903-main`), at 1440 × 900 with a real mouse. Before is `3f0f25a` (the first part), at a one-minute load average of 0.1 to 0.6 on 16 cores. After is this branch, at 2.0 to 2.5, the leagues run one after another while the five-minute average fell from 8.7 to 3.3 after other work on the machine. Both builds start the day's refresh at launch ("updating…" in the header), so a first read shares the machine with it. Acknowledged and settled are as in the first part. Each figure is one run.
+
+| The whole board (NBA / WNBA / NCAA Men / NCAA Women) | Before                                                                                                     | After                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Rows drawn                                           | 50, then Show more ×9 / ×4 / ×19 / ×19                                                                     | 27 to 29 of 490 / 238 / 1,000 / 1,000                             |
+| Elements on the page, every row there                | 18,522 / 9,110 / 33,174 / 33,173                                                                           | 1,098 to 1,321                                                    |
+| Getting to the last row                              | the presses' settles summed: 960 / 432 / 2,163 / 2,132 ms, the slowest acknowledged in 96 / 72 / 144 / 136 | a scroll                                                          |
+| Sort the whole board, settled                        | 217 / 179 / 246 / 251 (50 rows)                                                                            | 191 / 183 / 225 / 226                                             |
+| Back to it, settled                                  | 242 / 161 / 205 / 179                                                                                      | 178 / 157 / 178 / 160                                             |
+| The kept scroll after Back                           | at row 50, the last drawn                                                                                  | at the end: 14,603 of 15,242 px (NBA), 30,430 of 31,052 (college) |
+| JavaScript heap, the whole board open                | 16.9 / 13.8 / 22.3 / 20.4 MB                                                                               | 16.5 / 13.8 / 20.7 / 20.3                                         |
+
+| The rail                                     | Before                                                                         | After                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------- |
+| Rows drawn, a player far down selected       | every row to theirs: 291 (NBA), 4,480 elements                                 | 25 to 27, 1,113 to 1,526 elements |
+| Every row of a college rail                  | Show more ×24 to 625 rows, 1,957 and 2,005 ms summed, 8,236 and 8,317 elements | a scroll                          |
+| The NBA's Players screen, acknowledged       | 72 to 80 ms (the first part's table)                                           | 16                                |
+| Select a row far down, settled (NBA / WNBA)  | 386 / 293                                                                      | 403 / 238                         |
+| JavaScript heap with the rail (four leagues) | 16.1 / 13.1 / 21.0 / 20.8 MB                                                   | 14.9 / 12.6 / 15.8 / 14.9         |
+
+Every click of the after runs was acknowledged within 56 ms. The bundle grew by 87 KB (2,221 KB to 2,308, 20 KB gzipped).
+
+**Read-ahead's gain**, the third player of the board opened after a reload, cold, then after another reload with the pointer rested on their name first (settled, in ms):
+
+| League     | Before: cold | after a rest | After: cold | after a rest |
+| ---------- | ------------ | ------------ | ----------- | ------------ |
+| NBA        | 364          | 316          | 553 (465)   | 437 (498)    |
+| WNBA       | 353          | 282          | 433 (461)   | 377 (435)    |
+| NCAA Men   | 339          | 236          | 473 (480)   | 456 (437)    |
+| NCAA Women | 335          | 230          | 443 (493)   | 432 (430)    |
+
+In brackets, an earlier after run, at a load of 1.1 to 2.3. The name is on screen 29 to 41 ms from the press either way. What a rest saves is the page's first four reads, which the read-ahead starts. Before, on a quiet machine, that was 48 to 105 ms. In the after runs it was −33 to 116 ms, the refresh running beside it.
+
+**A player's page opened cold settled later in the timed after runs**, by 80 to 190 ms in every league. Paired runs put it on the worker's first read after a launch rather than on this change, though four pairs do not rule out a small difference. Run in turn on the NBA, four times each, the two builds' first cold open after a launch settled in 128, 128, 515 and 360 ms before and 436, 387, 302 and 221 after. The second, after a reload, settled in 128 to 142 before and 133 to 136 after. The one-minute load was about 2 when each run started. A timeline of every change to the page shows each build's changes in the same frames: the page at 71 to 98 ms, its pictures by 104. In both, the last change is a section whose read answers late. Each launch starts the day's refresh, which took the load to 26 to 33 within a run; the first read waits on the same machine. The ranges overlap, the means are 283 and 337 ms, and the timed set's before runs (335 to 364) sat inside both.
+
+**The NBA's first player page** (522 to 558 ms in the first part) is the read. In CPU profiles of three opens on each build (row 2 cold, row 6, row 2 after a reload), the renderer works about 100 to 150 ms. Between about 175 and 400 ms it is idle, waiting for the worker's answers. Those opens settled in 458 to 523 ms on this branch and 484 to 523 before. D58 allows a read over its budget when the time is the read's. The renderer's own cost was found in the profile and removed: the list's offset below the scroller was measured on every render, forcing a layout each time, and is now measured when the list starts and when its rows change.
+
+Kept working, checked in the built app: a name near the end of a 490-row board opens the right player; Back returns to the same scroll at the end of the board; a row given the focus and scrolled 400 rows away stays drawn and focused; in the rail J, K and Down move the selection from a row far down, and it stays on screen. In the tests' document, which lays nothing out, every row is drawn, so the tests that read a board's rows read them all.
+
+**Tab, the head and a new question**, driven on the NBA's 490-row board and NCAA Men's 1,000:
+
+- Tab stays contiguous, as when every row was there: the focused row and the rows either side of it are always drawn. From a row above the view or below it, Tab goes to the next row's first stop and Shift+Tab to the previous row's last. The same holds on the rail and out of a peek card.
+- On a board scrolled deep, Tab from the head lands on the first row drawn, a few above the view, and Shift+Tab from the controls below on the last row drawn: not on rows 1 and 1,000, which are not there to take it.
+- A row the browser scrolls to stops below the table's sticky head, never under it: the row's buttons keep 53 px of `scroll-margin-top`, the head's height. The head's own buttons have none, so Tab onto them leaves the board where it is.
+- Space on a name asks for the whole name to show, below the head and inside the window, on every screen; one partly hidden is scrolled into view first.
+- A new question puts the board at its top: a change of the sort, the filters, the category, the mode, Qualified only, the team, the season or the type, opening a saved view, Revert when it changes what is asked, and Ctrl+Z of one. A column added or moved keeps the place, and so does a condition not yet finished, which the engine is not sent. Back puts the kept place back. A focused row stays drawn and keeps the focus.
+- Removing the sorted column, or Reset columns when it drops the sort's column, puts the board at its top too: the sort changed with it.
+- The board goes to its top on the press, before the new rows arrive: the old answer's top shows, dimmed if the read is slow, until the new one lands.
+- A row holding the focus stays drawn while the window is away, and is let go once the focus is really elsewhere: on a spot that takes none, or gone with its row under a search. This machine could not produce a real window switch (the app's window never holds the system's focus), so the drive dispatched the events a switch gives the page.
+- Back to a board scrolled deep: the player page stays until about 84 ms, and the board's first frame, at 132 to 137 ms, is already at the kept place. Measured with the board's answer kept.
+
+**With the peek card (T1913)**, driven on NCAA Men's 1,000-row board and on its rail:
+
+- A card opened by a rest closes when its row is scrolled out, by the wheel or by Page Down under a still pointer, and no card opens for whoever is under the pointer then. Rows are kept by player, so an element is never redrawn for someone else.
+- A card opened by Space closes when the list scrolls. The focus stays on its name, which stays drawn however far the list goes. Space again scrolls that name back into view, then opens its card on screen.
+- A card holding the focus (Tab into it) gives the focus back to its name when a scroll closes it, without scrolling the list back.
+- Ctrl+Z undoes a sort with the focus on a row scrolled 20,000 px away: the focus stays on that player, whose row moved with the undo.
+- On the rail, J moves on from the selected player after a scroll, and Space opens the card of the focused row.
+- The focus never fell to the page.
+
 The Shots tab's read, from `scripts/check-shots.mjs` on the full database, in the worker, warm, median of five: a player's season 38 ms, a date range 36 ms, a team's season 52 ms and its shots against 60 ms, a career from 1996-97 (20,000 of its shots drawn) 112 ms. A leaderboard of ten shot zone metrics for 2025-26 answers in 114 ms, the same over a date range in 32 ms, a team board of both sides in 19 ms. A run on a busy machine read up to three times as long (253 ms for the career, 218 for the leaderboard).
 
 Five of these clicks took 103 to 389 ms during play by play, the heaviest writes of a first load. The boards were on screen 175 seconds into a first load, and a screen never waits for the rest.

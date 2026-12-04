@@ -195,6 +195,99 @@ describe('the peek opens on Space and never steals the focus', () => {
     expect(document.activeElement).toBe(row)
   })
 
+  it('gives the focus back to the row when a scroll closes the card with the focus in it (T1909)', async () => {
+    const { row } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByRole('dialog')
+    fireEvent.keyDown(row, { key: 'Tab' })
+    expect(card()!.contains(document.activeElement)).toBe(true)
+    act(() => {
+      fireEvent.scroll(document)
+    })
+    expect(card()).toBeNull()
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('brings a focused name scrolled out of view into view before its card opens (T1909)', async () => {
+    const { row, name } = draw()
+    // The row kept drawn by a long list, 2,000 px below the window.
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 2000,
+      top: 2000,
+      bottom: 2020,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      toJSON: () => ({})
+    })
+    const into = vi.fn()
+    name.scrollIntoView = into
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    expect(into).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(card()).toBeNull()
+    expect(await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })).toBeTruthy()
+  })
+
+  it('counts a name under the sticky head its scroll-margin-top names as out of view (T1909)', async () => {
+    const { row, name } = draw()
+    const rect = (top: number, bottom: number): DOMRect =>
+      ({
+        x: 0,
+        y: top,
+        top,
+        bottom,
+        left: 0,
+        right: 100,
+        width: 100,
+        height: bottom - top
+      }) as DOMRect
+    // The table scrolls in a panel from 100 px down the window; its head covers the first 53 px, and
+    // the name, at 120, sits under it: inside the panel and the window, but not seen.
+    const panel = row.parentElement as HTMLElement
+    Object.defineProperty(panel, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(panel, 'clientHeight', { value: 500, configurable: true })
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(rect(100, 600))
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue(rect(120, 140))
+    name.style.scrollMarginTop = '53px'
+    const into = vi.fn()
+    name.scrollIntoView = into
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    expect(into).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })).toBeTruthy()
+  })
+
+  it('opens the card in place for a name shown below the head', () => {
+    const { row, name } = draw()
+    const rect = (top: number, bottom: number): DOMRect =>
+      ({
+        x: 0,
+        y: top,
+        top,
+        bottom,
+        left: 0,
+        right: 100,
+        width: 100,
+        height: bottom - top
+      }) as DOMRect
+    const panel = row.parentElement as HTMLElement
+    Object.defineProperty(panel, 'scrollHeight', { value: 2000, configurable: true })
+    Object.defineProperty(panel, 'clientHeight', { value: 500, configurable: true })
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(rect(100, 600))
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue(rect(160, 180))
+    name.style.scrollMarginTop = '53px'
+    const into = vi.fn()
+    name.scrollIntoView = into
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    expect(into).not.toHaveBeenCalled()
+    expect(card()).not.toBeNull()
+  })
+
   it('Tab walks the star, Compare and Open page, and Shift+Tab leaves for the row', async () => {
     const { row } = draw()
     row.focus()

@@ -7,6 +7,8 @@ import {
   scopeChangeKey,
   removalToast,
   sameBoard,
+  sameQuestion,
+  type Asked,
   scopeChange,
   whatWords,
   whenWords,
@@ -106,6 +108,43 @@ describe('a board changed since its view was opened', () => {
       { filters: [{ metric: 'pts', op: 'atLeast', value: 10 }] }
     ]
     for (const c of changes) expect(sameBoard(board, { ...board, ...c })).toBe(false)
+  })
+})
+
+describe('the same question to the engine (T1909)', () => {
+  const ask = (b: Partial<LeaderboardBoard>, s?: StatsScope): Asked => ({
+    board: { ...board, ...b },
+    scope: s
+  })
+  const points: StatsFilter = { metric: 'pts', op: 'atLeast', value: 20 } as StatsFilter
+
+  it('counts the columns alone, and the category preset that picks them, as the same question', () => {
+    expect(sameQuestion(ask({}), ask({ columns: ['fg3_pct', 'pts', 'ast'] }))).toBe(true)
+    expect(
+      sameQuestion(
+        ask({ category: 'shooting', view: 'threes' }),
+        ask({ category: 'shooting', view: 'all' })
+      )
+    ).toBe(true)
+  })
+
+  it('counts a sort, a filter, Qualified only and the scope as a new question', () => {
+    expect(sameQuestion(ask({}), ask({ sort: { by: 'pts', dir: 'asc' } }))).toBe(false)
+    expect(sameQuestion(ask({}), ask({ sort: { by: 'fg3_pct', dir: 'desc' } }))).toBe(false)
+    expect(sameQuestion(ask({}), ask({ filters: [points] }))).toBe(false)
+    expect(sameQuestion(ask({}), ask({ qualifiedOnly: false }))).toBe(false)
+    expect(sameQuestion(ask({}, scope), ask({}, { ...scope, season: 2025 }))).toBe(false)
+  })
+
+  it('reads an absent setting as its default', () => {
+    const full = ask({ shrunk: false, zScores: false, split: null, favourites: false, filters: [] })
+    expect(sameQuestion(ask({}), full)).toBe(true)
+  })
+
+  it('leaves out a condition not yet finished, which the engine is not sent', () => {
+    const open = { ...points, value: null } as unknown as StatsFilter
+    expect(sameQuestion(ask({}), ask({ filters: [open] }))).toBe(true)
+    expect(sameQuestion(ask({ filters: [points] }), ask({ filters: [points, open] }))).toBe(true)
   })
 })
 

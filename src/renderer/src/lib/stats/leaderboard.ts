@@ -736,6 +736,11 @@ export function unlistedByName(
   ).length
 }
 
+/** What the board's count names: "1 player", "490 players", "30 teams". */
+export function rowWords(entity: 'player' | 'team', n: number): string {
+  return n === 1 ? entity : `${entity}s`
+}
+
 /** The line a board sorted by name shows for the favourites it leaves out. */
 export function unlistedNote(n: number, limit = ROW_LIMIT): string | null {
   if (n === 0) return null

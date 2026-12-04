@@ -370,6 +370,21 @@ describe('the leaderboard', () => {
     }
   })
 
+  it('lists every row with no Show more, counted in the footer and on the table (T1909)', async () => {
+    await openPlayers()
+    const table = screen.getByRole('table')
+    const rows = table.querySelectorAll('tbody tr[aria-rowindex]')
+    expect(rows.length).toBeGreaterThan(0)
+    // Two head rows, then the board's.
+    expect(table.getAttribute('aria-rowcount')).toBe(String(rows.length + 2))
+    expect(rows[0].getAttribute('aria-rowindex')).toBe('3')
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
+    const count = [...document.querySelectorAll('footer span')].find((e) =>
+      e.textContent?.includes('sorted by')
+    )
+    expect(count?.textContent).toMatch(new RegExp(`^${rows.length} players · sorted by`))
+  })
+
   it('moves to a position, keeping the mode', async () => {
     await openPlayers()
     fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {

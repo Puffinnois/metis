@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import { RowLogo } from '@/components/stats/RowLogo'
@@ -25,6 +25,7 @@ import type {
 import { onPress } from '@/lib/press'
 import { linkRest } from '@/lib/linkRest'
 import { useLeague } from '@/lib/stats/league'
+import { useVirtualRows } from '@/lib/virtualRows'
 
 // A shaded cell takes the full ink: the second ink falls under 4.5:1 on the deepest dark shades.
 const HEAT: Record<Heat, string> = {
@@ -74,11 +75,19 @@ export function HeatLegend(): React.JSX.Element {
 
 const arrow = (dir: 'asc' | 'desc'): string => (dir === 'asc' ? '▲' : '▼')
 
+/** A row's height before it is measured: 31 px, as drawn. */
+const ROW_PX = 31
+
 /**
  * The leaderboard table: a sticky header in two rows (groups, labels) and a sticky identity column;
  * each value shaded by its percentile within the position, its hover saying the rank and sample; rows
  * below the qualifying sample greyed and marked NQ. With the league and its teams, each row draws its
  * team's logo before the name (T1907).
+ *
+ * Given the element it scrolls in, every row is listed but only those in view are drawn (T1909), with
+ * the selected row and the focused one: up to 1,000 rows, no "Show more". A spacer row with no cells
+ * stands in for the rows not drawn, so a step counting `tbody tr` with a `td` counts drawn rows; the
+ * table's `aria-rowcount` gives them all.
  */
 export function LeaderTable({
   rows,
@@ -92,7 +101,8 @@ export function LeaderTable({
   onOpen,
   onSort,
   league,
-  teams
+  teams,
+  scroller
 }: {
   rows: StatsRow[]
   /**
@@ -114,6 +124,8 @@ export function LeaderTable({
   league?: LeagueId
   /** The season's teams by code, for a player row's logo; a team row is its own. */
   teams?: ReadonlyMap<string, StatsTeam>
+  /** The element the table scrolls in: with it, only the rows in view are drawn. */
+  scroller?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element {
   const player = board.entity === 'player'
   const groups = columnGroups(board.columns, tab, byId, board.category ?? '')
@@ -122,10 +134,22 @@ export function LeaderTable({
   const shrunkCol = new Set(columns.filter((c) => c.shrunk).map((c) => c.id))
   // The NBA's leader statistics qualify by their own minimum alone, not the tab's qualifier.
   const own = ownQualifiers({ columns })
-  const selectedRef = useRef<HTMLTableRowElement | null>(null)
+  const body = useRef<HTMLTableSectionElement | null>(null)
+  // The selected row is always drawn, so it can be scrolled to however far down it is.
   useEffect(() => {
-    selectedRef.current?.scrollIntoView?.({ block: 'center' })
+    body.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView?.({ block: 'center' })
   }, [selected])
+  const none = useRef<HTMLElement | null>(null)
+  const selectedAt = selected === null ? -1 : rows.findIndex((r) => r.id === selected)
+  const virtual = useVirtualRows({
+    count: rows.length,
+    scroller: scroller ?? none,
+    list: body,
+    size: ROW_PX,
+    keep: selectedAt >= 0 ? [selectedAt] : [],
+    keys: rows.map((r) => r.id),
+    enabled: scroller !== undefined
+  })
 
   const nameSorted = board.sort.by === 'name'
   const favourites = useFavourites()
@@ -149,9 +173,10 @@ export function LeaderTable({
     }
   }
   return (
-    <table className="min-w-full border-separate border-spacing-0">
+    // Two head rows before the body's: `aria-rowcount` and each row's `aria-rowindex` count them.
+    <table aria-rowcount={rows.length + 2} className="min-w-full border-separate border-spacing-0">
       <thead>
-        <tr>
+        <tr aria-rowindex={1}>
           <th className="sticky top-0 left-0 z-[4] h-6 bg-panel" />
           <th className="sticky top-0 z-[3] h-6 bg-panel" />
           {groups.map((g, i) => (
@@ -165,7 +190,7 @@ export function LeaderTable({
           ))}
           <th className="sticky top-0 z-[2] w-full bg-panel" />
         </tr>
-        <tr>
+        <tr aria-rowindex={2}>
           <th className="sticky top-6 left-0 z-[4] h-7 border-b border-fg-3 bg-panel p-0 align-middle">
             <div
               className={cn(
@@ -245,16 +270,23 @@ export function LeaderTable({
           <th className="sticky top-6 z-[2] w-full border-b border-fg-3 bg-panel" />
         </tr>
       </thead>
-      <tbody>
-        {rows.map((r, i) => {
+      {/* The sticky head is 53 px (rows of 24 and 28, and the rule under them). A row's controls keep
+          that much `scroll-margin-top`, so a row the browser scrolls to (Tab, a peek's Space) stops
+          below the head, not under it. On the rows, not the scroller's padding: the head's own buttons
+          are then never scrolled to, and Tab onto them leaves the board where it is. */}
+      <tbody ref={body} {...virtual.focusProps} className="[&_button]:scroll-mt-[53px]">
+        {virtual.rows.map(({ index: i, gap }) => {
+          const r = rows[i]
           // The row's NQ: below the sorted metric's own minimum where it has the NBA's, else the tab's.
           const ok = rowQualifies(r, tab, board.sort.by, own)
           const tabOk = qualifies(r, tab)
           const isSel = r.id === selected
-          return (
+          const row = (
             <tr
               key={r.id}
-              ref={isSel ? selectedRef : undefined}
+              data-index={i}
+              aria-rowindex={i + 3}
+              ref={virtual.measure}
               aria-selected={isSel}
               {...onPress(() => onSelect(r.id))}
               className={cn(
@@ -384,8 +416,22 @@ export function LeaderTable({
               <td className="border-b border-line-2" />
             </tr>
           )
+          // One shape whether or not a spacer goes before it, so the row is never mounted again (and a
+          // focused row keeps the focus) when the rows skipped before it change.
+          return (
+            <Fragment key={r.id}>
+              {gap > 0 && <Spacer px={gap} />}
+              {row}
+            </Fragment>
+          )
         })}
+        {virtual.after > 0 && <Spacer px={virtual.after} />}
       </tbody>
     </table>
   )
+}
+
+/** The room of rows not drawn: a row with no cells, so nothing reads it as one of the board's. */
+function Spacer({ px }: { px: number }): React.JSX.Element {
+  return <tr aria-hidden="true" data-spacer="" style={{ height: px }} />
 }
