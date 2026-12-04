@@ -85,7 +85,10 @@ const section = (games: StatsGame[]): SectionData => ({
   teams: new Map(),
   days: ['2026-01-05'],
   known: new Set(),
-  ms: null
+  ms: null,
+  latest: 2026,
+  builtAt: null,
+  asked: null
 })
 
 const inProvider = (ui: React.ReactNode): ReturnType<typeof render> =>

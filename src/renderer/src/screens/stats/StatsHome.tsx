@@ -1,4 +1,6 @@
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
+import { HomeFavourites } from '@/components/stats/HomeFavourites'
+import type { NavLocation } from '@/lib/navHistory'
 import { BandSwitch, LeagueBand } from '@/components/stats/LeagueBand'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
@@ -267,7 +269,8 @@ function Board({
 
 /**
  * The home (D58, T1905): the scope row; the league's band with its word, the scope, the figures switch
- * and the saved views; then eight boards, the leader of each with their picture. A board's "All →"
+ * and the saved views; the reader's favourites of the league (T1912); then eight boards, the leader of
+ * each with their picture. A board's "All →"
  * opens the full leaderboard, a row its dashboard.
  */
 export function StatsHome({
@@ -276,7 +279,8 @@ export function StatsHome({
   onScope,
   views,
   onOpenBoard,
-  onOpenView
+  onOpenView,
+  onOpenPage
 }: {
   data: StatsData
   scope: StatsScope
@@ -284,6 +288,8 @@ export function StatsHome({
   views: StatsView[]
   onOpenBoard: (board: BoardDef, rowId: string | null, perGame: boolean) => void
   onOpenView: (view: StatsView) => void
+  /** A favourite's page or game, from the row of the reader's favourites (T1912). */
+  onOpenPage?: (to: NavLocation) => void
 }): React.JSX.Element {
   const [perGame, setPerGame] = useScreenState('home', 'perGame', true)
   const league = useLeague()
@@ -356,6 +362,12 @@ export function StatsHome({
           </div>
         </div>
       </LeagueBand>
+      <HomeFavourites
+        league={league.id}
+        season={scope.season}
+        version={data.version}
+        onOpenPage={onOpenPage}
+      />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(272px,100%),1fr))] gap-4 px-8 pt-[18px] pb-7">
         {BOARDS.map((b) => (
           <Board
