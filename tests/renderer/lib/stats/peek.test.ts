@@ -8,6 +8,7 @@ import {
   peekPoolQuery,
   peekScope,
   peekSelfQuery,
+  peekPosition,
   peekSummary,
   peekTeamQuery,
   playerBars,
@@ -112,7 +113,21 @@ describe('the card reads what the pages read', () => {
 describe('peekScope', () => {
   it('is the screen’s scope where the name has no season of its own', () => {
     expect(peekScope(SCOPE, {}, SEASONS)).toBe(SCOPE)
-    expect(peekScope(SCOPE, { season: 2025 }, SEASONS)).toBe(SCOPE)
+  })
+
+  it('reads a box score’s game in its own season and type, whole, even in the screen’s season', () => {
+    const range: StatsScope = { ...SCOPE, range: { kind: 'last', n: 10, of: 'appearances' } }
+    expect(peekScope(range, { season: 2025, seasonType: 'playoffs' }, SEASONS)).toEqual({
+      season: 2025,
+      seasonType: 'playoffs',
+      range: { kind: 'season' }
+    })
+    // A type that season does not have falls back as a move of season does.
+    expect(peekScope(SCOPE, { season: 2024, seasonType: 'playoffs' }, SEASONS)).toEqual({
+      season: 2024,
+      seasonType: 'regular',
+      range: { kind: 'season' }
+    })
   })
 
   it('moves to the name’s season, keeping the type it has and dropping a date range', () => {
@@ -267,6 +282,15 @@ describe('playerPeek', () => {
     expect(v.note).toBe('Not ranked: below the qualifying sample, on 2 games')
   })
 
+  it('never says below the sample for a qualified player beyond the fetch: it says the fetch', () => {
+    const line = result([row('far', 'G', 5, true, 60)])
+    const v = playerPeek({ id: 'far', self: self('far'), pool, line, byId: BY_ID })
+    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, null])
+    expect(v.note).toBe(
+      'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
+    )
+  })
+
   it('says why a figure is missing outside its seasons', () => {
     const p = result([row('a', 'G', 30), row('b', 'G', 20)])
     p.columns = p.columns.map((c) =>
@@ -338,6 +362,20 @@ describe('teamPeek', () => {
   it('says a team with no game in scope has none, never "0-0"', () => {
     const v = teamPeek({ id: '1', games: [], pool: null, byId: BY_ID })
     expect(v).toMatchObject({ state: 'none', line: 'No games in this scope', bars: [] })
+  })
+})
+
+describe('the position the card ranks among', () => {
+  it('falls back to the player’s own, as the page does, so the card asks the page’s query', () => {
+    expect(peekPosition(null, 'G')).toBe('G')
+    expect(peekPosition('F', 'G')).toBe('F')
+    expect(peekPoolQuery(peekPosition(null, 'G'), SCOPE)).toEqual(
+      positionQuery(OVERVIEW_SECTION.metrics, 'G', SCOPE, 'perGame')
+    )
+    const p = result([row('a', null, 30), row('b', 'G', 20)])
+    const s = result([row('a', null, 30)])
+    const v = playerPeek({ id: 'a', self: s, pool: p, line: null, byId: BY_ID, infoPosition: 'G' })
+    expect(v.bars.map((b) => b.metric)).toEqual(['pts', 'ts_pct', 'ast_pct'])
   })
 })
 

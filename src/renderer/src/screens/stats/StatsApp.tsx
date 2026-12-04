@@ -790,9 +790,10 @@ export function StatsApp({
             actions={{
               data,
               scope,
+              page: `${league}|${screen}|${player ?? ''}|${team ?? ''}`,
               onOpenPlayer: openPlayer,
               onOpenTeam: openTeam,
-              inCompare: (s) => compare.entity === s.entity && compare.slots.includes(s.id),
+              compare,
               addCompare: (s) => setCompare((c) => compareWith(c, [s])),
               openCompare: (s) => openCompare([s])
             }}

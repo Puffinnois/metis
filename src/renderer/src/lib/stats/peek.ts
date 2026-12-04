@@ -14,9 +14,13 @@ import {
   moveToSeason,
   queryScope,
   rangeLabel,
+  seasonOf,
+  seasonTypes,
   typeLabel,
+  type SeasonType,
   type StatsScope
 } from './scope'
+import { ROW_LIMIT } from './leaderboard'
 import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
 import { belowSample } from './pageTheme'
 import type { LinkTarget } from '@/lib/linkRest'
@@ -36,6 +40,8 @@ export interface PeekTarget {
   name: string
   /** The season the name belongs to where it is not the screen's (a box score's game). */
   season?: number
+  /** That game's season type: a playoff box score's names read the playoffs. */
+  seasonType?: string
 }
 
 /**
@@ -49,12 +55,15 @@ export function peekTargetOf(
   league: string
 ): PeekTarget | null {
   if (link.kind === 'game' || link.league !== league) return null
-  const season = Number(element.closest<HTMLElement>('[data-season]')?.dataset.season)
+  const holder = element.closest<HTMLElement>('[data-season]')
+  const season = Number(holder?.dataset.season)
+  const type = holder?.dataset.seasonType
   return {
     entity: link.kind,
     id: link.id,
     name: element.textContent?.trim() ?? '',
-    ...(Number.isFinite(season) && season > 0 ? { season } : {})
+    ...(Number.isFinite(season) && season > 0 ? { season } : {}),
+    ...(type ? { seasonType: type } : {})
   }
 }
 
@@ -73,12 +82,20 @@ export const LEAVE_MS = 180
  */
 export function peekScope(
   screen: StatsScope,
-  target: Pick<PeekTarget, 'season'>,
+  target: Pick<PeekTarget, 'season' | 'seasonType'>,
   seasons: StatsSeason[]
 ): StatsScope {
-  return target.season === undefined || target.season === screen.season
-    ? screen
-    : moveToSeason(screen, target.season, seasons)
+  if (target.season === undefined) return screen
+  // A name with its own season (a box score's game) reads that game's season and season type, whole:
+  // never the screen's type or date range, which belong to another season or another question.
+  const moved = moveToSeason(screen, target.season, seasons)
+  const types = seasonTypes(seasonOf(seasons, target.season))
+  const type = target.seasonType as SeasonType | undefined
+  return {
+    season: target.season,
+    seasonType: type && types.includes(type) ? type : moved.seasonType,
+    range: { kind: 'season' }
+  }
 }
 
 /** "2024-25", with the type and range only where they are not the league's default whole season. */
@@ -188,6 +205,12 @@ const READING: PeekView = {
 
 const count = (n: number): string => fmtStat(n, { unit: 'count', decimals: 0 })
 
+/** The position the card ranks among: the season row's, else the player's own, as the page does. */
+export const peekPosition = (
+  row: string | null | undefined,
+  info: string | null | undefined
+): string | null => row ?? info ?? null
+
 /** "PTS and TS% not ranked: below the league's minimum for these stats, on 51 games". */
 function unrankedWords(under: readonly StatLine[], games: string): string {
   const names = under.map((b) => b.info?.short ?? b.label)
@@ -224,6 +247,8 @@ export function playerPeek(args: {
   pool: StatsResult | null
   line: StatsResult | null
   byId: ReadonlyMap<string, MetricInfo>
+  /** The player's own position (`usePlayerInfo`), where their season row has none, as the page has it. */
+  infoPosition?: string | null
   error?: string | null
 }): PeekView {
   const { id, self, pool, line, byId } = args
@@ -231,7 +256,7 @@ export function playerPeek(args: {
   if (!self) return READING
   const me = self.rows.find((r) => r.id === id)
   if (!me) return { ...READING, state: 'none', line: 'No games in this scope' }
-  const position = me.position
+  const position = peekPosition(me.position, args.infoPosition)
   const kicker = [me.team, position].filter(Boolean).join(' · ') || null
   if (!pool) return { ...READING, kicker }
   const ranked = rankedPool(pool, position)
@@ -254,8 +279,15 @@ export function playerPeek(args: {
   const shown = bars.filter((b) => b.percentile !== null).length
   const among = `Percentiles among qualified ${amongWords(position)}`
   const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
-  const note =
-    !inPool || (under.length > 0 && shown === 0)
+  // Beyond the pool's fetch (the 1,000 with the most minutes, as the page reads), the page ranks no
+  // one either; the line read's own flags say whether the player is below the sample. Only what the
+  // reads establish is said.
+  const qualifiedSomewhere = metrics.some((m) => row.values[m]?.qualified)
+  const note = !inPool
+    ? qualifiedSomewhere
+      ? `Not ranked here: outside the ${count(ROW_LIMIT)} players with the most minutes, which the rankings read`
+      : `Not ranked: below the qualifying sample, on ${games}`
+    : under.length > 0 && shown === 0
       ? `Not ranked: below the qualifying sample, on ${games}`
       : under.length > 0
         ? `${among}. ${unrankedWords(under, games)}`

@@ -11,6 +11,9 @@ import type { StatsData } from '@/lib/stats/useStats'
 import { catalogueFixture } from '../../fixtures/catalogue'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { emptyFavourites } from '@shared/favourites'
+import { DEFAULT_COMPARE } from '@/lib/stats/compare'
+import { OVERLAYS, OVER_THE_PAGE } from '@/lib/overlays'
+import { useUndoToast } from '@/lib/undo'
 
 vi.mock('@/lib/api', () => ({
   api: { stats: { query: vi.fn(), games: vi.fn(), player: vi.fn() } }
@@ -77,9 +80,10 @@ function actions(over: Partial<PeekActions> = {}): PeekActions {
   return {
     data: DATA,
     scope: { season: 2025, seasonType: 'regular', range: { kind: 'season' } },
+    page: 'p1',
     onOpenPlayer: vi.fn(),
     onOpenTeam: vi.fn(),
-    inCompare: () => false,
+    compare: DEFAULT_COMPARE,
     addCompare: vi.fn(),
     openCompare: vi.fn(),
     ...over
@@ -93,7 +97,13 @@ function draw(
   a: PeekActions = actions(),
   onRow = vi.fn(),
   second: LinkTarget = MURRAY
-): { row: HTMLElement; name: HTMLElement; other: HTMLElement; onRow: typeof onRow } {
+): {
+  row: HTMLElement
+  name: HTMLElement
+  other: HTMLElement
+  onRow: typeof onRow
+  redraw: (b: PeekActions) => void
+} {
   // A provider above, as in the app, so the card's star shows.
   const favourites: Favourites = {
     players: new Set(),
@@ -103,9 +113,9 @@ function draw(
     all: emptyFavourites(),
     ready: true
   }
-  render(
+  const tree = (b: PeekActions): React.JSX.Element => (
     <FavouritesContext.Provider value={favourites}>
-      <PeekProvider actions={a}>
+      <PeekProvider actions={b}>
         <div role="table" data-season="2025">
           <button type="button" role="row" onClick={onRow}>
             <span {...linkRest(JOKIC)}>Nikola Jokić</span>
@@ -117,10 +127,11 @@ function draw(
       </PeekProvider>
     </FavouritesContext.Provider>
   )
+  const drawn = render(tree(a))
   const [row, next] = screen.getAllByRole('row')
   const name = row.querySelector<HTMLElement>('[data-link]') as HTMLElement
   const other = next.querySelector<HTMLElement>('[data-link]') as HTMLElement
-  return { row, name, other, onRow }
+  return { row, name, other, onRow, redraw: (b) => drawn.rerender(tree(b)) }
 }
 
 const card = (): HTMLElement | null => document.querySelector('[data-peek-card]')
@@ -210,7 +221,7 @@ describe('the peek opens on Space and never steals the focus', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })
     await screen.findByText('10.0 PTS · 10.0 REB · 10.0 AST · 70 G')
     expect(within(dialog).getByRole('status').textContent).toBe(
-      'Nikola Jokić. 2024-25. DEN · C. 10.0 PTS · 10.0 REB · 10.0 AST · 70 G. Total rebound percentage 1,000.0%, 100th percentile; True shooting percentage 1,000.0%, 100th percentile; Blocks 10.0, 100th percentile. Percentiles among qualified centers'
+      'Nikola Jokić. 2024-25 · per game. DEN · C. 10.0 PTS · 10.0 REB · 10.0 AST · 70 G. Total rebound percentage 1,000.0%, 100th percentile; True shooting percentage 1,000.0%, 100th percentile; Blocks 10.0, 100th percentile. Percentiles among qualified centers'
     )
   })
 
@@ -352,7 +363,7 @@ describe('the card’s actions', () => {
   })
 
   it('opens Compare for a player already picked', async () => {
-    const a = actions({ inCompare: () => true })
+    const a = actions({ compare: { ...DEFAULT_COMPARE, slots: ['203999', null, null] } })
     const { row } = draw(a)
     row.focus()
     fireEvent.keyDown(row, { key: ' ' })
@@ -360,6 +371,191 @@ describe('the card’s actions', () => {
     fireEvent.click(screen.getByRole('button', { name: /In Compare/ }))
     expect(a.openCompare).toHaveBeenCalledWith({ entity: 'player', id: '203999' })
     expect(a.addCompare).not.toHaveBeenCalled()
+  })
+})
+
+/** A few lines of page around the rows: a list, a star, another league's row, a panel that scrolls. */
+function drawPage(a: PeekActions = actions()): void {
+  render(
+    <PeekProvider actions={a}>
+      <div data-season="2025">
+        <div data-testid="panel" style={{ overflow: 'auto' }}>
+          <div role="row" data-testid="star-row">
+            <span {...linkRest(JOKIC)}>Nikola Jokić</span>
+            <button type="button" aria-label="Star">
+              ★
+            </button>
+          </div>
+          <button type="button" role="row" data-testid="other-league">
+            <span {...linkRest({ kind: 'player', id: '9', league: 'wnba' })}>A’ja Wilson</span>
+          </button>
+        </div>
+        <div tabIndex={0} aria-label="Players" data-testid="rail">
+          <button type="button" {...linkRest(JOKIC)}>
+            Nikola Jokić
+          </button>
+          <button type="button" aria-current="true" {...linkRest(MURRAY)}>
+            Jamal Murray
+          </button>
+        </div>
+        <button type="button" data-testid="elsewhere">
+          Elsewhere
+        </button>
+      </div>
+    </PeekProvider>
+  )
+}
+
+/** Space as the browser sends it; false when something prevented its default. */
+const space = (el: Element): boolean => fireEvent.keyDown(el, { key: ' ' })
+
+describe('Space opens a card only from a name, a row or a list with a row on', () => {
+  it('leaves Space to the page with the focus on the body', () => {
+    drawPage()
+    expect(space(document.body)).toBe(true)
+    expect(card()).toBeNull()
+  })
+
+  it('opens the rail’s player on show, not its first row', async () => {
+    drawPage()
+    const rail = screen.getByTestId('rail')
+    rail.focus()
+    expect(space(rail)).toBe(false)
+    expect(await screen.findByRole('dialog', { name: /^Jamal Murray/ })).toBeTruthy()
+  })
+
+  it('leaves a star’s Space to the star, in a row with a name', () => {
+    drawPage()
+    const star = screen.getByRole('button', { name: 'Star' })
+    star.focus()
+    expect(space(star)).toBe(true)
+    expect(card()).toBeNull()
+  })
+
+  it('takes nothing from another league’s row', () => {
+    drawPage()
+    const row = screen.getByTestId('other-league')
+    row.focus()
+    expect(space(row)).toBe(true)
+    expect(card()).toBeNull()
+  })
+
+  it('keeps the card as it is while Space is held down', async () => {
+    const { row } = draw()
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    for (let i = 0; i < 4; i++) {
+      expect(fireEvent.keyDown(row, { key: ' ', repeat: true })).toBe(false)
+    }
+    expect(card()).not.toBeNull()
+  })
+
+  it('closes a card Space opened when a panel holding its name scrolls', async () => {
+    drawPage()
+    const rail = screen.getByTestId('rail')
+    rail.focus()
+    space(rail)
+    await screen.findByRole('dialog')
+    fireEvent.scroll(rail)
+    expect(card()).toBeNull()
+  })
+})
+
+describe('a card the pointer opened steals nothing', () => {
+  it('opens no card when the name is pressed during the wait', () => {
+    vi.useFakeTimers()
+    const { name } = draw()
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.pointerDown(name, { pointerType: 'mouse', button: 0 })
+    act(() => vi.advanceTimersByTime(400))
+    expect(card()).toBeNull()
+  })
+
+  it('opens no card when the page changes during the wait', () => {
+    vi.useFakeTimers()
+    const a = actions()
+    const { name, redraw } = draw(a)
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(200))
+    redraw({ ...a, page: 'p2' })
+    act(() => vi.advanceTimersByTime(400))
+    expect(card()).toBeNull()
+  })
+
+  it('closes on a change of page', () => {
+    vi.useFakeTimers()
+    const a = actions()
+    const { name, redraw } = draw(a)
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()).not.toBeNull()
+    redraw({ ...a, page: 'p2' })
+    expect(card()).toBeNull()
+  })
+
+  it('leaves Ctrl+Z and Alt+Left to the page: neither guard counts it', () => {
+    vi.useFakeTimers()
+    const { name } = draw()
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()?.getAttribute('data-peek-via')).toBe('pointer')
+    expect(document.querySelector(OVER_THE_PAGE)).toBeNull()
+    expect(document.querySelector(OVERLAYS)).toBeNull()
+  })
+
+  it('changes nothing about Tab', () => {
+    vi.useFakeTimers()
+    drawPage()
+    const elsewhere = screen.getByTestId('elsewhere')
+    elsewhere.focus()
+    const name = screen.getByTestId('star-row').querySelector('[data-link]') as HTMLElement
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()).not.toBeNull()
+    expect(fireEvent.keyDown(elsewhere, { key: 'Tab' })).toBe(true)
+    expect(card()!.contains(document.activeElement)).toBe(false)
+  })
+})
+
+describe('the card’s Compare never drops a pick', () => {
+  it('is refused, and says why, while Compare holds the other kind or is full', async () => {
+    const teams = actions({
+      compare: { ...DEFAULT_COMPARE, entity: 'team', slots: ['1', null, null] }
+    })
+    const { row } = draw(teams)
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    const button = screen.getByRole('button', { name: /^Compare/ }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(screen.getByText('Compare holds teams')).toBeTruthy()
+    cleanup()
+    const full = actions({ compare: { ...DEFAULT_COMPARE, slots: ['7', '8', '9'] } })
+    const again = draw(full)
+    again.row.focus()
+    space(again.row)
+    await screen.findByRole('dialog')
+    expect(screen.getByText('Compare is full')).toBeTruthy()
+    expect(full.addCompare).not.toHaveBeenCalled()
+  })
+
+  it('notes the pick in the toast where it is added', async () => {
+    const a = actions({ compare: { ...DEFAULT_COMPARE, slots: ['7', null, null] } })
+    let toast: string | undefined
+    function Toast(): null {
+      toast = useUndoToast()?.text
+      return null
+    }
+    render(<Toast />)
+    const { row } = draw(a)
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: /^Compare/ }))
+    expect(a.addCompare).toHaveBeenCalled()
+    expect(toast).toBe('Added to Compare · 2 of 3')
   })
 })
 

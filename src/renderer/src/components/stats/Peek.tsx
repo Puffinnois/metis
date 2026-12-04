@@ -19,6 +19,7 @@ import {
   peekTargetOf,
   peekTeamQuery,
   playerBars,
+  peekPosition,
   playerPeek,
   scopeWords,
   teamPeek,
@@ -33,6 +34,9 @@ import { gamesInScope, OVERVIEW_METRICS, teamGames } from '@/lib/stats/team'
 import { usePlayerInfo, useSeasonGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import type { StatLine } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
+import { compareRoom, type CompareState } from '@/lib/stats/compare'
+import { seasonLabel } from '@/lib/stats/league'
+import { noteInToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 
 /**
@@ -51,10 +55,12 @@ export interface PeekActions {
   data: StatsData
   /** The screen's scope: the card reads the season, type and range on screen. */
   scope: StatsScope
+  /** The page on show: any change of it closes the card and cancels one waiting. */
+  page: string
   onOpenPlayer: (id: string) => void
   onOpenTeam: (id: string) => void
-  /** Today's Compare picks (T1916 makes them a tray). */
-  inCompare: (s: ExploreSubject) => boolean
+  /** Today's Compare picks (T1916 makes them a tray); the card never drops one. */
+  compare: CompareState
   addCompare: (s: ExploreSubject) => void
   openCompare: (s: ExploreSubject) => void
 }
@@ -65,6 +71,8 @@ interface Shown {
   /** Where focus was when it opened, for Escape to give back and Tab to leave from. */
   origin: Element | null
   via: 'pointer' | 'key'
+  /** The page it opened on: on any other page it is gone. */
+  page: string
 }
 
 const same = (a: PeekTarget, b: PeekTarget): boolean =>
@@ -82,22 +90,39 @@ function nextFocusable(from: Element, card: Element | null): HTMLElement | null 
   return at >= 0 ? (all[at + 1] ?? null) : null
 }
 
-/**
- * The player's or team's link a focused element is, holds, or sits in the row of; null in a field, in
- * the card itself, or where the row holds only game links (no card for a game).
- */
-function linkOf(el: EventTarget | null): HTMLElement | null {
-  if (!(el instanceof HTMLElement)) return null
-  if (el.matches('input, textarea, select, [contenteditable], [contenteditable] *')) return null
-  if (el.closest('[data-peek-card]')) return null
-  const named = (x: Element): boolean => {
-    const t = parseLinkData(x.getAttribute('data-link'))
-    return t !== null && t.kind !== 'game'
-  }
-  if (el.matches('[data-link]') && named(el)) return el
-  const row = el.closest('tr, [role="row"]') ?? el
-  return [...row.querySelectorAll<HTMLElement>('[data-link]')].find(named) ?? null
+const named = (x: Element): boolean => {
+  const t = parseLinkData(x.getAttribute('data-link'))
+  return t !== null && t.kind !== 'game'
 }
+const firstNamed = (within: Element): HTMLElement | null =>
+  [...within.querySelectorAll<HTMLElement>('[data-link]')].find(named) ?? null
+
+/**
+ * The name Space opens a card for, from what has the focus (D59, a peek never steals): the focused
+ * element when it is itself a player's or team's link; a focused row, its name; a focused list with a
+ * marked row (the rail: the row stepped onto, else the player on show), that row's name. Anything
+ * else keeps its Space: a star, a game link or any other control, and the body or a container with no
+ * selection, where Space scrolls the page.
+ */
+function spaceTarget(el: EventTarget | null): HTMLElement | null {
+  if (!(el instanceof HTMLElement) || el === document.body) return null
+  if (el.closest('[data-peek-card]')) return null
+  if (el.matches('[data-link]')) return named(el) ? el : null
+  if (el.matches('tr, [role="row"]')) return firstNamed(el)
+  if (el.matches(CONTROL)) return null
+  // A list holding the focus itself, with a row marked as the one it is on.
+  if (el.tabIndex >= 0) {
+    const marked =
+      el.querySelector<HTMLElement>('[data-cursor="true"]') ??
+      el.querySelector<HTMLElement>('[aria-current="true"], [aria-selected="true"]')
+    if (marked) return named(marked) ? marked : firstNamed(marked)
+  }
+  return null
+}
+
+/** Controls whose Space is their own. */
+const CONTROL =
+  'a, button, input, select, textarea, summary, [contenteditable], [contenteditable] *, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="radio"]'
 
 type Timer = { current: ReturnType<typeof setTimeout> | null }
 const stop = (t: Timer): void => {
@@ -113,7 +138,11 @@ export function PeekProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const league = useLeague().id
-  const [shown, setShown] = useState<Shown | null>(null)
+  const [opened, setShown] = useState<Shown | null>(null)
+  // A change of page (a press, Back, Forward, a link) closes the card: it shows on its own page only.
+  const page = actions.page
+  const pageRef = useRef(page)
+  const shown = opened && opened.page === page ? opened : null
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingFor = useRef<HTMLElement | null>(null)
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -124,6 +153,7 @@ export function PeekProvider({
   useEffect(() => {
     shownRef.current = shown
     leagueRef.current = league
+    pageRef.current = page
   })
 
   const api = useMemo<PeekApi>(() => {
@@ -132,7 +162,13 @@ export function PeekProvider({
       stop(leaving)
       const target = peekTargetOf(link, element, leagueRef.current)
       if (!target || !element.isConnected) return
-      setShown({ target, anchor: element, via, origin: document.activeElement })
+      setShown({
+        target,
+        anchor: element,
+        via,
+        origin: document.activeElement,
+        page: pageRef.current
+      })
     }
     return {
       show: (link, element, via = 'pointer') => open(link, element, via),
@@ -191,6 +227,36 @@ export function PeekProvider({
     [api, leave]
   )
 
+  // A press anywhere, or the window losing focus, cancels a card still waiting: a press on a name
+  // opens its page, and a card arriving after it would land on the page the press opened.
+  useEffect(() => {
+    const cancel = (): void => stop(pending)
+    document.addEventListener('pointerdown', cancel, { capture: true })
+    window.addEventListener('blur', cancel)
+    return () => {
+      document.removeEventListener('pointerdown', cancel, { capture: true })
+      window.removeEventListener('blur', cancel)
+    }
+  }, [])
+
+  // ... and cancels one still waiting.
+  useEffect(() => {
+    stop(pending)
+    stop(leaving)
+  }, [page])
+
+  // Any scroll of the page or of a panel holding the name: the card would be left behind, so it goes.
+  const scrolledFrom = shown?.anchor ?? null
+  useEffect(() => {
+    if (!scrolledFrom) return
+    const onScroll = (e: Event): void => {
+      const from = e.target
+      if (from === document || (from instanceof Node && from.contains(scrolledFrom))) setShown(null)
+    }
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => window.removeEventListener('scroll', onScroll, { capture: true })
+  }, [scrolledFrom])
+
   // A key that moves through a list cancels a waiting card and shuts one the pointer opened.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -213,11 +279,20 @@ export function PeekProvider({
   useEffect(() => {
     let held = false
     const onDown = (e: KeyboardEvent): void => {
+      if (peekKey(e) !== 'toggle') {
+        held = false
+        return
+      }
+      // Space held down repeats: the card it opened stays as it is, and the page does not scroll.
+      if (e.repeat) {
+        if (held) e.preventDefault()
+        return
+      }
       held = false
-      if (peekKey(e) !== 'toggle') return
-      const element = linkOf(e.target)
+      const element = spaceTarget(e.target)
       const link = parseLinkData(element?.dataset.link)
-      if (!element || !link) return
+      // Nothing is taken from the key until a card is certain: another league's row keeps its Space.
+      if (!element || !link || !peekTargetOf(link, element, leagueRef.current)) return
       e.preventDefault()
       e.stopPropagation()
       held = true
@@ -319,8 +394,10 @@ function PeekCard({
   )
   const subject: ExploreSubject = { entity: target.entity, id: target.id }
 
-  // Tab from the row it opened on goes into the card; out of the card's last control, on past the row.
+  // Tab from the row Space opened it on goes into the card; out of the card's last control, on past the
+  // row. A card the pointer opened changes nothing about Tab.
   useEffect(() => {
+    if (via !== 'key') return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return
       const el = card.current
@@ -342,7 +419,13 @@ function PeekCard({
     }
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
-  }, [origin, api])
+  }, [origin, api, via])
+
+  // Back on its own name from the card: the card stays, never closed and opened again.
+  useEffect(() => {
+    anchor.addEventListener('pointerenter', stay)
+    return () => anchor.removeEventListener('pointerenter', stay)
+  }, [anchor, stay])
 
   const open = (): void => {
     api.close()
@@ -363,6 +446,8 @@ function PeekCard({
           avoidCollisions
           aria-label={`${target.name}, ${words}`}
           data-peek-card={target.entity}
+          // How it opened: no card is modal, and the app's key guards (Undo, Back) pass over it.
+          data-peek-via={via}
           // The focus stays on the row: the card is there to be read, and Tab reaches it.
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => {
@@ -380,7 +465,11 @@ function PeekCard({
           // A press anywhere outside, its own name included, closes the card and goes on to do what it
           // does: the card is not modal, so the press reaches the name, which acts on it (T1909).
           onPointerEnter={stay}
-          onPointerLeave={() => via === 'pointer' && leave()}
+          onPointerLeave={(e) => {
+            if (via !== 'pointer') return
+            if (e.relatedTarget instanceof Node && anchor.contains(e.relatedTarget)) return
+            leave()
+          }}
           className="z-50 w-[320px] max-w-[calc(100vw-16px)] outline-none"
         >
           {target.entity === 'player' ? (
@@ -422,9 +511,10 @@ function PlayerCard({
   const league = useLeague().id
   const self = useStatsQuery(peekSelfQuery(target.id, scope), data.version, FRESH)
   const me = self.result?.rows.find((r) => r.id === target.id) ?? null
-  const position = me?.position ?? null
   // The name as the league writes it: the link's text stands in until it is read.
   const info = usePlayerInfo(target.id, data.version)
+  // Ranked among the position the page ranks them in: the season row's, else their own.
+  const position = peekPosition(me?.position, info.value?.position)
   const name = info.value?.name ?? me?.name ?? target.name
   const pool = useStatsQuery(me ? peekPoolQuery(position, scope) : null, data.version, FRESH)
   const inPool = !!pool.result?.rows.some((r) => r.id === target.id)
@@ -440,6 +530,7 @@ function PlayerCard({
     pool: pool.result,
     line: line.result,
     byId: data.byId,
+    infoPosition: info.value?.position ?? null,
     error: self.error ?? pool.error ?? line.error
   })
   // Their team that season: a traded player's latest in scope; with no games, the league's colours.
@@ -459,6 +550,7 @@ function PlayerCard({
       target={target}
       name={name}
       words={words}
+      season={scope.season}
       view={view}
       actions={actions}
       subject={subject}
@@ -519,6 +611,7 @@ function TeamCard({
       target={target}
       name={name}
       words={words}
+      season={scope.season}
       view={view}
       actions={actions}
       subject={subject}
@@ -542,6 +635,7 @@ function CardFrame({
   target,
   name,
   words,
+  season,
   view,
   actions,
   subject,
@@ -552,12 +646,31 @@ function CardFrame({
   target: PeekTarget
   name: string
   words: string
+  /** The season the card shows. */
+  season: number
   view: PeekView
   actions: PeekActions
   subject: ExploreSubject
   onOpen: () => void
 }): React.JSX.Element {
-  const compared = actions.inCompare(subject)
+  const room = compareRoom(actions.compare, subject)
+  const picked = actions.compare.slots.filter((x) => x !== null).length
+  const slots = actions.compare.slots.length
+  const refused =
+    room === 'other'
+      ? `Compare holds ${actions.compare.entity === 'player' ? 'players' : 'teams'}`
+      : room === 'full'
+        ? 'Compare is full'
+        : null
+  const onCompare = (): void => {
+    if (room === 'in') actions.openCompare(subject)
+    else if (room === 'add') {
+      actions.addCompare(subject)
+      noteInToast(`Added to Compare · ${picked + 1} of ${slots}`)
+    }
+  }
+  // The page a press on the name opens is in the screen's season; where that is not the card's, say so.
+  const opensOn = actions.scope.season !== season ? seasonLabel(actions.scope.season) : null
   const reading = view.state === 'reading'
   return (
     <TeamPage
@@ -580,6 +693,11 @@ function CardFrame({
       </div>
       <div className="flex flex-col gap-2.5 bg-panel px-3.5 pt-2.5 pb-3">
         <div className="flex min-h-[18px] flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          {target.entity === 'player' && (view.state === 'shown' || view.state === 'reading') && (
+            <span className="text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase">
+              Per game
+            </span>
+          )}
           <span
             data-peek-line=""
             className={cn(
@@ -624,18 +742,28 @@ function CardFrame({
           </span>
           <button
             type="button"
-            aria-pressed={compared}
-            title={compared ? 'In Compare: open Compare' : 'Add to Compare'}
-            onClick={() => (compared ? actions.openCompare(subject) : actions.addCompare(subject))}
-            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--cobalt)]"
+            aria-pressed={room === 'in'}
+            disabled={refused !== null}
+            aria-describedby={refused ? `peek-refused-${target.id}` : undefined}
+            title={refused ?? (room === 'in' ? 'In Compare: open Compare' : 'Add to Compare')}
+            onClick={onCompare}
+            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--cobalt)] disabled:cursor-default disabled:text-fg-3 disabled:hover:bg-transparent"
           >
-            {compared ? (
+            {room === 'in' ? (
               <Check aria-hidden="true" className="size-3.5" />
             ) : (
               <Plus aria-hidden="true" className="size-3.5" />
             )}
-            {compared ? 'In Compare' : 'Compare'}
+            {room === 'in' ? 'In Compare' : 'Compare'}
           </button>
+          {refused && (
+            <span
+              id={`peek-refused-${target.id}`}
+              className="min-w-0 truncate text-[11px] text-fg-3"
+            >
+              {refused}
+            </span>
+          )}
           <button
             type="button"
             onClick={onOpen}
@@ -644,12 +772,14 @@ function CardFrame({
             // dark team's colour lifted for the Dark theme can.
             className="ml-auto inline-flex h-[30px] cursor-pointer items-center rounded-[7px] bg-[var(--ink)] px-3 text-[12px] font-semibold text-[var(--paper)] outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cobalt)]"
           >
-            Open page
+            {opensOn ? `Open page · ${opensOn}` : 'Open page'}
           </button>
         </div>
         {/* What a screen reader hears when the card opens from the keyboard: the same facts. */}
         <span className="sr-only" role="status">
-          {reading ? '' : peekSummary(name, words, view)}
+          {reading
+            ? ''
+            : peekSummary(name, target.entity === 'player' ? `${words} · per game` : words, view)}
         </span>
       </div>
     </TeamPage>

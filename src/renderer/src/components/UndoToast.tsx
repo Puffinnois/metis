@@ -1,3 +1,4 @@
+import { OVER_THE_PAGE } from '@/lib/overlays'
 import { useEffect, useState } from 'react'
 import {
   dismissToast,
@@ -55,9 +56,6 @@ export function UndoToast({ places }: { places: readonly string[] }): React.JSX.
     </div>
   )
 }
-
-/** What is open over the page while it shows: a part's panel, a menu, a dialog, a list. */
-const OVER_THE_PAGE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 
 /** Shown for TOAST_MS, held while the pointer or focus is on it so Undo can be reached. */
 function ToastBox({ toast }: { toast: Toast }): React.JSX.Element {
