@@ -136,6 +136,15 @@ function renderApp(): void {
   )
 }
 
+/**
+ * A part of the board's line (T1915), opened if it is not: its controls are the board's as before.
+ */
+async function inPart(label: string): Promise<void> {
+  if (document.querySelector(`[role="dialog"][aria-label="${label}"]`)) return
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${label}: `) }))
+  await screen.findByRole('dialog', { name: label })
+}
+
 const lastQuery = (): StatsQuery => vi.mocked(api.stats.query).mock.lastCall![1]
 
 /** The home's boards end on a team's: this is the last one a player board asked. */
@@ -315,8 +324,11 @@ describe('the leaderboard', () => {
 
   it('moves to a position, keeping the mode', async () => {
     await openPlayers()
-    fireEvent.click(screen.getByRole('radio', { name: 'Per 36' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'per36' }
+    })
     await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+    await inPart('Who')
     fireEvent.click(screen.getByRole('radio', { name: 'Centers' }))
     await waitFor(() =>
       expect(lastQuery()).toMatchObject({ transform: 'per36', scope: { positions: ['C'] } })
@@ -348,21 +360,27 @@ describe('the leaderboard', () => {
 
   it('shows a category by its presets, a position keeping them (D52)', async () => {
     await openPlayers()
+    await inPart('What')
     fireEvent.click(screen.getByRole('tab', { name: 'Impact' }))
     await waitFor(() => expect(lastQuery().metrics).toContain('gmsc'))
     fireEvent.click(screen.getByRole('button', { name: 'Box-score composites' }))
     await waitFor(() => expect(lastQuery().metrics).toContain('eff'))
     expect(screen.getByRole('columnheader', { name: 'GmSc' })).toBeTruthy()
+    // The line names the category and its preset.
+    expect(screen.getByRole('button', { name: 'What: Impact › Box-score composites' })).toBeTruthy()
+    await inPart('Who')
     fireEvent.click(screen.getByRole('radio', { name: 'Guards' }))
     await waitFor(() => expect(lastQuery().scope.positions).toEqual(['G']))
     expect(lastQuery().metrics).toContain('eff')
     // Overview is the tab's own columns again.
+    await inPart('What')
     fireEvent.click(screen.getByRole('tab', { name: 'Overview' }))
     await waitFor(() => expect(lastQuery().metrics).toContain('plus_minus'))
   })
 
   it('opens an umbrella heading over 40 metrics on its specific sub-groups', async () => {
     await openPlayers()
+    await inPart('What')
     fireEvent.click(screen.getByRole('tab', { name: 'Offense' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Shooting' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Threes' }))
@@ -397,14 +415,18 @@ describe('the leaderboard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Team leaderboards →' }))
     await screen.findByRole('heading', { name: /team offense leaderboard/ })
     await screen.findByText('Luka Dončić')
+    await inPart('How counted')
     expect(screen.queryByRole('button', { name: /Qualified only/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Team: / })).toBeNull()
     expect(lastQuery().entity).toBe('team')
     // Overview keeps the two ends it always had.
+    await inPart('Who')
     fireEvent.click(screen.getByRole('radio', { name: 'Defense' }))
     await waitFor(() => expect(lastQuery().sort).toEqual({ metric: 'team_drtg', dir: 'asc' }))
     // A specific category reads the team's own or its opponents'; Defense holds both together.
+    await inPart('What')
     fireEvent.click(screen.getByRole('tab', { name: 'Shooting' }))
+    await inPart('Who')
     fireEvent.click(await screen.findByRole('radio', { name: 'Team' }))
     await waitFor(() => expect(lastQuery().metrics).toContain('team_fg_pct'))
     expect(screen.getByRole('heading', { name: /team shooting leaderboard$/ })).toBeTruthy()
@@ -414,6 +436,7 @@ describe('the leaderboard', () => {
     expect(
       screen.getByRole('heading', { name: /team shooting leaderboard · opponents/ })
     ).toBeTruthy()
+    await inPart('What')
     fireEvent.click(screen.getByRole('tab', { name: 'Defense' }))
     await waitFor(() => expect(lastQuery().metrics).toContain('team_stl'))
   })
@@ -450,6 +473,80 @@ describe('saved views', () => {
         sort: { metric: 'blk', dir: 'desc' }
       })
     )
+  })
+})
+
+describe('a view changed since it was opened (T1915)', () => {
+  const board = {
+    entity: 'player' as const,
+    tab: 'C',
+    columns: ['reb', 'blk'],
+    sort: { by: 'blk', dir: 'desc' as const },
+    mode: 'per36' as const,
+    qualifiedOnly: true,
+    team: null
+  }
+  const view = { id: 1, name: 'Rim protectors', board, updatedAt: 't' }
+
+  it('says so, reverts, and Ctrl+Z puts the change back', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([view])
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    // Opened as saved by 1.4 (no z-scores, no category): not changed.
+    expect(screen.queryByText('Edited')).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'perGame' }
+    })
+    expect(await screen.findByText('Edited')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }))
+    await waitFor(() => expect(screen.queryByText('Edited')).toBeNull())
+    await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+    expect((await screen.findByRole('status')).textContent).toMatch(/Reverted to “Rim protectors”/)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
+    expect(await screen.findByText('Edited')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/^Undone: reverting to “Rim protectors”/)
+  })
+
+  it('saves over it, and a deletion offers Undo, which brings it back', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([view])
+    vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => ({
+      id: name === 'Rim protectors' ? 1 : 2,
+      name,
+      board: b,
+      updatedAt: 'u'
+    }))
+    vi.mocked(api.stats.deleteView).mockResolvedValue()
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'perGame' }
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(api.stats.saveView).toHaveBeenLastCalledWith(
+        'nba',
+        'Rim protectors',
+        expect.objectContaining({ mode: 'perGame' })
+      )
+    )
+    await waitFor(() => expect(screen.queryByText('Edited')).toBeNull())
+    expect(screen.getByRole('status').textContent).toMatch(/Saved over “Rim protectors”/)
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Rim protectors' }))
+    await waitFor(() => expect(api.stats.deleteView).toHaveBeenCalledWith('nba', 1))
+    expect(screen.getByRole('status').textContent).toMatch(/Deleted “Rim protectors”/)
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: /Undo/ }))
+    await waitFor(() =>
+      expect(api.stats.saveView).toHaveBeenLastCalledWith(
+        'nba',
+        'Rim protectors',
+        expect.objectContaining({ mode: 'perGame' })
+      )
+    )
+    expect(await screen.findByText(/Undone: deleting “Rim protectors”/)).toBeTruthy()
   })
 })
 

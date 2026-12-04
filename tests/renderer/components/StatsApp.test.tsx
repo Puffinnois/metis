@@ -460,7 +460,8 @@ describe('going back to a page as it was left (T1914)', () => {
       playerTab: 'overview',
       teamTab: 'overview',
       exploreTab: 'chart',
-      board: null
+      board: null,
+      view: null
     }
 
     it('keeps the favourites filter through a game, a player and Back twice', async () => {
@@ -508,7 +509,8 @@ describe('keeping where the league was left (D59)', () => {
     playerTab: 'overview',
     teamTab: 'overview',
     exploreTab: 'chart',
-    board: null
+    board: null,
+    view: null
   })
   const restoredStore = (league: 'nba' | 'wnba', screen: KeptPlace['screen']): SessionStore => {
     const store = createSessionStore()

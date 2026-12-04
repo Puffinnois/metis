@@ -20,6 +20,8 @@ export interface LeaderboardOpen {
   board: LeaderboardBoard
   selected: string | null
   nonce: number
+  /** The saved view opened (its id), so the board can say when it has changed since (D59, T1915). */
+  view?: number | null
 }
 
 /** A leaderboard tab: positions for players, an end of the floor for teams, its default columns. */

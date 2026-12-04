@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useLeague } from '@/lib/stats/league'
+import { forgetUndo } from '@/lib/undo'
 import type { NavLocation } from '@/lib/navHistory'
 import { DEFAULT_CHART, type ChartState } from './chart'
 import { DEFAULT_COMPARE, type CompareState } from './compare'
@@ -159,6 +160,8 @@ export function showScreen(store: SessionStore, screen: StatsScreen): void {
   for (const key of [...store.onScreen.keys()]) {
     if (!key.startsWith(`${screen}|`)) store.onScreen.delete(key)
   }
+  // The undo steps of that state go with it (D59): they would put back a board no longer kept.
+  forgetUndo((s) => s.kind === 'lasting' || s.place.startsWith(`${screen}|`))
 }
 
 /**

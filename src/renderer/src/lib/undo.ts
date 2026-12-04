@@ -1,0 +1,193 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+
+/**
+ * Undo (D59, T1915): one stack for the app's session and one toast. A screen pushes a step for each
+ * change to what it shows, with the words that name it and the data its handler needs to put it back;
+ * Ctrl+Z, or the toast's Undo, takes the latest step of the page on show and hands it to the handler
+ * that page registered. Steps hold data, not callbacks, so a step still applies when its screen has been
+ * built again (a league switch and back). Nothing here touches downloaded data: a step is only ever
+ * what a screen showed, or a saved view.
+ *
+ * A place is `screen|league`, as `onScreenKey` begins. A step that lives with a screen's own state (a
+ * board's sort) goes when that state does (another screen shown, `forgetUndo`); one that lasts (a view
+ * deleted) stays for the session.
+ */
+export interface UndoStep {
+  id: number
+  place: string
+  /** What the change was, in words: "the sort by Points", "deleting “Clutch threes”". */
+  label: string
+  data: unknown
+  /** `state` goes with its screen's own state; `lasting` stays for the session. */
+  kind: 'state' | 'lasting'
+  at: number
+}
+
+export interface UndoToast {
+  id: number
+  text: string
+  /** The step its Undo button takes back; absent once the step is undone, or for a note alone. */
+  step?: number
+}
+
+type Handler = (data: unknown) => void | Promise<void>
+
+/** At most this many steps are kept; the oldest go first. */
+export const UNDO_MAX = 100
+/** Changes of the same thing this close together are one step (a value typed, a date stepped). */
+export const UNDO_MERGE_MS = 1000
+/** How long the toast stays. */
+export const TOAST_MS = 6000
+
+let steps: UndoStep[] = []
+let toast: UndoToast | null = null
+let nextId = 1
+let clock: () => number = () => Date.now()
+const handlers = new Map<string, Handler>()
+const heard = new Set<() => void>()
+
+const tell = (): void => {
+  for (const h of heard) h()
+}
+
+function showToast(text: string, step?: number): void {
+  toast = { id: nextId++, text, ...(step === undefined ? {} : { step }) }
+  tell()
+}
+
+/**
+ * Records a change at `place`. A change of the same thing (the same words) at the same place within a
+ * second of the last is merged into it: the step keeps the state from before the first. With `toast`, the
+ * toast says so and offers Undo (a filter removed, a view deleted).
+ */
+export function pushUndo(
+  place: string,
+  label: string,
+  data: unknown,
+  options: { toast?: string; kind?: UndoStep['kind'] } = {}
+): UndoStep {
+  const now = clock()
+  const last = steps.at(-1)
+  let step: UndoStep
+  if (
+    last &&
+    !options.toast &&
+    last.place === place &&
+    last.label === label &&
+    now - last.at < UNDO_MERGE_MS
+  ) {
+    step = { ...last, at: now }
+    steps = [...steps.slice(0, -1), step]
+  } else {
+    step = { id: nextId++, place, label, data, kind: options.kind ?? 'state', at: now }
+    steps = [...steps, step].slice(-UNDO_MAX)
+  }
+  if (options.toast) showToast(options.toast, step.id)
+  else tell()
+  return step
+}
+
+async function run(step: UndoStep): Promise<boolean> {
+  const handler = handlers.get(step.place)
+  if (!handler) return false
+  steps = steps.filter((s) => s.id !== step.id)
+  try {
+    await handler(step.data)
+    showToast(`Undone: ${step.label}`)
+  } catch (err) {
+    showToast(`Could not undo ${step.label}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  return true
+}
+
+/** Takes back the latest step at `place`, if the page there can; false when there is none. */
+export function undoLast(place: string): Promise<boolean> {
+  const step = steps.findLast((s) => s.place === place)
+  return step ? run(step) : Promise.resolve(false)
+}
+
+/** Takes back one step (the toast's Undo), if it is still there. */
+export function undoStep(id: number): Promise<boolean> {
+  const step = steps.find((s) => s.id === id)
+  return step ? run(step) : Promise.resolve(false)
+}
+
+/** Whether `place` has a step to take back. */
+export const canUndo = (place: string): boolean => steps.some((s) => s.place === place)
+
+/** Drops the steps `keep` refuses (a screen's own state gone with it). */
+export function forgetUndo(keep: (step: UndoStep) => boolean): void {
+  const kept = steps.filter(keep)
+  if (kept.length === steps.length) return
+  steps = kept
+  tell()
+}
+
+export function dismissToast(id: number): void {
+  if (toast?.id !== id) return
+  toast = null
+  tell()
+}
+
+/** A note in the toast with no step to take back ("Saved “Clutch threes”"). */
+export const noteInToast = (text: string): void => showToast(text)
+
+/**
+ * The page at `place` puts its own steps back: the handler it registers is the one on screen now, so
+ * a step pushed by an earlier render, or an earlier build of the screen, is applied to the board as it
+ * stands.
+ */
+export function useUndoHandler(place: string, handler: Handler): void {
+  const latest = useRef(handler)
+  useEffect(() => {
+    latest.current = handler
+  })
+  useEffect(() => {
+    const h: Handler = (data) => latest.current(data)
+    handlers.set(place, h)
+    return () => {
+      if (handlers.get(place) === h) handlers.delete(place)
+    }
+  }, [place])
+}
+
+const subscribe = (h: () => void): (() => void) => {
+  heard.add(h)
+  return () => heard.delete(h)
+}
+
+export const useUndoToast = (): UndoToast | null =>
+  useSyncExternalStore(
+    subscribe,
+    () => toast,
+    () => null
+  )
+
+const NOT_TEXT = new Set([
+  'button',
+  'checkbox',
+  'radio',
+  'range',
+  'color',
+  'file',
+  'submit',
+  'reset'
+])
+
+/** A field with its own undo: Ctrl+Z there is the field's (D59, the manager's ruling for T1915). */
+export function hasOwnUndo(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true
+  return target instanceof HTMLInputElement && !NOT_TEXT.has(target.type)
+}
+
+/** For tests: an empty stack, no toast, and a clock to set. */
+export function resetUndo(now?: () => number): void {
+  steps = []
+  toast = null
+  handlers.clear()
+  clock = now ?? (() => Date.now())
+  tell()
+}
+
+export const undoSteps = (): readonly UndoStep[] => steps

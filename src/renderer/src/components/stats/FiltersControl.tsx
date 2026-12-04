@@ -45,7 +45,10 @@ export function FiltersControl({
   mode,
   seasons,
   align = 'end',
-  onChange
+  onChange,
+  open,
+  onOpenChange,
+  trigger
 }: {
   /** Where the panel opens: the board's toolbar is at the right, the chart's at the left. */
   align?: 'start' | 'end'
@@ -56,6 +59,11 @@ export function FiltersControl({
   /** The seasons in scope: the value lists are the values held in them. */
   seasons: readonly number[]
   onChange: (filters: StatsFilter[]) => void
+  /** Held by the caller, so a condition's chip can open the panel too (the board's line, T1915). */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** The button that opens it, where not the toolbar's Filters button: a button that takes a ref. */
+  trigger?: React.ReactElement
 }): React.JSX.Element {
   const [search, setSearch] = useState('')
   const itemOf = useMemo(() => itemsByKey(items), [items])
@@ -67,17 +75,19 @@ export function FiltersControl({
   const finished = filters.filter(isComplete).length
 
   return (
-    <Popover.Root>
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger asChild>
-        <StatsButton title="Filter the rows by who they are or what they did">
-          <Filter className="size-3.5" />
-          Filters
-          {filters.length > 0 && (
-            <span className="font-mono text-[11px] text-fg-3" data-filter-count="">
-              {finished}
-            </span>
-          )}
-        </StatsButton>
+        {trigger ?? (
+          <StatsButton title="Filter the rows by who they are or what they did">
+            <Filter className="size-3.5" />
+            Filters
+            {filters.length > 0 && (
+              <span className="font-mono text-[11px] text-fg-3" data-filter-count="">
+                {finished}
+              </span>
+            )}
+          </StatsButton>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

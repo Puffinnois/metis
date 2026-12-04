@@ -44,6 +44,7 @@ export function ScopeBar({
   entity = 'player',
   labelled = false,
   seasonOnly = false,
+  withSeason = true,
   onChange
 }: {
   scope: StatsScope
@@ -54,6 +55,8 @@ export function ScopeBar({
   labelled?: boolean
   /** The season alone, for a screen the type and range do not change (the published standings). */
   seasonOnly?: boolean
+  /** The season's own select; off where the season is a control of its own (the board's line). */
+  withSeason?: boolean
   onChange: (scope: StatsScope) => void
 }): React.JSX.Element {
   const season = seasonOf(seasons, scope.season)
@@ -73,14 +76,16 @@ export function ScopeBar({
         labelled ? 'gap-2.5' : 'gap-1.5'
       )}
     >
-      {labelled && <Label>Season</Label>}
-      <StatsSelect
-        className={SELECT}
-        title="Season"
-        value={scope.season}
-        options={seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
-        onChange={(s) => onChange(moveToSeason(scope, s, seasons))}
-      />
+      {withSeason && labelled && <Label>Season</Label>}
+      {withSeason && (
+        <StatsSelect
+          className={SELECT}
+          title="Season"
+          value={scope.season}
+          options={seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
+          onChange={(s) => onChange(moveToSeason(scope, s, seasons))}
+        />
+      )}
       {!seasonOnly && labelled && <Label>Season type</Label>}
       {!seasonOnly && (
         <StatsSelect

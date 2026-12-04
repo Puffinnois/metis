@@ -55,6 +55,7 @@ import { StatsFavourites } from '@/screens/stats/StatsFavourites'
 import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
+import { UndoToast } from '@/components/UndoToast'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
 import { StatsStandings } from '@/screens/stats/StatsStandings'
 import { StatsTeam } from '@/screens/stats/StatsTeam'
@@ -308,7 +309,7 @@ export function StatsApp({
   const boardEntity = screen === 'players' ? 'player' : screen === 'teams' ? 'team' : null
   const ownBoard = boardEntity
     ? (store.onScreen.get(onScreenKey(screen, league, 'board')) as
-        { nonce: number | null; board: LeaderboardBoard } | null | undefined)
+        { nonce: number | null; board: LeaderboardBoard; view?: number | null } | null | undefined)
     : null
   const openedBoard = open && open.board.entity === boardEntity ? open : null
   // As the leaderboard picks it: its own while it is the one opened, else the one opened.
@@ -318,11 +319,19 @@ export function StatsApp({
       : (openedBoard?.board ?? null)
     : null
   const boardKey = boardOnScreen ? JSON.stringify(boardOnScreen) : null
+  // The saved view that board stands for (T1915), so it comes back knowing whether it was changed.
+  const viewOnScreen = boardEntity
+    ? ownBoard && ownBoard.nonce === (openedBoard?.nonce ?? null)
+      ? (ownBoard.view ?? null)
+      : (openedBoard?.view ?? null)
+    : null
   // The last board seen, whichever screen is on show: the place keeps it (D59).
   const [lastBoard, setLastBoard] = useState<string | null>(
     kept.open ? JSON.stringify(kept.open.board) : null
   )
+  const [lastView, setLastView] = useState<number | null>(kept.open?.view ?? null)
   if (boardKey !== null && boardKey !== lastBoard) setLastBoard(boardKey)
+  if (boardKey !== null && viewOnScreen !== lastView) setLastView(viewOnScreen)
 
   // What each page shows, in words, for the trail and Back's list; a player's and a game's from the page.
   const [titles, setTitles] = useState<Record<string, string>>({})
@@ -512,7 +521,8 @@ export function StatsApp({
     playerTab,
     teamTab,
     exploreTab,
-    board: lastBoard === null ? null : (JSON.parse(lastBoard) as LeaderboardBoard)
+    board: lastBoard === null ? null : (JSON.parse(lastBoard) as LeaderboardBoard),
+    view: lastBoard === null ? null : lastView
   }
   const placeKey = JSON.stringify(place)
   // The place as restored, while it could not be checked (the league's data unreadable for now): kept
@@ -640,14 +650,23 @@ export function StatsApp({
       rowId
     )
   }
-  const openView = (v: StatsView): void => openBoard(normalizeBoard(v.board, data.byId), null)
-  const saveView = async (name: string, board: LeaderboardBoard): Promise<void> => {
+  const openView = (v: StatsView): void => {
+    setOpen((o) => ({
+      board: normalizeBoard(v.board, data.byId),
+      selected: null,
+      nonce: (o?.nonce ?? 0) + 1,
+      view: v.id
+    }))
+    setScreen(v.board.entity === 'player' ? 'players' : 'teams')
+  }
+  const saveView = async (name: string, board: LeaderboardBoard): Promise<StatsView> => {
     const saved = await api.stats.saveView(league, name, board)
     setViews((vs) =>
       [...vs.filter((v) => v.id !== saved.id), saved].sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
       )
     )
+    return saved
   }
   const deleteView = async (view: StatsView): Promise<void> => {
     await api.stats.deleteView(league, view.id)
@@ -687,6 +706,8 @@ export function StatsApp({
       <PageTitleContext.Provider value={putTitle}>
         <div className="flex h-full flex-col bg-paper text-fg">
           <FirstRunLeagues />
+          {/* Ctrl+Z and its toast (D59): the steps of the page on show. */}
+          <UndoToast place={`${screen}|${league}`} />
           <StatsNav
             current={screen}
             onNavigate={(to) => {
