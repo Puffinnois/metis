@@ -216,6 +216,18 @@ describe('the peek opens on Space and never steals the focus', () => {
     )
   })
 
+  it('closes on a press on its name, and lets the press through', async () => {
+    const { row, name, onRow } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByRole('dialog')
+    fireEvent.pointerDown(name, { pointerType: 'mouse', button: 0 })
+    fireEvent.pointerUp(name, { pointerType: 'mouse', button: 0 })
+    fireEvent.click(name)
+    expect(card()).toBeNull()
+    expect(onRow).toHaveBeenCalledTimes(1)
+  })
+
   it('Space again closes it', async () => {
     const { row } = draw()
     row.focus()

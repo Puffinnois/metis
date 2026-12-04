@@ -361,9 +361,8 @@ function PeekCard({
             }
           }}
           // The row's own name is not outside: leaving it for the card, or back, keeps the card.
-          onPointerDownOutside={(e) => {
-            if (anchor.contains(e.target as Node)) e.preventDefault()
-          }}
+          // A press anywhere outside, its own name included, closes the card and goes on to do what it
+          // does: the card is not modal, so the press reaches the name, which acts on it (T1909).
           onPointerEnter={stay}
           onPointerLeave={() => via === 'pointer' && leave()}
           className="z-50 w-[320px] max-w-[calc(100vw-16px)] outline-none"
