@@ -240,8 +240,8 @@ describe('StatsTrends', () => {
         [2012, 2013, 2014],
         [2015, 2016],
         [2012, 2013],
-        [2014],
-        [2015, 2016]
+        [2014]
+        // [2015, 2016] again is not asked twice: the renderer keeps what it read (T1909).
       ])
     )
     const rows = within(await screen.findByRole('table', { name: 'Seasons' })).getAllByRole('row')

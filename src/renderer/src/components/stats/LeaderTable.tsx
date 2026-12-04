@@ -22,6 +22,9 @@ import type {
   StatsRow,
   StatsTeam
 } from '@shared/stats/types'
+import { onPress } from '@/lib/press'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 
 // A shaded cell takes the full ink: the second ink falls under 4.5:1 on the deepest dark shades.
 const HEAT: Record<Heat, string> = {
@@ -126,6 +129,25 @@ export function LeaderTable({
 
   const nameSorted = board.sort.by === 'name'
   const favourites = useFavourites()
+  const screenLeague = useLeague().id
+  // A name's press opens its page and its rest reads it ahead: both want the press, so they share it.
+  const nameLink = (
+    id: string,
+    open: () => void
+  ): React.ButtonHTMLAttributes<HTMLButtonElement> & { 'data-link'?: string } => {
+    const rest = linkRest({ kind: board.entity, id, league: league ?? screenLeague })
+    const press = onPress<HTMLButtonElement>(open, { stop: true })
+    return {
+      'data-link': rest['data-link'],
+      onPointerMove: rest.onPointerMove,
+      onPointerLeave: rest.onPointerLeave,
+      onPointerDown: (e) => {
+        rest.onPointerDown()
+        press.onPointerDown(e)
+      },
+      onClick: press.onClick
+    }
+  }
   return (
     <table className="min-w-full border-separate border-spacing-0">
       <thead>
@@ -156,7 +178,7 @@ export function LeaderTable({
               <span>#</span>
               <button
                 type="button"
-                onClick={() => onSort('name')}
+                {...onPress(() => onSort('name'))}
                 className={cn(
                   'cursor-pointer justify-self-start uppercase',
                   nameSorted ? 'font-semibold text-fg' : 'hover:text-fg'
@@ -184,7 +206,7 @@ export function LeaderTable({
                 key={id}
                 data-metric-head={id}
                 aria-sort={on ? (board.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                onClick={() => onSort(id)}
+                {...onPress(() => onSort(id))}
                 className={cn(
                   'sticky top-6 z-[2] h-7 cursor-pointer border-b border-fg-3 px-2 text-right align-middle font-mono text-[11px] leading-none whitespace-nowrap',
                   // The sorted head's tint is translucent: painted over the panel, so the rows scrolling
@@ -234,7 +256,7 @@ export function LeaderTable({
               key={r.id}
               ref={isSel ? selectedRef : undefined}
               aria-selected={isSel}
-              onClick={() => onSelect(r.id)}
+              {...onPress(() => onSelect(r.id))}
               className={cn(
                 'group/fav cursor-default',
                 isSel ? 'bg-sel' : 'bg-panel hover:bg-hover'
@@ -276,10 +298,7 @@ export function LeaderTable({
                       <button
                         type="button"
                         title={`Open ${r.name}’s dashboard`}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onOpen(r.id)
-                        }}
+                        {...nameLink(r.id, () => onOpen(r.id))}
                         className="cursor-pointer truncate text-left text-[13px] leading-[1.1] font-medium hover:text-cobalt"
                       >
                         {r.name}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { forgetKept } from '@/lib/stats/kept'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
 import type {
@@ -330,6 +331,8 @@ describe('the games screen', () => {
     expect(label('away')).toBe('LAL')
     expect(document.querySelector('[data-neutral]')).toBeNull()
     cleanup()
+    // The game's page was read and kept (T1909): the mock's new answer needs a store emptied.
+    forgetKept()
     withElo(false)
     await openGames()
     await screen.findByRole('table', { name: 'BOS box score' })
@@ -337,6 +340,7 @@ describe('the games screen', () => {
     expect(label('away')).toBe('Away · LAL')
     expect(document.querySelector('[data-neutral]')).toBeNull()
     cleanup()
+    forgetKept()
     withElo(true)
     await openGames()
     expect((await screen.findByText('Neutral site')).dataset.neutral).toBe('')

@@ -42,6 +42,8 @@ import { TeamChooser } from '@/components/stats/TeamChooser'
 import { teamChoices } from '@/lib/stats/teamSearch'
 import { Z_SCORE_HELP } from '@/lib/stats/zScores'
 import { cn } from '@/lib/utils'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 import type { Entity, StatsResult } from '@shared/stats/types'
 
 /** A comparison is about these three: never another set's numbers while their own load. */
@@ -320,6 +322,7 @@ function SlotCard({
   onOpen: () => void
   what: string
 }): React.JSX.Element {
+  const league = useLeague().id
   const search = (placeholder: string): React.JSX.Element => {
     const label = `${id ? 'Replace' : 'Add'} the ${ORDINAL[slot]} ${what}`
     return entity === 'team' ? (
@@ -396,6 +399,7 @@ function SlotCard({
       </div>
       <button
         type="button"
+        {...linkRest({ kind: entity, id, league })}
         onClick={onOpen}
         title={entity === 'team' ? 'Open the team dashboard' : 'Open the player dashboard'}
         className="flex min-w-0 cursor-pointer text-left text-[22px] leading-[1.1] font-bold tracking-[-0.03em] hover:text-cobalt"

@@ -8,6 +8,7 @@ import {
   type StandingsTable
 } from '@/lib/stats/standings'
 import { cn } from '@/lib/utils'
+import { linkRest } from '@/lib/linkRest'
 import type { LeagueId } from '@shared/leagues'
 
 /** Columns set in the heavier weight: the order the table is read by, and the margin. */
@@ -107,6 +108,7 @@ export function StandingsCard({
               type="button"
               role="row"
               title={`Open the ${r.name}`}
+              {...linkRest({ kind: 'team', id: r.teamId, league })}
               onClick={() => onOpen(r.teamId)}
               className={cn(
                 'grid h-[31px] w-full cursor-pointer items-center gap-x-3 px-3 text-left hover:bg-hover',

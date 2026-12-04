@@ -23,14 +23,28 @@ export function isRescaled(f: ValueFormat, mode: BoardMode): boolean {
  * rescaled total to one decimal at least, a real minus sign. A rate less the league's
  * (`relative: 'difference'`) is a difference in percentage points, signed: "+5.5 pts".
  */
+/**
+ * One formatter per number of decimals, made once: `toLocaleString` with options builds a new one on
+ * every call, which was most of the time a page took to draw its figures (T1909).
+ */
+const formatters = new Map<number, Intl.NumberFormat>()
+function formatter(decimals: number): Intl.NumberFormat {
+  let f = formatters.get(decimals)
+  if (!f) {
+    f = new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals
+    })
+    formatters.set(decimals, f)
+  }
+  return f
+}
+
 export function fmtStat(value: number | null, f: ValueFormat, mode: BoardMode = 'raw'): string {
   if (value === null || !Number.isFinite(value)) return '—'
   const decimals = isRescaled(f, mode) ? Math.max(1, f.decimals) : f.decimals
   const shown = f.unit === 'pct' ? value * 100 : value
-  let text = Math.abs(shown).toLocaleString('en-US', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals
-  })
+  let text = formatter(decimals).format(Math.abs(shown))
   const zero = Number(Math.abs(shown).toFixed(decimals)) === 0
   if (f.relative === 'difference' && f.unit === 'pct') {
     return `${zero ? '' : shown < 0 ? MINUS : '+'}${text} pts`
