@@ -390,6 +390,33 @@ describe('going back to a page as it was left (T1914)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Games' }))
     await waitFor(() => expect(main.scrollTop).toBe(0))
   })
+
+  it('keeps restoring after the shell is told the page is open, until the rows arrive', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    let height = 0
+    const tall = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => height
+    })
+    onTestFinished(() => {
+      if (tall) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', tall)
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+    })
+    const onLocation = vi.fn()
+    const { rerender } = render(<FocusedApp focus={null} onLocation={onLocation} />)
+    const main = document.querySelector('main')!
+    rerender(
+      <FocusedApp
+        focus={at({ screen: 'standings', scroll: { main: 300 } }, 1)}
+        onLocation={onLocation}
+      />
+    )
+    // App clears the focus once the page is open (onFocused), before the page's rows are in.
+    rerender(<FocusedApp focus={null} onLocation={onLocation} />)
+    height = 2000
+    await waitFor(() => expect(main.scrollTop).toBe(300))
+  })
 })
 
 describe('keeping where the league was left (D59)', () => {

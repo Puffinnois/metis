@@ -365,6 +365,7 @@ export function StatsApp({
   const settling = useRef(false)
   const shownPage = useRef<string | null>(null)
   const appliedFocus = useRef<number | null>(null)
+  const restoreRun = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     const replace = fellBack !== reportedFallback.current
     reportedFallback.current = fellBack
@@ -409,6 +410,9 @@ export function StatsApp({
     if (!changed && !asked) return
     const el = main.current
     if (!el) return
+    // A restore still trying belongs to the page before: this page supersedes it.
+    restoreRun.current?.()
+    restoreRun.current = null
     settling.current = true
     const panels = (): HTMLElement[] => [
       el,
@@ -454,9 +458,12 @@ export function StatsApp({
     el.addEventListener('wheel', stop, { passive: true })
     el.addEventListener('pointerdown', stop)
     window.addEventListener('keydown', onKey)
+    // Kept outside the effect's cleanup: the focus clearing a moment later re-runs this effect, and
+    // must not cancel the restore it started.
+    restoreRun.current = stop
     step()
-    return stop
   }, [pageKey, focus, focused])
+  useEffect(() => () => restoreRun.current?.(), [])
 
   // The reader's scrolling, kept with the page: the page itself and any panel marked to keep its own.
   useEffect(() => {
