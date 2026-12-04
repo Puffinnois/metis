@@ -27,7 +27,7 @@ import type { StatsGame } from '@shared/stats/types'
 export const READ_MAX = 12
 
 /** A card's least width and the gap between cards, in pixels: the grid's and `cardsThatFit`'s. */
-const CARD_MIN = 250
+const CARD_MIN = 300
 const CARD_GAP = 12
 
 /** One Tab stop each, with the ring the app's other controls show. */
@@ -43,6 +43,10 @@ const typeTag = (g: StatsGame): string =>
  * next game, each player's last game line, every name and game one step from its page. Its reads start
  * after the home's first frame and run beside the boards' (each read its own connection in the worker),
  * so the boards never wait on it; the cards keep their room while they load, so nothing moves.
+ *
+ * The row lists the favourites as they were when the home opened: a star taken away on a card leaves
+ * the card where it is with its star empty, as on any board row, and pressing it again stars them back.
+ * Nothing moves under the pointer and nothing is read; the card leaves the next time the home opens.
  */
 export function HomeFavourites({
   league,
@@ -55,11 +59,22 @@ export function HomeFavourites({
   version: string | null
   onOpenPage?: (to: NavLocation) => void
 }): React.JSX.Element | null {
-  const { all, ready } = useFavourites()
+  const { all, ready, isFavourite } = useFavourites()
   const mine = useMemo(() => rowOrder(all[league] ?? []), [all, league])
+  // The list the row was opened with, for this league; taken again only while it is empty, so a first
+  // favourite starred on a board shows here at once.
+  const [held, setHeld] = useState<{ league: LeagueId; list: Favourite[] } | null>(null)
+  const take =
+    ready &&
+    (held === null || held.league !== league || (held.list.length === 0 && held.list !== mine))
+  if (take) setHeld({ league, list: mine })
+  const list = useMemo(
+    () => (!take && held ? held.list : ready ? mine : []),
+    [take, held, ready, mine]
+  )
   // The row's width, measured before the first paint and on every resize: it shows the cards that fit
   // in one row, so it is never taller than one card.
-  const hasRow = ready && mine.length > 0
+  const hasRow = ready && list.length > 0
   const gridRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -83,7 +98,7 @@ export function HomeFavourites({
       if (timer) clearTimeout(timer)
     }
   }, [])
-  const read = useMemo(() => mine.slice(0, READ_MAX), [mine])
+  const read = useMemo(() => list.slice(0, READ_MAX), [list])
   const section = useFavouritesSection(
     league,
     read,
@@ -98,21 +113,26 @@ export function HomeFavourites({
   if (!ready) return null
   const name = leagueOf(league).name
   const open = (to: NavLocation): void => onOpenPage?.(to)
-  if (mine.length === 0) {
+  if (list.length === 0) {
     return (
       <p
         data-home-favourites="empty"
         className="m-0 flex items-center gap-1.5 px-8 pt-4 text-[13px] text-fg-2"
       >
         No {name} favourites yet. Star a team or a player with
-        <Star aria-label="the star" className="size-3.5 text-fg-3" strokeWidth={2} />
+        <Star role="img" aria-label="the star" className="size-3.5 text-fg-3" strokeWidth={2} />
         beside their name, on any board or page, to follow them here.
       </p>
     )
   }
-  const cols = cardsThatFit(width, read.length, CARD_MIN, CARD_GAP)
+  // As many columns as the width holds, whatever the number of cards: a single card keeps a card's width.
+  const cols = cardsThatFit(width, READ_MAX, CARD_MIN, CARD_GAP)
   const shown = read.slice(0, cols)
-  const latest = section.through !== null && section.season?.season === season
+  // The link counts the favourites whenever some are not on a starred card: more than fit, or a card's
+  // star taken away (its count follows at once).
+  const starredShown = shown.filter((f) => isFavourite(f.kind, f.id)).length
+  const current = section.season !== null && section.season.season === section.latest
+  const latest = section.through !== null && current
   return (
     <section
       aria-label="Your favourites"
@@ -138,7 +158,7 @@ export function HomeFavourites({
             focusRing
           )}
         >
-          {mine.length > shown.length ? `All ${mine.length} favourites →` : 'All favourites →'}
+          {mine.length > starredShown ? `All ${mine.length} favourites →` : 'All favourites →'}
         </button>
       </div>
       <div
@@ -271,7 +291,7 @@ function GameLink({
   return (
     <button
       type="button"
-      title={`Open this game, ${fmtDate(game.date)}`}
+      title={`Open this game: ${typeTag(game)}${fmtDate(game.date)}, ${words}`}
       aria-label={`${typeTag(game)}${fmtDate(game.date)}: ${words}`}
       data-open-game={game.id}
       onClick={() =>
@@ -295,7 +315,7 @@ function GameLink({
           {result}
         </span>
       )}
-      <span className="truncate font-mono">{result ? words.slice(2) : words}</span>
+      <span className="truncate tabular-nums">{result ? words.slice(2) : words}</span>
     </button>
   )
 }
@@ -311,8 +331,10 @@ function TeamCard({
 }): React.JSX.Element {
   const vars = useTeamVars(section, fav.id)
   const team = section.season?.teams.find((t) => t.id === fav.id)
-  const c = teamCard(fav.id, section.games, section.through)
-  const label = section.season ? sectionSeason(section.league, section.season.season) : ''
+  // A season that is not the latest held is over: no next game to look for.
+  const current = section.season !== null && section.season.season === section.latest
+  const c = teamCard(fav.id, section.games, section.through, current)
+  const label = section.season ? sectionSeason(section.league, section.season.season) : null
   return (
     <Shell
       kind="team"
@@ -341,18 +363,34 @@ function TeamCard({
       }
     >
       {c.last && c.lastWords ? (
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0">
           <GameLink game={c.last} words={c.lastWords} open={open} league={section.league} />
-          <span className="text-[12px] whitespace-nowrap text-fg-2" data-record="">
-            {c.record}
-          </span>
         </span>
       ) : (
-        <span className="text-[12px] text-fg-2">No game played in {label}</span>
+        <span className="text-[12px] text-fg-2">
+          {label ? `No game played in ${label}` : 'No game in the data'}
+        </span>
       )}
-      <span className="truncate text-[12px] text-fg-2" data-next="">
-        {c.next ? `Next: ${typeTag(c.next)}${c.nextWords}` : 'No next game on the schedule'}
-      </span>
+      {/* The record and the next game share the third line, so the dated result has the second. */}
+      {(c.record || current) && (
+        <span className="truncate text-[12px] text-fg-2">
+          {c.record && (
+            <span className="font-semibold text-fg" data-record="">
+              {c.record}
+            </span>
+          )}
+          {c.record && current && ' · '}
+          {current && (
+            <span data-next="">
+              {c.pending
+                ? `${typeTag(c.pending)}${c.pendingWords}: not in the data yet`
+                : c.next
+                  ? `Next: ${typeTag(c.next)}${c.nextWords}`
+                  : 'No next game on the schedule'}
+            </span>
+          )}
+        </span>
+      )}
     </Shell>
   )
 }
@@ -370,7 +408,15 @@ function PlayerCard({
   const teamId = c.kind === 'none' ? null : c.team
   const vars = useTeamVars(section, teamId)
   const team = teamId ? section.season?.teams.find((t) => t.id === teamId) : undefined
-  const label = section.season ? sectionSeason(section.league, section.season.season) : ''
+  const label = section.season ? sectionSeason(section.league, section.season.season) : null
+  const lineText =
+    c.kind === 'played'
+      ? c.line
+      : c.kind === 'nobox'
+        ? 'Box score not in the data yet'
+        : c.kind === 'dnp'
+          ? `Did not play${c.reason ? ` · ${c.reason}` : ''}`
+          : ''
   return (
     <Shell
       kind="player"
@@ -408,15 +454,23 @@ function PlayerCard({
       }
     >
       {c.kind === 'none' ? (
-        <span className="text-[12px] text-fg-2">No game in {label}</span>
+        <span className="text-[12px] text-fg-2">
+          {label ? `No game in ${label}` : 'No game in the data'}
+        </span>
       ) : (
         <>
-          <span className="truncate font-mono text-[12.5px] font-semibold" data-line="">
-            {c.kind === 'played'
-              ? c.line
-              : c.kind === 'nobox'
-                ? 'No box score for this game'
-                : `Did not play${c.reason ? ` · ${c.reason}` : ''}`}
+          {/* A line in the box score's figures; a state in words, whole in its title where cut. */}
+          <span
+            className={cn(
+              'truncate',
+              c.kind === 'played'
+                ? 'font-mono text-[12.5px] font-semibold'
+                : 'text-[12px] font-semibold text-fg-2'
+            )}
+            data-line=""
+            title={lineText}
+          >
+            {lineText}
           </span>
           <span className="flex min-w-0">
             <GameLink

@@ -46,6 +46,12 @@ export interface SectionData {
   known: Set<string>
   /** How long the section's reads took, for the measurement. */
   ms: number | null
+  /** The latest season the league holds: a section of another season is over. */
+  latest: number | null
+  /** The league's tables' build time as the section's own status read gave it. */
+  builtAt: string | null
+  /** The data version the screen gave when the read started. */
+  asked: number | string | null
 }
 
 const empty = (league: LeagueId): SectionData => ({
@@ -60,7 +66,10 @@ const empty = (league: LeagueId): SectionData => ({
   teams: new Map(),
   days: [],
   known: new Set(),
-  ms: null
+  ms: null,
+  latest: null,
+  builtAt: null,
+  asked: null
 })
 
 const merge = (results: StatsResult[]): StatsResult | null =>
@@ -73,9 +82,11 @@ const merge = (results: StatsResult[]): StatsResult | null =>
     : null
 
 /**
- * Sections read with `keep`, by their key (league, ids, data version, season), so a screen opened
- * again shows what was read at once and reads nothing (D58: what was read is kept for the way back).
- * A refresh changes the data version, and so the key. The last few only.
+ * Sections read with `keep`, by their key (league, ids, season), so a screen opened again shows what
+ * was read at once and reads nothing (D58: what was read is kept for the way back). The last few only.
+ * A kept section is read again when the screen's data version is new to it: neither the build time
+ * its own status read gave, nor the version the screen gave when it was read. So a league switch,
+ * whose screen still gives the old league's version for a moment, reads once, not twice.
  */
 const kept = new Map<string, SectionData>()
 const KEEP = 8
@@ -104,10 +115,18 @@ export function useFavouritesSection(
     () => favourites.filter((f) => f.kind === 'team').map((f) => f.id),
     [favourites]
   )
-  const key = `${league}|${players.join(',')}|${teams.join(',')}|${version}|${seasonWanted ?? ''}`
-  const fromKept = keep ? kept.get(key) : undefined
+  const base = `${league}|${players.join(',')}|${teams.join(',')}|${seasonWanted ?? ''}`
+  const key = keep ? base : `${base}|${version}`
+  const current = held && held.key === key ? held.data : keep ? kept.get(key) : undefined
+  const stale =
+    current !== undefined &&
+    current.status === 'ready' &&
+    version !== null &&
+    version !== current.builtAt &&
+    version !== current.asked
+  const needsRead = !keep || current === undefined || stale
   useEffect(() => {
-    if (!enabled || fromKept) return
+    if (!enabled || !needsRead) return
     let alive = true
     const started = performance.now()
     void (async () => {
@@ -122,7 +141,13 @@ export function useFavouritesSection(
           if (alive)
             setHeld({
               key,
-              data: { ...empty(league), status: 'ready', through: status.through?.date ?? null }
+              data: {
+                ...empty(league),
+                status: 'ready',
+                through: status.through?.date ?? null,
+                builtAt: status.builtAt ?? null,
+                asked: version
+              }
             })
           return
         }
@@ -157,7 +182,10 @@ export function useFavouritesSection(
           teams: teamLogs,
           days: favouriteDays(playerLogs, teams, games),
           known,
-          ms: Math.round(performance.now() - started)
+          ms: Math.round(performance.now() - started),
+          latest: seasons[0]?.season ?? null,
+          builtAt: status.builtAt ?? null,
+          asked: version
         }
         if (keep) {
           kept.delete(key)
@@ -174,11 +202,12 @@ export function useFavouritesSection(
     return () => {
       alive = false
     }
-    // `key` holds the league, the ids, the version and the season asked for.
+    // `key` holds the league, the ids and the season asked for, and the version where nothing is kept.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled])
-  // A read for other ids or another league shows as loading until it answers.
-  return held && held.key === key ? held.data : (fromKept ?? empty(league))
+  }, [key, enabled, needsRead])
+  // A read for other ids or another league shows as loading until it answers; a kept section read
+  // again for a refresh stays on screen meanwhile.
+  return current ?? empty(league)
 }
 
 /** The top scorer of each favourite team's game on the day, read once the day is known. */

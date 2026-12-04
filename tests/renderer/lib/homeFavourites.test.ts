@@ -64,11 +64,11 @@ describe('the home’s row of favourites (T1912)', () => {
   })
 
   it('fits the cards one row holds, never a second row', () => {
-    // Cards of at least 250 with gaps of 12: four need 1036.
-    expect(cardsThatFit(1036, 12)).toBe(4)
-    expect(cardsThatFit(1035, 12)).toBe(3)
-    expect(cardsThatFit(1300, 12)).toBe(5)
-    expect(cardsThatFit(1300, 2)).toBe(2)
+    // Cards of at least 300 with gaps of 12: four need 1236.
+    expect(cardsThatFit(1236, 12)).toBe(4)
+    expect(cardsThatFit(1235, 12)).toBe(3)
+    expect(cardsThatFit(1548, 12)).toBe(5)
+    expect(cardsThatFit(1548, 2)).toBe(2)
     expect(cardsThatFit(200, 12)).toBe(1)
     // Before the width is measured (the first render), every card read.
     expect(cardsThatFit(0, 12)).toBe(12)
@@ -109,6 +109,25 @@ describe('the home’s row of favourites (T1912)', () => {
     })
   })
 
+  it('never gives a next game dated on or before the data’s day: that one is not in the data yet', () => {
+    // The data runs to Nov 8: the game of Nov 7 has no result, a day behind or postponed.
+    const c = teamCard('10', GAMES, '2025-11-08')
+    expect(c.lastWords).toBe('L 101–120 @ MIN')
+    expect(c.pending?.id).toBe('g4')
+    expect(c.pendingWords).toBe('Nov 7 vs MIN')
+    expect(c.next?.id).toBe('g5')
+    // The data's own day counts as gone too.
+    expect(teamCard('10', GAMES, '2025-11-07').pending?.id).toBe('g4')
+    expect(teamCard('10', GAMES, '2025-11-06').pending).toBeNull()
+  })
+
+  it('gives a season that is not the latest held no next game and nothing pending', () => {
+    const c = teamCard('10', GAMES, '2025-11-06', false)
+    expect(c.lastWords).toBe('L 101–120 @ MIN')
+    expect(c.next).toBeNull()
+    expect(c.pending).toBeNull()
+  })
+
   it('says a team has no next game where the schedule holds none: the off-season', () => {
     const played = GAMES.filter((g) => g.played)
     const c = teamCard('10', played, '2025-11-06')
@@ -147,12 +166,13 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(c).toMatchObject({ kind: 'dnp', reason: 'Listed Out: injury or illness' })
   })
 
-  it('gives the last line the data holds when the team’s newest game has no box score yet', () => {
+  it('shows the team’s newest game even before its box score, never an older line as the latest', () => {
     const noBox = GAMES.map((g) => (g.id === 'g3' ? { ...g, hasBox: false } : g))
     const lines = [line('g2', '2025-11-03', { pts: 20, reb: 4, ast: 9 })]
     const c = playerCard(lines, noBox, '2025-11-06')
-    expect(c).toMatchObject({ kind: 'played', line: '20 PTS · 4 REB · 9 AST' })
-    expect(c.kind === 'played' && c.game.id).toBe('g2')
+    // The same game the team's card shows: its result, and no line until the box score is in.
+    expect(c.kind).toBe('nobox')
+    expect(c.kind === 'nobox' && c.game.id).toBe(teamCard('10', noBox, '2025-11-06').last?.id)
   })
 
   it('says no box score, never a blank line, when none of the team’s games has one', () => {

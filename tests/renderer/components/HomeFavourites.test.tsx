@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { HomeFavourites, READ_MAX } from '@/components/stats/HomeFavourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
@@ -97,14 +97,31 @@ const provider = (list: Favourite[]): Favourites => {
   }
 }
 
-/** A provider whose star really removes, as the app's does: the row follows without a reload. */
-function Live({ start }: { start: Favourite[] }): React.JSX.Element {
+/**
+ * A provider whose star really toggles, as the app's does: at once, then what the store answers. With
+ * `fails`, the store refuses the change and the star goes back, as `useFavouritesState` does.
+ */
+function Live({
+  start,
+  fails = false
+}: {
+  start: Favourite[]
+  fails?: boolean
+}): React.JSX.Element {
   const [list, setList] = useState(start)
   const value = {
     ...provider(list),
     isFavourite: (kind: string, id: string) => list.some((f) => f.kind === kind && f.id === id),
-    toggle: (kind: string, id: string) =>
-      setList((l) => l.filter((f) => !(f.kind === kind && f.id === id)))
+    toggle: (kind: string, id: string, name: string) => {
+      const before = list
+      const on = !list.some((f) => f.kind === kind && f.id === id)
+      setList(
+        on
+          ? [...list, fav(kind as 'player' | 'team', id, name)]
+          : list.filter((f) => !(f.kind === kind && f.id === id))
+      )
+      if (fails) setTimeout(() => setList(before), 0)
+    }
   } as Favourites
   return (
     <FavouritesContext.Provider value={value}>
@@ -214,8 +231,15 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(within(card).getByText('No game in 2025-26')).toBeTruthy()
   })
 
+  it('says “No game in the data” where the league holds no season', async () => {
+    vi.mocked(api.stats.seasons).mockResolvedValue([])
+    draw([fav('player', '9', 'Long Retired')])
+    const card = await screen.findByRole('article', { name: 'Long Retired' })
+    expect(within(card).getByText('No game in the data')).toBeTruthy()
+  })
+
   it('shows the cards one row holds, in the Favourites page’s order, and the rest one step away', async () => {
-    widthOf(1036)
+    widthOf(1236)
     const twelve = Array.from({ length: 12 }, (_, i) =>
       i < 2
         ? fav('team', String(10 + i * 10), i ? 'Los Angeles Lakers' : 'Boston Celtics')
@@ -237,17 +261,133 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(READ_MAX).toBeGreaterThanOrEqual(cards.length)
   })
 
-  it('lets the card’s star remove the favourite, the row following; the last leaves the empty line', async () => {
-    render(
-      <Live start={[fav('team', '10', 'Boston Celtics'), fav('player', '1', 'Jayson Tatum')]} />
-    )
-    const player = await screen.findByRole('article', { name: 'Jayson Tatum' })
-    fireEvent.click(within(player).getByRole('button', { name: /Remove Jayson Tatum/ }))
-    expect(screen.queryByRole('article', { name: 'Jayson Tatum' })).toBeNull()
-    const team = await screen.findByRole('article', { name: 'Boston Celtics' })
-    fireEvent.click(within(team).getByRole('button', { name: /Remove Boston Celtics/ }))
-    expect(screen.queryByRole('article')).toBeNull()
+  it('leaves a card where it is when its star is taken away, as a board row does; nothing is read', async () => {
+    widthOf(1236)
+    const five = [
+      fav('team', '10', 'Boston Celtics'),
+      ...['1', '2', '3', '4'].map((id) => fav('player', id, `Player ${id}`))
+    ]
+    render(<Live start={five} />)
+    await screen.findByRole('article', { name: 'Player 1' })
+    const reads = vi.mocked(api.stats.games).mock.calls.length
+    expect(screen.getByRole('button', { name: 'All 5 favourites →' })).toBeTruthy()
+    const star = within(screen.getByRole('article', { name: 'Player 1' })).getByRole('button', {
+      name: /Remove Player 1/
+    })
+    star.focus()
+    fireEvent.click(star)
+    // The same tick: the cards are all there, in place, the star empty and still focused.
+    const names = screen.getAllByRole('article').map((c) => c.getAttribute('aria-label'))
+    expect(names).toEqual(['Player 1', 'Player 2', 'Player 3', 'Player 4'])
+    expect(star.getAttribute('aria-pressed')).toBe('false')
+    expect(document.activeElement).toBe(star)
+    expect(document.querySelector('[data-home-fav-placeholder]')).toBeNull()
+    // The link's count follows at once.
+    expect(screen.getByRole('button', { name: 'All 4 favourites →' })).toBeTruthy()
+    // Pressed again, they are starred back; still nothing read.
+    fireEvent.click(star)
+    expect(star.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'All 5 favourites →' })).toBeTruthy()
+    expect(vi.mocked(api.stats.games).mock.calls.length).toBe(reads)
+  })
+
+  it('keeps the last card too when its star is taken away; the home opened again has the empty line', async () => {
+    const one = [fav('team', '10', 'Boston Celtics')]
+    render(<Live start={one} />)
+    const card = await screen.findByRole('article', { name: 'Boston Celtics' })
+    fireEvent.click(within(card).getByRole('button', { name: /Remove Boston Celtics/ }))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+    cleanup()
+    draw([])
     expect(screen.getByText(/No NBA favourites yet/)).toBeTruthy()
+  })
+
+  it('fills the star again when the store refuses to take it away', async () => {
+    render(<Live start={[fav('team', '10', 'Boston Celtics')]} fails />)
+    const card = await screen.findByRole('article', { name: 'Boston Celtics' })
+    const star = within(card).getByRole('button', { name: /Remove Boston Celtics/ })
+    fireEvent.click(star)
+    expect(star.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => new Promise((r) => setTimeout(r, 5)))
+    expect(star.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+  })
+
+  it('fits the cards again when the window is resized', async () => {
+    let resized: (() => void) | null = null
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          resized = cb
+        }
+        observe = vi.fn()
+        disconnect = vi.fn()
+      }
+    )
+    widthOf(1236)
+    draw(Array.from({ length: 12 }, (_, i) => fav('player', String(100 + i), `Player ${i}`)))
+    expect(document.querySelectorAll('[data-home-fav-placeholder]')).toHaveLength(4)
+    widthOf(1548)
+    act(() => resized!())
+    expect(document.querySelectorAll('[data-home-fav-placeholder]')).toHaveLength(5)
+    widthOf(500)
+    act(() => resized!())
+    expect(document.querySelectorAll('[data-home-fav-placeholder]')).toHaveLength(1)
+    vi.unstubAllGlobals()
+  })
+
+  it('gives one card a card’s width, not the row’s', () => {
+    widthOf(1236)
+    draw([fav('team', '10', 'Boston Celtics')])
+    const grid = document.querySelector<HTMLElement>('[data-home-fav-cols]')!
+    expect(grid.dataset.homeFavCols).toBe('4')
+  })
+
+  it('says the season over an old season’s games, and gives them no next game', async () => {
+    const OLD: StatsSeason = { ...SEASON, season: 2020 }
+    vi.mocked(api.stats.seasons).mockResolvedValue([SEASON, OLD])
+    vi.mocked(api.stats.games).mockResolvedValue(GAMES.map((x) => ({ ...x, season: 2020 })))
+    render(
+      <FavouritesContext.Provider value={provider([fav('team', '10', 'Boston Celtics')])}>
+        <HomeFavourites league="nba" season={2020} version="v1" onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    const card = await screen.findByRole('article', { name: 'Boston Celtics' })
+    expect(screen.getByText('Last games of 2019-20')).toBeTruthy()
+    expect(screen.queryByText(/data through/)).toBeNull()
+    expect(card.querySelector('[data-next]')).toBeNull()
+  })
+
+  it('says a game dated on or before the data’s day is not in the data yet, never “Next”', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({ through: { date: '2025-11-06' } } as never)
+    draw([fav('team', '10', 'Boston Celtics')])
+    const card = await screen.findByRole('article', { name: 'Boston Celtics' })
+    expect(within(card).getByText('Nov 5 vs LAL: not in the data yet')).toBeTruthy()
+    expect(within(card).queryByText(/^Next:/)).toBeNull()
+  })
+
+  it('reads once on a league switch, though the screen still gives the old league’s version', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'nba-built'
+    } as never)
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    const { rerender } = render(at('wnba-built'))
+    await screen.findByRole('article', { name: 'Boston Celtics' })
+    rerender(at('nba-built'))
+    await act(async () => new Promise((r) => setTimeout(r, 5)))
+    expect(api.stats.games).toHaveBeenCalledTimes(1)
+    // A refresh of this league, a version new to the row: read again, the cards staying meanwhile.
+    rerender(at('nba-refreshed'))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+    await act(async () => new Promise((r) => setTimeout(r, 5)))
+    expect(api.stats.games).toHaveBeenCalledTimes(2)
   })
 
   it('says what failed when the favourites cannot be read', async () => {

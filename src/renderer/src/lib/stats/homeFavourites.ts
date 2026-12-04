@@ -39,15 +39,15 @@ const plays = (g: StatsGame, team: string): boolean => g.home.id === team || g.a
  * How many cards fit in one row of the given width: the row is never taller than one card. Each card
  * is at least `min` wide with `gap` between; at least one fits. A width not known yet (0) shows `n`.
  */
-export function cardsThatFit(width: number, n: number, min = 250, gap = 12): number {
+export function cardsThatFit(width: number, n: number, min = 300, gap = 12): number {
   if (width <= 0) return n
   return Math.max(1, Math.min(n, Math.floor((width + gap) / (min + gap))))
 }
 
 /**
- * The order of the row: the Favourites page's (players, then teams, each in the order they were
- * starred). Not by the day's state as the page also sorts, since that is known only once the row's
- * read answers, and the cards would change places under the reader.
+ * The order of the row: players, then teams, each in the order they were starred. The Favourites page
+ * groups them the same way but sorts each group by the day's state first; the row does not, since the
+ * state is known only once its read answers, and the cards would change places under the reader.
  */
 export function rowOrder(favourites: readonly Favourite[]): Favourite[] {
   const starred = (a: Favourite, b: Favourite): number => a.starredAt.localeCompare(b.starredAt)
@@ -58,19 +58,17 @@ export function rowOrder(favourites: readonly Favourite[]): Favourite[] {
 }
 
 /**
- * The team's last game played in the season, through the data's date where it has one; with `withBox`,
- * the last whose box score the data holds.
+ * The team's last game played in the season, through the data's date where it has one.
  */
 export function lastTeamGame(
   team: string | null,
   games: readonly StatsGame[],
-  through: string | null,
-  withBox = false
+  through: string | null
 ): StatsGame | null {
   if (team === null) return null
   let last: StatsGame | null = null
   for (const g of games) {
-    if (!g.played || !counts(g) || !plays(g, team) || (withBox && !g.hasBox)) continue
+    if (!g.played || !counts(g) || !plays(g, team)) continue
     if (through !== null && g.date > through) continue
     if (!last || g.date > last.date || (g.date === last.date && g.id > last.id)) last = g
   }
@@ -99,22 +97,48 @@ export interface TeamCardData {
   lastWords: string | null
   /** Wins and losses in the last game's season type, that game included. */
   record: string | null
+  /**
+   * A game after the last, dated on or before the data's day, with no result: one the data does not
+   * hold yet (the data a day behind) or one postponed and kept in the schedule. The latest such.
+   */
+  pending: StatsGame | null
+  /** "Dec 3 @ DET". */
+  pendingWords: string | null
+  /** The first game on the schedule after the data's day (and the last game's). */
   next: StatsGame | null
   /** "Fri, Dec 5 vs MIN"; null where the schedule holds no game after the last. */
   nextWords: string | null
 }
 
+/**
+ * A team's card. `current` is false for a season that is not the latest held: its schedule is over,
+ * so it has no next game and nothing pending.
+ */
 export function teamCard(
   team: string,
   games: readonly StatsGame[],
-  through: string | null
+  through: string | null,
+  current = true
 ): TeamCardData {
   const last = lastTeamGame(team, games, through)
-  const next = nextTeamGame(team, games, last?.date ?? through)
+  const lastDay = last?.date ?? null
+  // The later of the last game's day and the data's day: a game before either is not a next game.
+  const after = lastDay !== null && through !== null && through > lastDay ? through : lastDay
+  const next = current ? nextTeamGame(team, games, after ?? through) : null
+  let pending: StatsGame | null = null
+  if (current && through !== null) {
+    for (const g of games) {
+      if (g.played || !counts(g) || !plays(g, team) || g.date > through) continue
+      if (lastDay !== null && g.date <= lastDay) continue
+      if (!pending || g.date > pending.date) pending = g
+    }
+  }
   return {
     last,
     lastWords: last ? gameWords(last, team) : null,
     record: last ? recordAfter(team, last, games) : null,
+    pending,
+    pendingWords: pending ? `${monthDay(pending.date)} ${gameWords(pending, team)}` : null,
     next,
     nextWords: next ? `${shortDay(next.date)} ${gameWords(next, team)}` : null
   }
@@ -125,7 +149,7 @@ export type PlayerCardData =
   | { kind: 'played'; game: StatsGame; team: string | null; line: string }
   /** Their team's last game, which they did not play, with the injury report's reason if listed. */
   | { kind: 'dnp'; game: StatsGame; team: string | null; reason: string | null }
-  /** Their team's last game, played but with no box score in the data: no line to show. */
+  /** Their team's last game, played but with no box score in the data yet: no line to show. */
   | { kind: 'nobox'; game: StatsGame; team: string | null }
   /** No game of their own in the season: said plainly, never a blank line. */
   | { kind: 'none' }
@@ -145,8 +169,10 @@ export function lineWords(values: Record<string, number | null>): string {
 }
 
 /**
- * A player's last game: their team's last game through the data's date whose box score the data holds,
- * and their line in it or why there is none. The team is the one they were on that day (a traded player's new team).
+ * A player's last game: their team's last game through the data's date, the same game the team's card
+ * shows, and their line in it or why there is none. Where that game's box score is not in the data
+ * yet, the card says so rather than fall back to an older line, which would read as the latest. The
+ * team is the one of their latest game in the data (a traded player's new team, once they play for it).
  */
 export function playerCard(
   allLines: readonly GameLine[],
@@ -159,11 +185,8 @@ export function playerCard(
   const day = through ?? lines.at(-1)?.date ?? null
   if (day === null) return { kind: 'none' }
   const team = teamOn(lines, day)
-  const lastPlayed = lastTeamGame(team, games, through)
-  if (!lastPlayed) return { kind: 'none' }
-  // A game whose box score is not in the data yet has no line to give: the last that has one does.
-  const last = lastTeamGame(team, games, through, true)
-  if (!last) return { kind: 'nobox', game: lastPlayed, team }
+  const last = lastTeamGame(team, games, through)
+  if (!last) return { kind: 'none' }
   const state = playerState(lines, last.date, games)
   if (state.kind === 'played') {
     return { kind: 'played', game: state.game, team, line: lineWords(state.line.values) }
