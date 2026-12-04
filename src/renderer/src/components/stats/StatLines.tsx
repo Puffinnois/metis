@@ -1,7 +1,7 @@
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import type { SectionView, StatLine } from '@/lib/stats/dashboard'
 import { heatColor } from '@/lib/stats/format'
-import { barTone } from '@/lib/stats/pageTheme'
+import { barTone, BELOW_SAMPLE, belowSample } from '@/lib/stats/pageTheme'
 import { cn } from '@/lib/utils'
 
 /** A track, a fill to the percentile, the number in a pill. */
@@ -128,6 +128,15 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
             {line.rank ?? ''}
           </span>
         </>
+      ) : belowSample(line) ? (
+        // Under the sample: the value kept, an empty track in the bar's place, the reason on hover
+        // and once under the section.
+        <>
+          <div className="px-[13px]">
+            <EmptyTrack />
+          </div>
+          <span />
+        </>
       ) : line.info?.unranked && line.value !== '—' ? (
         // No percentile by design (`MetricDef.unranked`): no bar, the rank kept.
         <>
@@ -144,11 +153,37 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
           title={line.missing ?? undefined}
           className="col-span-2 min-w-0 truncate px-[13px] text-[11.5px] text-fg-3"
         >
-          {line.missing ??
-            (line.value !== '—' && !line.info?.unranked ? 'Below the qualifying sample' : '')}
+          {line.missing ?? ''}
         </span>
       )}
     </div>
+  )
+}
+
+/** The bar's track with no fill: a line under the qualifying sample, its reason on hover. */
+export function EmptyTrack(): React.JSX.Element {
+  return (
+    <span
+      title={BELOW_SAMPLE}
+      data-below-sample=""
+      className="block h-2.5 rounded-[5px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--line)]"
+    />
+  )
+}
+
+/** Said once under a strip or a section with any line under the sample. */
+export function BelowSampleNote({
+  lines,
+  className
+}: {
+  lines: readonly StatLine[]
+  className?: string
+}): React.JSX.Element | null {
+  if (!lines.some(belowSample)) return null
+  return (
+    <p className={cn('m-0 text-[11.5px] text-fg-3', className)}>
+      An empty track: {BELOW_SAMPLE.toLowerCase()}.
+    </p>
   )
 }
 
@@ -167,6 +202,7 @@ export function StatSection({ section }: { section: SectionView }): React.JSX.El
           <Line key={l.metric} line={l} />
         ))}
       </div>
+      <BelowSampleNote lines={section.lines} />
     </section>
   )
 }

@@ -8,7 +8,9 @@ import {
   GROUNDS,
   HERO_NEAR,
   INTENSITIES,
+  NEAR_BLACK,
   NEUTRAL,
+  PAGE_INK_SHARE,
   TEXT_MIN,
   TINTS,
   accentDistance,
@@ -17,7 +19,9 @@ import {
   contrast,
   gameColours,
   hexLab,
+  mixLab,
   normalHex,
+  oklchLab,
   resolvePair,
   teamTheme,
   type ColourPair
@@ -70,7 +74,9 @@ describe('the tokens it mirrors', () => {
       const b = block(selector)
       for (const [k, v] of Object.entries(names)) {
         const want = GROUNDS[theme][k as keyof typeof names]
-        expect(b[v], `${selector} ${v}`).toBe(`oklch(${want.join(' ')})`)
+        // A surface reads its untinted ground (`--base-*`), which a team's page tints from.
+        const drawn = b[v]?.startsWith('var(--base-') ? b[b[v].slice(4, -1)] : b[v]
+        expect(drawn, `${selector} ${v}`).toBe(`oklch(${want.join(' ')})`)
       }
     }
   })
@@ -228,7 +234,8 @@ describe('every team of every league, from a real load (D56)', () => {
           const at = `${primary}/${alternate} ${theme} ${intensity}`
           if (m.accent.ratio < GRAPHIC_MIN) failures.push(`${at} accent ${m.accent.ratio}`)
           if (m.ink.ratio < TEXT_MIN) failures.push(`${at} ink ${m.ink.ratio}`)
-          // The ink as a fill, under --on-team-ink: the tab, chip or mode that is on (T1906).
+          // The accent as drawn (the ink leaning toward the text colour), under --on-team-ink: the
+          // tab, chip or mode that is on (T1906).
           if (m.ink.on < TEXT_MIN) failures.push(`${at} on ink ${m.ink.on}`)
           if (m.second && m.second.ratio < GRAPHIC_MIN) failures.push(`${at} second`)
           if (m.fill.ratio < TEXT_MIN) failures.push(`${at} on fill ${m.fill.ratio}`)
@@ -236,6 +243,26 @@ describe('every team of every league, from a real load (D56)', () => {
           // The inks keep what they have on the neutral surfaces (fg-3: 4.64:1 at the least).
           if (Math.min(m.text.fg, m.text.fg2, m.text.fg3) < TEXT_MIN) failures.push(`${at} text`)
         }
+    expect(failures).toEqual([])
+  })
+})
+
+describe('the accent as a page draws it (T1906)', () => {
+  it.each(LEAGUE_IDS)('%s: the ink on the drawn accent reads at 4.5:1 in both themes', (l) => {
+    const failures: string[] = []
+    for (const [primary, alternate] of real[l])
+      for (const theme of ['light', 'dark'] as const) {
+        const { vars } = teamTheme({ primary, alternate }, l, theme, 'vivid')
+        // `--page-ink` in pages.css: the ink mixed toward the theme's text colour.
+        const drawn = mixLab(
+          hexLab(vars['--team-ink'].slice(1)),
+          oklchLab(GROUNDS[theme].fg),
+          PAGE_INK_SHARE
+        )
+        const on = vars['--on-team-ink'] === 'white' ? hexLab('ffffff') : oklchLab(NEAR_BLACK)
+        const ratio = contrast(drawn, on)
+        if (ratio < TEXT_MIN) failures.push(`${primary}/${alternate} ${theme} ${ratio.toFixed(2)}`)
+      }
     expect(failures).toEqual([])
   })
 })

@@ -26,6 +26,7 @@ import { PlayerRail } from '@/components/stats/PlayerRail'
 import {
   GlanceStrip,
   HeroNumber,
+  ToneChip,
   PageHero,
   PageToolbar,
   PlayerPortrait,
@@ -38,12 +39,13 @@ import { CompareButton } from '@/screens/stats/StatsCompare'
 import { StatusChip } from '@/components/stats/StatusChip'
 import { statusTag } from '@/lib/stats/availability'
 import { ScopeBar } from '@/components/stats/ScopeBar'
-import { StatSections } from '@/components/stats/StatLines'
+import { StatSection, StatSections } from '@/components/stats/StatLines'
 import { useNoteContext } from '@/lib/dev/noteContext'
 import {
   dashboardModes,
   sectionMetrics,
   sectionViews,
+  type SectionView,
   shownTab,
   shownTabs
 } from '@/lib/stats/dashboard'
@@ -79,6 +81,7 @@ import {
   logTotalCells,
   logTotalQuery,
   OVERVIEW_SECTION,
+  glanceLines,
   PLAYER_DASH_TABS,
   playerFacts,
   playerTabOf,
@@ -183,6 +186,8 @@ interface TabProps {
   onTab: (tab: PlayerTab) => void
   /** The notes of the page's read behind the headline numbers and the summary. */
   notes?: string[]
+  /** That read's percentile rankings, whole: the Overview shows them, the strip six of them. */
+  rankings?: SectionView | null
 }
 
 /** Rail, header, and one set of tabs for every position. */
@@ -278,10 +283,8 @@ export function StatsPlayer({
   const position = row?.position ?? info?.position ?? null
   // The headline numbers and the summary above the tabs: one read for the page, as the Overview's was.
   const played = row !== null
-  const oq = useMemo(
-    () => (played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null),
-    [played, position, scope, mode]
-  )
+  // The query hook keys on the query's text, so a new object each render reads nothing again.
+  const oq = played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null
   const overview = useStatsQuery(oq, data.version, FRESH)
   const ranked = overview.result ? rankedPool(overview.result, position) : null
   const pool = ranked ? poolSize(ranked, position) : 0
@@ -290,11 +293,9 @@ export function StatsPlayer({
     ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)[0]
     : null
   // Their team's colours in the season in scope: a traded player's last team that season (the row's
-  // code is the latest in scope), or the team they are listed with when they played no games.
-  const teamRow = seasonTeam(data.seasons, scope.season, {
-    code: row ? row.team : (info?.team?.code ?? null),
-    id: row ? null : (info?.team?.id ?? null)
-  })
+  // code is the latest in scope). With no games in scope there is no team of that season to wear (their
+  // team now, mapped into the past, could be another city's), so the page takes the league's colours.
+  const teamRow = row ? seasonTeam(data.seasons, scope.season, { code: row.team }) : null
   const colours = pairOf(teamRow)
   // The other career, read once the page's own reads are done: the career table in (the Overview),
   // or a moment after the header on another tab. Asked any sooner, the links file's read ran beside
@@ -442,15 +443,16 @@ export function StatsPlayer({
               onHint={showStrip}
               colours={colours}
               tiles={tiles}
+              tilesPending={played && !overview.result && !overview.error}
             />
-            {played && glance && (
+            {played && (
               <GlanceStrip
                 title="At a glance"
                 note={`Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`}
-                lines={glance.lines}
+                lines={glance ? glanceLines(glance.lines) : null}
+                error={overview.error}
               />
             )}
-            {played && overview.error && <Loading error={overview.error} />}
             <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
               <TabRow label="Player dashboard" tabs={tabs} value={tab} onChange={onTab}>
                 <div className="mb-2 flex shrink-0 items-center gap-4">
@@ -519,6 +521,11 @@ export function StatsPlayer({
                 onSettled={settle}
                 onTab={onTab}
                 notes={overview.result?.notes ?? []}
+                rankings={
+                  glance
+                    ? { ...glance, note: `Among ${count(pool)} qualified ${amongWords(position)}` }
+                    : null
+                }
               />
             </div>
           </div>
@@ -865,7 +872,8 @@ function Header({
   hint,
   onHint,
   colours,
-  tiles
+  tiles,
+  tilesPending = false
 }: {
   data: StatsData
   scope: StatsScope
@@ -880,6 +888,8 @@ function Header({
   colours: ReturnType<typeof pairOf>
   /** The headline numbers, with their percentiles among the position. */
   tiles: TileView[]
+  /** The numbers are being read: their place is kept, so the band does not change height. */
+  tilesPending?: boolean
 }): React.JSX.Element {
   const league = useLeague().id
   const tile = useLogoTile()
@@ -894,25 +904,6 @@ function Header({
   const tag = statusTag(availability?.[0])
   return (
     <>
-      <PageToolbar>
-        <span className="text-[12.5px] text-fg-2">
-          {row ? `${row.games} ${row.games === 1 ? 'game' : 'games'}` : 'No games'} ·{' '}
-          {rangeLabel(scope)}
-        </span>
-        {row && !qualified && (
-          <span
-            title={`Below ${rowQualifier()}, scaled to the games in range`}
-            className="rounded-[4px] px-1.5 py-[3px] font-mono text-[11px] text-fg-3 shadow-[inset_0_0_0_1px_var(--line)]"
-          >
-            Not qualified
-          </span>
-        )}
-        {tag && <StatusChip tag={tag} />}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {onCompare && <CompareButton onClick={onCompare} />}
-          <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} />
-        </div>
-      </PageToolbar>
       <PageHero
         align="end"
         ghost={info.number ?? null}
@@ -962,13 +953,14 @@ function Header({
             {/* The way to the career strip, once the read finds a link: last on the line, cut, whole
                 on hover, where there is too little room. */}
             {hint && (
-              <span className="flex min-w-0 flex-[1_1_0] items-center gap-2">
+              <span className="flex min-w-0 items-baseline gap-2">
                 <span>·</span>
+                {/* Wraps rather than cut: the other league's team is the point of the hint. */}
                 <button
                   type="button"
                   title={`${hint.text}. ${hint.title}`}
                   onClick={onHint}
-                  className="min-w-0 cursor-pointer truncate text-left underline decoration-current/40 underline-offset-[3px] hover:text-fg"
+                  className="min-w-0 cursor-pointer text-left underline decoration-current/40 underline-offset-[3px] hover:text-fg"
                 >
                   {hint.text} ↓
                 </button>
@@ -977,32 +969,61 @@ function Header({
           </span>
         }
         aside={
-          tiles.length > 0 ? (
-            <div className="grid grid-cols-[repeat(4,auto)] gap-x-[26px] max-[1279px]:grid-cols-[repeat(2,auto)] max-[1279px]:gap-y-3">
-              {tiles.map((t) => (
+          tiles.length > 0 || tilesPending ? (
+            <div
+              aria-busy={tilesPending}
+              className={cn(
+                'grid grid-cols-[repeat(4,auto)] gap-x-[26px] max-[1279px]:grid-cols-[repeat(2,auto)] max-[1279px]:gap-y-3',
+                tilesPending && tiles.length === 0 && 'invisible'
+              )}
+            >
+              {(tiles.length > 0 ? tiles : PENDING_TILES).map((t) => (
                 <HeroNumber
                   key={t.metric}
                   value={t.value}
                   label={t.label}
                   title={t.title}
-                  note={
-                    t.chip ? (
-                      <span className="font-mono text-[11.5px] leading-none text-fg-2">
-                        {t.chip}
-                      </span>
-                    ) : undefined
-                  }
+                  note={t.chip ? <ToneChip tone={t.tone}>{t.chip}</ToneChip> : undefined}
                 />
               ))}
             </div>
           ) : undefined
         }
       />
+      <PageToolbar>
+        <span className="text-[12.5px] text-fg-2">
+          {row ? `${row.games} ${row.games === 1 ? 'game' : 'games'}` : 'No games'} ·{' '}
+          {rangeLabel(scope)}
+        </span>
+        {row && !qualified && (
+          <span
+            title={`Below ${rowQualifier()}, scaled to the games in range`}
+            className="rounded-[4px] px-1.5 py-[3px] font-mono text-[11px] text-fg-3 shadow-[inset_0_0_0_1px_var(--line)]"
+          >
+            Not qualified
+          </span>
+        )}
+        {tag && <StatusChip tag={tag} />}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {onCompare && <CompareButton onClick={onCompare} />}
+          <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} />
+        </div>
+      </PageToolbar>
     </>
   )
 }
 
-/** Points by game and the career by season; the headline numbers and the summary are the page's. */
+/** Stand-ins of the headline numbers' size, kept invisible while the real ones are read. */
+const PENDING_TILES: TileView[] = [0, 1, 2, 3].map((i) => ({
+  metric: `pending-${i}`,
+  label: 'Points',
+  value: '00.0',
+  chip: '50th',
+  tone: 'mid',
+  title: ''
+}))
+
+/** The percentile rankings, points by game, and the career by season. */
 function Overview({
   data,
   scope,
@@ -1015,7 +1036,8 @@ function Overview({
   career,
   seekStrip,
   onSettled,
-  notes = []
+  notes = [],
+  rankings = null
 }: TabProps & { played: boolean }): React.JSX.Element {
   const gq = useMemo(
     () => (played ? { ...logQuery(player, scope), metrics: ['pts'] } : null),
@@ -1029,7 +1051,8 @@ function Overview({
     <div className="flex flex-col gap-7">
       {played && (
         <>
-          <div className="max-w-[760px]">
+          <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start gap-8">
+            {rankings ? <StatSection section={rankings} /> : <span />}
             <section className="flex flex-col gap-2.5">
               <SectionHead title="Points by game" note={rangeLabel(scope)} />
               <GameChart

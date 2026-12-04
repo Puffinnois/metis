@@ -42,13 +42,23 @@ describe('a stat line with no value', () => {
     expect(reason.className).toContain('min-w-0')
   })
 
-  it('says a value below the sample so, with nothing to hover', () => {
-    render(
+  it('keeps a value below the sample with an empty track, the reason once and on hover', () => {
+    const { container } = render(
       <StatSection
-        section={{ title: 'Shooting', lines: [line({ metric: 'fg3_pct', value: '38.5%' })] }}
+        section={{
+          title: 'Shooting',
+          lines: [
+            line({ metric: 'fg3_pct', value: '38.5%' }),
+            line({ metric: 'ft_pct', label: 'Free throws', value: '81.0%' })
+          ]
+        }}
       />
     )
-    const below = screen.getByText('Below the qualifying sample')
-    expect(below.getAttribute('title')).toBeNull()
+    expect(screen.getByText('38.5%')).toBeTruthy()
+    const tracks = container.querySelectorAll('[data-below-sample]')
+    expect(tracks).toHaveLength(2)
+    expect(tracks[0].getAttribute('title')).toBe('Below the qualifying sample')
+    // Said once for the section, not on every line.
+    expect(screen.getAllByText(/below the qualifying sample/i)).toHaveLength(1)
   })
 })

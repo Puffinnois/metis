@@ -2,25 +2,14 @@
  * The team and player pages in the team's colours (D56, T1906). `lib/stats/pageTheme.ts` sets the
  * team's tokens (`lib/teamTheme.ts`) on the page's root, `[data-team-page]`; these rules turn them
  * into the page's surfaces, its accent and its hero band, by intensity. Only tokens here: no rule
- * names a theme, so a new theme needs its grounds and nothing else.
+ * names a theme. A new theme defines the palette's untinted grounds (`--base-*`, in main.css beside
+ * its surfaces) and needs nothing here.
  */
 
 /*
- * The theme's surfaces before any intensity's tint: the league style's where it has one, else the
- * palette's. A team's page tints these with the team's hue in Immersive, in the league's place.
+ * The surfaces before any intensity's tint: the league style's where it has one, else the theme's own
+ * (`--base-*` in main.css). A team's page tints these with the team's hue in Immersive.
  */
-:root {
-  --base-paper: oklch(0.993 0.002 250);
-  --base-panel: oklch(1 0 0);
-  --base-panel-2: oklch(0.972 0.004 250);
-  --base-line: oklch(0.915 0.005 250);
-}
-:root.dark {
-  --base-paper: oklch(0.165 0.008 255);
-  --base-panel: oklch(0.19 0.009 255);
-  --base-panel-2: oklch(0.22 0.01 255);
-  --base-line: oklch(0.28 0.01 255);
-}
 :root[data-league]:not([data-league-styles='off']) {
   --base-paper: var(--lg-paper);
   --base-panel: var(--lg-panel);
@@ -45,7 +34,8 @@
    * little apart from those, so both lean a touch toward the text colour, which is always the far end
    * from the ground, to keep 4.5:1 and 3:1 on every surface of the page.
    */
-  --page-ink: color-mix(in oklab, var(--team-ink) 88%, var(--fg));
+  /* 85%: PAGE_INK_SHARE in lib/teamTheme.ts, which picks --on-team-ink on this colour as drawn. */
+  --page-ink: color-mix(in oklab, var(--team-ink) 85%, var(--fg));
   --page-edge: color-mix(in oklab, var(--team) 85%, var(--fg));
   --cobalt: var(--page-ink);
   --on-cobalt: var(--on-team-ink);
@@ -124,6 +114,8 @@
   background: var(--page-hero-bg);
   color: var(--page-hero-fg);
   box-shadow: var(--page-hero-edge);
+  /* The focus ring in the band's own ink: :root's ring is fitted to the page, not to the team's fill. */
+  --ring: var(--page-hero-fg);
   --fg: var(--page-hero-fg);
   --fg-2: var(--page-hero-sub);
   --fg-3: var(--page-hero-sub);
@@ -166,4 +158,16 @@
   border-radius: 999px;
   background: var(--panel);
   box-shadow: 0 0 0 1px var(--page-hero-line);
+}
+
+/* A percentile or margin on the band: the page's panel, where green and red keep their contrast. */
+.page-tone-chip {
+  background: var(--panel);
+  color: var(--page-fg-2);
+}
+.page-tone-chip.text-good {
+  color: var(--good);
+}
+.page-tone-chip.text-bad {
+  color: var(--bad);
 }

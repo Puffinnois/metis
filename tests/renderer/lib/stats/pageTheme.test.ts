@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { barTone, pairOf, recordLine, seasonTeam, themeOf } from '@/lib/stats/pageTheme'
+import {
+  barTone,
+  belowSample,
+  pairOf,
+  recordLine,
+  seasonTeam,
+  themeOf
+} from '@/lib/stats/pageTheme'
+import { GLANCE, glanceLines } from '@/lib/stats/player'
 import type { StatsSeason } from '@shared/stats/types'
 
 const season = (n: number, teams: object[]): StatsSeason => ({ season: n, teams }) as StatsSeason
@@ -74,10 +82,38 @@ describe('the team and player pages’ colours (T1906)', () => {
     expect(barTone(99, true)).toBe('mid')
   })
 
-  it('keeps the 1.4 tiles’ numbers in the line under the record', () => {
-    expect(recordLine({ pointsPerGame: '120.4', allowedPerGame: '108.1', margin: '+12.3' })).toBe(
-      'Per game 120.4 scored · 108.1 allowed · +12.3 margin'
-    )
+  it('keeps the 1.4 tiles’ numbers in the line under the record, the margin in its tone', () => {
+    expect(
+      recordLine({ pointsPerGame: '120.4', allowedPerGame: '108.1', margin: '+12.3', tone: 'good' })
+    ).toEqual({
+      lead: 'Per game 120.4 scored · 108.1 allowed',
+      margin: '+12.3 margin',
+      tone: 'good'
+    })
+    expect(
+      recordLine({ pointsPerGame: '99.0', allowedPerGame: '99.0', margin: '0.0', tone: null })
+    ).toMatchObject({ tone: 'mid' })
     expect(recordLine(null)).toBeNull()
+  })
+
+  it('says a team with no games in scope has none, not a line of dashes', () => {
+    expect(
+      recordLine({ pointsPerGame: '—', allowedPerGame: '—', margin: '—', tone: null })
+    ).toEqual({ lead: 'No games in this scope', margin: null, tone: 'mid' })
+  })
+
+  it('draws an empty track only for a value under the sample, not a season outside coverage', () => {
+    const line = { percentile: null, missing: null, value: '21.4' }
+    expect(belowSample(line)).toBe(true)
+    expect(belowSample({ ...line, percentile: 55 })).toBe(false)
+    expect(belowSample({ ...line, missing: 'Tracked from 2013-14' })).toBe(false)
+    expect(belowSample({ ...line, value: '—' })).toBe(false)
+    expect(belowSample({ ...line, info: { unranked: true } })).toBe(false)
+  })
+
+  it('puts six lines above a player’s tabs, in their order, skipping one the league lacks', () => {
+    expect(GLANCE).toHaveLength(6)
+    const lines = ['per', 'ast', 'fg_pct', 'pts', 'ts_pct', 'reb'].map((metric) => ({ metric }))
+    expect(glanceLines(lines).map((l) => l.metric)).toEqual(['pts', 'reb', 'ast', 'ts_pct', 'per'])
   })
 })

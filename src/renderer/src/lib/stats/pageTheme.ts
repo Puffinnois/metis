@@ -63,16 +63,46 @@ export function barTone(percentile: number, neutral: boolean): 'good' | 'bad' | 
   return percentile >= 60 ? 'good' : percentile <= 40 ? 'bad' : 'mid'
 }
 
-/** The record line under a team's big record: what the 1.4 tiles held beside it. */
+/**
+ * The line under a team's big record: what the 1.4 tiles held beside it, the margin apart so it keeps
+ * its green or red. A team with no games in scope says so rather than a line of dashes.
+ */
 export function recordLine(
-  rec: { pointsPerGame: string; allowedPerGame: string; margin: string } | null
-): string | null {
+  rec: {
+    pointsPerGame: string
+    allowedPerGame: string
+    margin: string
+    tone: 'good' | 'bad' | null
+  } | null
+): { lead: string; margin: string | null; tone: 'good' | 'bad' | 'mid' } | null {
   if (!rec) return null
-  return `Per game ${rec.pointsPerGame} scored · ${rec.allowedPerGame} allowed · ${rec.margin} margin`
+  if (rec.margin === '—') return { lead: 'No games in this scope', margin: null, tone: 'mid' }
+  return {
+    lead: `Per game ${rec.pointsPerGame} scored · ${rec.allowedPerGame} allowed`,
+    margin: `${rec.margin} margin`,
+    tone: rec.tone ?? 'mid'
+  }
 }
 
 /** Vivid floods the band with the team's colour, so a logo on it sits on its white tile (D57). */
 export function useLogoTile(): boolean {
   const { stored, system } = useAppearance()
   return resolveAppearance(stored, system).intensity === 'vivid'
+}
+
+/** The reason an empty track gives, once for its strip or section and on hover for the line. */
+export const BELOW_SAMPLE = 'Below the qualifying sample'
+
+/**
+ * A line with a value but no percentile because the player or team is under the sample (not a
+ * season outside the stat's coverage, which says its own reason, and not a metric ranked without
+ * one): it keeps its value and draws an empty track, so the reason is said once, not on every line.
+ */
+export function belowSample(line: {
+  percentile: number | null
+  missing: string | null
+  value: string
+  info?: { unranked?: boolean } | undefined
+}): boolean {
+  return line.percentile === null && !line.missing && line.value !== '—' && !line.info?.unranked
 }

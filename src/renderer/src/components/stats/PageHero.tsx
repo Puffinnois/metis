@@ -1,16 +1,16 @@
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
-import { GlanceBar } from '@/components/stats/StatLines'
+import { BelowSampleNote, EmptyTrack, GlanceBar } from '@/components/stats/StatLines'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { PictureOver } from '@/components/pictures/Picture'
 import type { StatLine } from '@/lib/stats/dashboard'
-import { usePageColours } from '@/lib/stats/pageTheme'
+import { belowSample, usePageColours } from '@/lib/stats/pageTheme'
 import type { ResultCard } from '@/lib/stats/team'
 import { density, usePictures } from '@/lib/picturesState'
 import type { ColourPair } from '@/lib/teamTheme'
 import { cn } from '@/lib/utils'
 import type { LeagueId } from '@shared/leagues'
 import { pictureAddress, pictureSizeFor } from '@shared/pictures'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
  * A team's or a player's page in the team's colours (D56): the root that carries the team's tokens,
@@ -33,13 +33,46 @@ export function TeamPage({
   )
 }
 
-/** The row over the band: the team's switcher, Compare and the scope, on the page's panel. */
+/**
+ * The row over the band: the team's switcher, Compare and the scope, on the page's panel. It comes
+ * after the band in the page's order, so a screen reader meets the page's name first, and is drawn
+ * above it (`order-first`, in the page's column).
+ */
 export function PageToolbar({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex min-h-[46px] flex-wrap items-center gap-2 border-b border-line bg-panel px-8 py-2">
+    <div className="order-first flex min-h-[46px] flex-wrap items-center gap-2 border-b border-line bg-panel px-8 py-2">
       {children}
     </div>
   )
+}
+
+/**
+ * Whether the band's big faint code or number lies under any of its text, by the glyphs' boxes (the
+ * line box of a 330px figure is mostly air above and below the ink).
+ */
+function ghostUnderText(band: HTMLElement): boolean {
+  const ghost = band.querySelector('.page-ghost')
+  if (!ghost) return false
+  const boxes = (node: Node): DOMRect[] => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    return [...range.getClientRects()]
+  }
+  const glyphs = boxes(ghost).map((g) => ({
+    left: g.left + g.width * 0.06,
+    right: g.right - g.width * 0.06,
+    top: g.top + g.height * 0.2,
+    bottom: g.bottom - g.height * 0.12
+  }))
+  const walk = document.createTreeWalker(band, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!n.textContent?.trim() || n.parentElement?.closest('[aria-hidden="true"]')) continue
+    for (const t of boxes(n))
+      for (const g of glyphs)
+        if (t.left < g.right && g.left < t.right && t.top < g.bottom && g.top < t.bottom)
+          return true
+  }
+  return false
 }
 
 /**
@@ -67,15 +100,32 @@ export function PageHero({
   /** A portrait stands on the band's foot; a logo is centred. */
   align?: 'center' | 'end'
 }): React.JSX.Element {
+  // The faint code or number stays out from under the text: where the window puts them together it
+  // is not drawn (kept in the layout, so the check goes on as the band changes).
+  const band = useRef<HTMLElement | null>(null)
+  const [ghostClear, setGhostClear] = useState(true)
+  useEffect(() => {
+    const el = band.current
+    if (!ghost || !el || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => setGhostClear(!ghostUnderText(el)))
+    watch.observe(el)
+    for (const child of el.querySelectorAll(':scope > .relative > *')) watch.observe(child)
+    return () => watch.disconnect()
+  }, [ghost, title])
   return (
     <header
+      ref={band}
       data-page-hero=""
       className={cn('page-hero px-8', align === 'end' ? 'pt-[22px]' : 'pt-7 pb-[26px]')}
     >
       {ghost && (
         <div
           aria-hidden="true"
-          className="page-ghost lg-display top-[-66px] right-[320px] text-[330px] max-[1199px]:right-[120px]"
+          data-ghost-clear={ghostClear}
+          className={cn(
+            'page-ghost lg-display top-[-66px] right-[320px] text-[330px] max-[1199px]:right-[120px]',
+            !ghostClear && 'invisible'
+          )}
         >
           {ghost}
         </div>
@@ -109,7 +159,13 @@ export function PageHero({
             </div>
           )}
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="lg-display m-0 min-w-0 text-[56px] leading-[0.95] max-[1199px]:text-[44px]">
+            <h1
+              className={cn(
+                'lg-display m-0 min-w-0 text-[56px] leading-[0.95] max-[1199px]:text-[44px]',
+                // A long name steps down a size where the window is narrower than the boards'.
+                title.length > 18 && 'max-[1439px]:text-[44px]'
+              )}
+            >
               {title}
             </h1>
             {star && <span className="page-hero-chip">{star}</span>}
@@ -119,6 +175,31 @@ export function PageHero({
         {aside && <div className={cn(align === 'end' && 'pb-[22px]')}>{aside}</div>}
       </div>
     </header>
+  )
+}
+
+/**
+ * A percentile or a margin on the band, in green or red where it is good or bad. On the team's fill a
+ * coloured ink would not hold, so the chip is the page's panel, where green and red keep their contrast.
+ */
+export function ToneChip({
+  tone,
+  children
+}: {
+  tone: 'good' | 'bad' | 'mid'
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span
+      data-tone={tone}
+      className={cn(
+        'page-tone-chip w-fit rounded-[4px] px-1.5 py-[3px] font-mono text-[11.5px] leading-none font-semibold',
+        tone === 'good' && 'text-good',
+        tone === 'bad' && 'text-bad'
+      )}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -170,9 +251,9 @@ export function PlayerPortrait({
   const { on } = usePictures()
   const src = on ? pictureAddress('player', league, playerId, pictureSizeFor(236, density())) : null
   return (
+    // The name is the band's heading beside it, so the picture says nothing more to a screen reader.
     <div
-      role="img"
-      aria-label={name}
+      aria-hidden="true"
       data-picture="portrait"
       className="relative flex h-[182px] w-[236px] flex-none items-end justify-center"
     >
@@ -201,27 +282,52 @@ export function PlayerPortrait({
 export function GlanceStrip({
   title,
   note,
-  lines
+  lines,
+  error
 }: {
   title: string
   note?: string
-  lines: StatLine[]
+  /** Null while the read is out: the strip keeps the height it had, so the tabs do not jump. */
+  lines: StatLine[] | null
+  error?: string | null
 }): React.JSX.Element {
+  // The height the strip last had with its lines, watched rather than read during render.
+  const box = useRef<HTMLElement | null>(null)
+  const [held, setHeld] = useState(0)
+  const shown = lines !== null
+  useEffect(() => {
+    const el = box.current
+    // A window without the observer (a test's) keeps no height.
+    if (!shown || !el || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => setHeld(el.offsetHeight))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [shown])
   return (
     <section
+      ref={box}
       aria-label={title}
+      aria-busy={!lines && !error}
       data-glance=""
       className="border-b border-line bg-panel px-8 pt-[18px] pb-4"
+      style={!lines && held ? { minHeight: held } : undefined}
     >
       <div className="mb-3 flex flex-wrap items-baseline gap-3">
         <h2 className="lg-display m-0 text-[16px] leading-none">{title}</h2>
-        {note && <span className="text-[12px] text-fg-3">{note}</span>}
+        {note && lines && <span className="text-[12px] text-fg-3">{note}</span>}
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
-        {lines.map((l) => (
-          <GlanceLine key={l.metric} line={l} />
-        ))}
-      </div>
+      {error ? (
+        <div className="text-[12.5px] text-bad">{error}</div>
+      ) : lines ? (
+        <>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
+            {lines.map((l) => (
+              <GlanceLine key={l.metric} line={l} />
+            ))}
+          </div>
+          <BelowSampleNote lines={lines} className="mt-3" />
+        </>
+      ) : null}
     </section>
   )
 }
@@ -264,10 +370,14 @@ function GlanceLine({ line }: { line: StatLine }): React.JSX.Element {
             {line.rank ?? ''}
           </span>
         </div>
+      ) : belowSample(line) ? (
+        <div className="grid h-5 grid-cols-[minmax(0,1fr)_52px] items-center gap-2.5">
+          <EmptyTrack />
+          <span />
+        </div>
       ) : (
         <span title={line.missing ?? undefined} className="h-5 truncate text-[11.5px] text-fg-3">
-          {line.missing ??
-            (line.value !== '—' && !line.info?.unranked ? 'Below the qualifying sample' : '')}
+          {line.missing ?? ''}
         </span>
       )}
     </div>
@@ -297,13 +407,15 @@ export function ResultsStrip({
       aria-label="Results"
       className="flex items-center gap-3 border-b border-line px-8 py-3.5"
     >
-      <span className="lg-display rotate-180 text-[13px] leading-none text-fg-3 [writing-mode:vertical-rl]">
+      <span
+        aria-hidden="true"
+        className="lg-display rotate-180 text-[13px] leading-none text-fg-3 [writing-mode:vertical-rl]"
+      >
         Results
       </span>
       <div
         ref={strip}
         role="list"
-        aria-label="Results"
         className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:thin]"
       >
         {cards.map((c) => {

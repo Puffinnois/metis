@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
+import { INTENSITIES, teamTheme, type ColourPair } from '@/lib/teamTheme'
 import type {
   StatsGame,
   StatsQuery,
@@ -234,6 +235,17 @@ function answer(q: StatsQuery): StatsResult {
   }
 }
 
+/** What the page root's `--team` may be for a pair: one per theme and intensity the test may run in. */
+function teamTokens(pair: ColourPair): string[] {
+  return (['light', 'dark'] as const).flatMap((theme) =>
+    INTENSITIES.map((i) => teamTheme(pair, 'nba', theme, i).vars['--team'])
+  )
+}
+
+function pageRoot(): HTMLElement {
+  return document.querySelector('[data-team-page]') as HTMLElement
+}
+
 async function openTeams(): Promise<void> {
   render(
     <StatsApp
@@ -273,7 +285,7 @@ describe('the team dashboard', () => {
     expect(await screen.findByText('1-1')).toBeTruthy()
     // The 1.4 tiles' numbers, in the line under the band's record.
     expect(screen.getByText(/0\.0 margin/)).toBeTruthy()
-    const strip = within(screen.getByRole('list', { name: 'Results' }))
+    const strip = within(within(screen.getByRole('region', { name: 'Results' })).getByRole('list'))
     expect(strip.getByTitle('Open this game: W 110–100')).toBeTruthy()
     expect(strip.getByText('110–100')).toBeTruthy()
     expect(strip.getByTitle('Open this game: L 90–100')).toBeTruthy()
@@ -281,6 +293,46 @@ describe('the team dashboard', () => {
     for (const name of ['Overview', 'Offense', 'Defense', 'Players', 'Schedule']) {
       expect(screen.getByRole('tab', { name })).toBeTruthy()
     }
+  })
+
+  it('wears the season’s colours on the page, and the league’s for a team with none (D56)', async () => {
+    const OKC = { primary: '007ac1', alternate: 'ef3b24' }
+    vi.mocked(api.stats.seasons).mockResolvedValue(
+      SEASONS.map((x) => ({
+        ...x,
+        teams: x.teams.map((t) => (t.code === 'OKC' ? { ...t, ...OKC } : t))
+      }))
+    )
+    await openTeams()
+    await waitFor(() =>
+      expect(teamTokens(OKC)).toContain(pageRoot().style.getPropertyValue('--team'))
+    )
+    // Seattle's season carries no colour: the page takes the league's.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Season' }), {
+      target: { value: '2008' }
+    })
+    await screen.findByRole('heading', { level: 1, name: 'Seattle SuperSonics' })
+    await waitFor(() =>
+      expect(teamTokens({ primary: null, alternate: null })).toContain(
+        pageRoot().style.getPropertyValue('--team')
+      )
+    )
+  })
+
+  it('keeps the summary above every tab from one read, with the ratings’ caveat', async () => {
+    await openTeams()
+    const glance = await screen.findByRole('region', { name: 'At a glance' })
+    expect(await within(glance).findByText(/Possessions are estimated/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Players' }))
+    await screen.findByRole('table', { name: 'Players' })
+    expect(screen.getByRole('region', { name: 'At a glance' })).toBeTruthy()
+    const ratingsReads = vi
+      .mocked(api.stats.query)
+      // The league's pool of teams, ungrouped (the season-by-season table is its own read).
+      .mock.calls.filter(
+        ([, q]) => q.entity === 'team' && !q.groupBy && q.metrics.includes('team_ortg')
+      )
+    expect(ratingsReads).toHaveLength(1)
   })
 
   it('follows a relocated franchise across seasons, under each season’s name', async () => {

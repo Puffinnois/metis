@@ -127,6 +127,18 @@ export const OVERVIEW_SECTION: SectionDef = {
   ]
 }
 
+/**
+ * The six bars above a player's tabs (T1906): the counting three, their shooting, their share of the
+ * team's plays and one all-in-one, each in every league's catalogue (BPM and VORP are not in the
+ * WNBA's or the colleges'). All in the Overview's rankings, so the one read answers both.
+ */
+export const GLANCE = ['pts', 'reb', 'ast', 'ts_pct', 'usg_pct', 'per']
+
+/** The lines of the rankings above the tabs, in `GLANCE`'s order. */
+export function glanceLines<T extends { metric: string }>(lines: readonly T[]): T[] {
+  return GLANCE.map((id) => lines.find((l) => l.metric === id)).filter((l): l is T => !!l)
+}
+
 /** The four big numbers of the Overview: they are all in its rankings, so one query answers both. */
 export const TILES = ['pts', 'reb', 'ast', 'ts_pct']
 

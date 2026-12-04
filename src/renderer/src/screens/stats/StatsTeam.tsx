@@ -28,7 +28,8 @@ import {
   PageHero,
   PageToolbar,
   ResultsStrip,
-  TeamPage
+  TeamPage,
+  ToneChip
 } from '@/components/stats/PageHero'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
@@ -213,11 +214,18 @@ export function StatsTeam({
         onCompare={onCompare && (() => onCompare([{ entity: 'team', id: team }]))}
         colours={colours}
       />
-      {anyPlayed && views && views[0] && (
+      {/* Held at its height while the games or the ratings are read, so the tabs stay put. */}
+      {(anyPlayed || !games) && (
         <GlanceStrip
           title="At a glance"
-          note={`Bar: percentile among the ${ratings.result?.rows.length ?? 0} teams, better to the right. Right: rank.`}
-          lines={views[0].lines}
+          note={[
+            views?.[0]?.note,
+            `Bar: percentile among the ${ratings.result?.rows.length ?? 0} teams, better to the right. Right: rank.`
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          lines={views?.[0]?.lines ?? null}
+          error={ratings.error}
         />
       )}
       <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />
@@ -333,6 +341,7 @@ function Header({
   const inScope = games ? gamesInScope(games, scope) : []
   // Until the team's games arrive, the band shows no other team's record.
   const rec = games ? teamRecord(inScope) : null
+  const line = recordLine(rec)
   const { value: staff } = useCoaches(team, scope.season, data.version)
   const coaches = coachLines(staff)
   const i = teams.findIndex((t) => t.id === team)
@@ -341,6 +350,51 @@ function Header({
   }
   return (
     <>
+      <PageHero
+        ghost={code}
+        media={
+          <TeamLogo
+            league={league}
+            teamId={team}
+            name={name || code}
+            code={code}
+            size={tile ? 112 : 104}
+            color={colours.primary}
+            alternate={colours.alternate}
+            tile={tile}
+          />
+        }
+        kicker={place ?? undefined}
+        title={name || code}
+        star={<FavouriteStar kind="team" id={team} name={name || code} size="lg" />}
+        sub={
+          <>
+            <span>{rangeLabel(scope, 'team')}</span>
+            {/* Only the head coach on the band; the assistants are the Overview's staff line. */}
+            {staff && (
+              <span className="block">
+                {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
+              </span>
+            )}
+          </>
+        }
+        aside={
+          <div className="flex flex-col items-end gap-1" data-record="">
+            <span
+              title="Record"
+              className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
+            >
+              {rec?.record ?? '—'}
+            </span>
+            {line && (
+              <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                <span className="lg-display text-[13px] leading-none text-fg-2">{line.lead}</span>
+                {line.margin && <ToneChip tone={line.tone}>{line.margin}</ToneChip>}
+              </span>
+            )}
+          </div>
+        }
+      />
       <PageToolbar>
         <NavButton title="Previous team" onClick={() => step(-1)}>
           <ChevronLeft className="size-3.5" />
@@ -362,48 +416,6 @@ function Header({
           <ScopeBar scope={scope} seasons={data.seasons} entity="team" onChange={onScope} />
         </div>
       </PageToolbar>
-      <PageHero
-        ghost={code}
-        media={
-          <TeamLogo
-            league={league}
-            teamId={team}
-            name={name || code}
-            code={code}
-            size={tile ? 112 : 104}
-            color={colours.primary}
-            alternate={colours.alternate}
-            tile={tile}
-          />
-        }
-        kicker={place ?? undefined}
-        title={name || code}
-        star={<FavouriteStar kind="team" id={team} name={name || code} size="lg" />}
-        sub={
-          <>
-            <span>{rangeLabel(scope, 'team')}</span>
-            {staff && (
-              <span className="block max-w-[760px]">
-                {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
-                {coaches.assistants ? ` · Assistants ${coaches.assistants}` : ''}
-              </span>
-            )}
-          </>
-        }
-        aside={
-          <div className="flex flex-col items-end gap-1" data-record="">
-            <span
-              title="Record"
-              className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
-            >
-              {rec?.record ?? '—'}
-            </span>
-            <span className="lg-display text-[13px] leading-none text-fg-2">
-              {recordLine(rec) ?? ''}
-            </span>
-          </div>
-        }
-      />
     </>
   )
 }
@@ -453,8 +465,17 @@ function Overview({
     [anyPlayed, team, scope]
   )
   const trend = forecastTrend(useStatsQuery(tq, data.version, FRESH).result, inScope)
+  const { value: staff } = useCoaches(team, scope.season, data.version)
+  const coaches = coachLines(staff)
   return (
     <div className="flex flex-col gap-7">
+      {staff && (coaches.head || coaches.assistants) && (
+        <p data-staff="" className="m-0 -mb-2 max-w-[960px] text-[12.5px] leading-[1.5] text-fg-2">
+          <span className="lg-display mr-2 text-[13px] text-fg">Staff</span>
+          {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
+          {coaches.assistants ? ` · Assistants ${coaches.assistants}` : ''}
+        </p>
+      )}
       {anyPlayed && (
         <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-9">
           <section className="flex flex-col gap-2.5">

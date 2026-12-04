@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { setLeague } from '@/lib/stats/league'
+import { INTENSITIES, teamTheme } from '@/lib/teamTheme'
 import { StatsApp } from '@/screens/stats/StatsApp'
 import { LEAGUES } from '@shared/leagues'
 
@@ -328,6 +329,28 @@ describe('the career strip (T1304.3)', () => {
 })
 
 describe('the player dashboard', () => {
+  it('wears the colours of the team their row names: a traded player’s last team (D56)', async () => {
+    const LAL = { primary: '552583', alternate: 'fdb927' }
+    vi.mocked(api.stats.seasons).mockResolvedValue(
+      SEASONS.map((x) => ({
+        ...x,
+        teams: x.teams.map((t) => (t.code === 'LAL' ? { ...t, ...LAL } : t))
+      }))
+    )
+    // Listed with Boston now; their row in scope names the Lakers, their last team that season.
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = answer(q)
+      return Promise.resolve({ ...a, rows: a.rows.map((r) => ({ ...r, team: 'LAL' })) })
+    })
+    await openDashboard()
+    const root = (): string =>
+      (document.querySelector('[data-team-page]') as HTMLElement).style.getPropertyValue('--team')
+    const tokens = (['light', 'dark'] as const).flatMap((theme) =>
+      INTENSITIES.map((i) => teamTheme(LAL, 'nba', theme, i).vars['--team'])
+    )
+    await waitFor(() => expect(tokens).toContain(root()))
+  })
+
   it('opens on the league’s leader, with the rail, the header and every tab', async () => {
     await openDashboard()
     for (const name of ['Overview', 'Scoring', 'Shooting', 'Playmaking', 'Rebounding', 'Defense']) {
