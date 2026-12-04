@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { HoverCard } from 'radix-ui'
 import { familyLabel, kindLabel, sinceText } from '@/lib/stats/format'
 import { placementsWords } from '@/lib/stats/glossary'
@@ -174,9 +175,28 @@ export function MetricHover({
   missing?: string | null
   children: React.ReactNode
 }): React.JSX.Element {
+  // A press on the head (a sort) closes the card and keeps it shut until the pointer leaves: the sort
+  // runs while the button is down and may move the head under a still pointer, and Chromium sends no
+  // boundary events while a button is held, so nothing else would cancel the card's open delay.
+  const [open, setOpen] = useState(false)
+  const pressed = useRef(false)
   return (
-    <HoverCard.Root openDelay={350} closeDelay={80}>
-      <HoverCard.Trigger asChild>{children}</HoverCard.Trigger>
+    <HoverCard.Root
+      openDelay={350}
+      closeDelay={80}
+      open={open}
+      onOpenChange={(next) => setOpen(next && !pressed.current)}
+    >
+      <HoverCard.Trigger
+        asChild
+        onPointerDown={() => {
+          pressed.current = true
+          setOpen(false)
+        }}
+        onPointerLeave={() => (pressed.current = false)}
+      >
+        {children}
+      </HoverCard.Trigger>
       <HoverCard.Portal>
         <HoverCard.Content
           side="bottom"

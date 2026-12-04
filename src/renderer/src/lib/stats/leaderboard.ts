@@ -455,6 +455,10 @@ export function rowQualifies(
 export function rankWithinTab(result: StatsResult, tab: TabDef): StatsResult {
   if (!tab.qualifier) return result
   const pools = new Map<string, number[]>()
+  // NaN is not ordered: a NaN in a pool counts in its size but is neither below nor above any value,
+  // as when each rank was counted with comparisons; kept out of the sorted pool, which it would
+  // leave unsorted.
+  const nans = new Map<string, number>()
   const key = (position: string | null, metric: string): string => `${position}|${metric}`
   const shrunk = new Set(result.columns.filter((c) => c.shrunk).map((c) => c.id))
   const own = ownQualifiers(result)
@@ -469,14 +473,16 @@ export function rankWithinTab(result: StatsResult, tab: TabDef): StatsResult {
       const v = ranked(r, c.id)
       if (v === null) continue
       const k = key(r.position, c.id)
-      const pool = pools.get(k)
-      if (pool) pool.push(v)
-      else pools.set(k, [v])
+      let pool = pools.get(k)
+      if (!pool) pools.set(k, (pool = []))
+      if (Number.isNaN(v)) nans.set(k, (nans.get(k) ?? 0) + 1)
+      else pool.push(v)
     }
   }
   // Each pool sorted once, so a value's place is two binary searches, not a pass over the pool for
   // every cell: a 500-row rail drew in 40 ms the old way (T1909).
-  for (const pool of pools.values()) pool.sort((a, b) => a - b)
+  // Not `a - b`: Infinity minus Infinity is NaN.
+  for (const pool of pools.values()) pool.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   const lower = new Map(result.columns.map((c) => [c.id, c.direction === 'lower']))
   return {
     ...result,
@@ -485,14 +491,17 @@ export function rankWithinTab(result: StatsResult, tab: TabDef): StatsResult {
       values: Object.fromEntries(
         Object.entries(r.values).map(([id, v]) => {
           const x = ranked(r, id)
-          const pool = pools.get(key(r.position, id))
+          const k = key(r.position, id)
+          const pool = pools.get(k)
           if (x === null || !pool) return [id, { ...v, percentile: null, rank: null }]
           const down = lower.get(id) ?? false
-          const below = firstAtLeast(pool, x)
-          const above = pool.length - firstAbove(pool, x)
+          const nan = Number.isNaN(x)
+          const below = nan ? 0 : firstAtLeast(pool, x)
+          const above = nan ? 0 : pool.length - firstAbove(pool, x)
           const worse = down ? above : below
           const better = down ? below : above
-          const percentile = pool.length > 1 ? (100 * worse) / (pool.length - 1) : 0
+          const size = pool.length + (nans.get(k) ?? 0)
+          const percentile = size > 1 ? (100 * worse) / (size - 1) : 0
           return [id, { ...v, percentile, rank: better + 1 }]
         })
       )

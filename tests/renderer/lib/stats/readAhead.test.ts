@@ -62,13 +62,25 @@ describe('a page read ahead on a rest (T1909)', () => {
     expect(api.stats.query).toHaveBeenCalledTimes(3)
   })
 
-  it('reads a team’s and a game’s first reads', async () => {
-    vi.mocked(api.stats.games).mockResolvedValue([])
+  it('reads a team’s and a game’s first reads, and no ratings for a team with no game played', async () => {
+    const played = {
+      id: 'g0',
+      date: '2025-10-22',
+      type: 'regular',
+      played: true,
+      home: { id: '13', score: 110 },
+      away: { id: '2', score: 100 }
+    }
+    vi.mocked(api.stats.games).mockResolvedValue([played] as never)
     vi.mocked(api.stats.standings).mockResolvedValue([])
     vi.mocked(api.stats.game).mockResolvedValue(null)
     vi.mocked(api.stats.gameMatchups).mockResolvedValue({} as never)
     expect(await readAhead({ kind: 'team', id: '13', league: 'nba' }, ctx, () => true)).toBe(3)
-    expect(peekKept('nba', 'b1', 'seasonGames|b1|2026')).toEqual([])
+    expect(peekKept('nba', 'b1', 'seasonGames|b1|2026')).toEqual([played])
+    // The page reads its ratings only once the team has played in scope: nor does the read-ahead.
+    vi.mocked(api.stats.query).mockClear()
+    expect(await readAhead({ kind: 'team', id: '30', league: 'nba' }, ctx, () => true)).toBe(0)
+    expect(api.stats.query).not.toHaveBeenCalled()
     expect(await readAhead({ kind: 'game', id: 'g1', league: 'nba' }, ctx, () => true)).toBe(2)
     expect(api.stats.game).toHaveBeenCalledWith('nba', 'g1')
   })

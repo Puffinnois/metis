@@ -155,11 +155,17 @@ export function useStatsQuery(
     result: StatsResult | null
     error: string | null
   } | null>(null)
-  // An answer kept for this very query is shown at once, in the first render (T1909).
-  const kept = text === null ? undefined : peekKept<StatsResult>(league, version, `q|${text}`)
+  const current = done !== null && done.key === key
+  // An answer kept for this very query is taken at once, before anything is drawn (T1909), and held
+  // here like a read one: what is on screen never hangs on the store, which may drop it, and the rows
+  // held while the next query loads are always the last ones the reader saw.
+  if (key !== null && text !== null && !current) {
+    const kept = peekKept<StatsResult>(league, version, `q|${text}`)
+    if (kept !== undefined) setDone({ key, result: kept, error: null })
+  }
   useEffect(() => {
     if (!key || text === null) return
-    if (kept !== undefined) {
+    if (peekKept(league, version, `q|${text}`) !== undefined) {
       touchKept(league, `q|${text}`)
       return
     }
@@ -172,11 +178,9 @@ export function useStatsQuery(
     return () => {
       cancelled = true
     }
-    // `key` holds the league, the version and the text; `kept` only says whether to read.
+    // `key` holds the league, the version and the text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, kept === undefined])
-  if (kept !== undefined) return { result: kept, loading: false, error: null }
-  const current = done !== null && done.key === key
+  }, [key])
   return {
     result: keepLast || current ? (done?.result ?? null) : null,
     loading: key !== null && !current,
@@ -202,21 +206,18 @@ export function useStatsQueries(
     results: ReadonlyMap<string, StatsResult> | null
     error: string | null
   } | null>(null)
-  // Every answer kept: shown at once (T1909). Each query is kept on its own, as `useStatsQuery` keeps it.
-  const kept = useMemo(() => {
-    if (!queries) return null
-    const found = new Map<string, StatsResult>()
-    for (const [k, q] of queries) {
-      const r = peekKept<StatsResult>(league, version, `q|${JSON.stringify(q)}`)
-      if (r === undefined) return null
-      found.set(k, r)
-    }
-    return found
-    // The key holds the league, the version and every query's text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  const current = done !== null && done.key === key
+  // Every answer kept: taken at once and held here, as `useStatsQuery` holds its one (T1909).
+  if (key !== null && queries && !current) {
+    const kept = keptAll(league, version, queries)
+    if (kept) setDone({ key, results: kept, error: null })
+  }
   useEffect(() => {
-    if (!key || kept) return
+    if (!key || !queries) return
+    if (keptAll(league, version, queries)) {
+      for (const q of queries.values()) touchKept(league, `q|${JSON.stringify(q)}`)
+      return
+    }
     let cancelled = false
     const entries = [...(queries ?? [])]
     Promise.all(
@@ -235,11 +236,23 @@ export function useStatsQueries(
     }
     // `key` holds the league, the version and every query's text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, kept])
-  if (kept) return { results: kept, error: null }
-  return done !== null && done.key === key
-    ? { results: done.results, error: done.error }
-    : { results: null, error: null }
+  }, [key])
+  return current ? { results: done.results, error: done.error } : { results: null, error: null }
+}
+
+/** Every query's answer if all are kept, by the caller's own keys; null if one is missing. */
+function keptAll(
+  league: LeagueId,
+  version: string | null,
+  queries: ReadonlyMap<string, StatsQuery>
+): Map<string, StatsResult> | null {
+  const found = new Map<string, StatsResult>()
+  for (const [k, q] of queries) {
+    const r = peekKept<StatsResult>(league, version, `q|${JSON.stringify(q)}`)
+    if (r === undefined) return null
+    found.set(k, r)
+  }
+  return found
 }
 
 export interface ReadState<T> {
@@ -265,14 +278,19 @@ function useRead<T>(
   const [done, setDone] = useState<{ key: string; value: T | null; error: string | null } | null>(
     null
   )
-  const kept = stored === null ? undefined : peekKept<T>(league, version, stored)
+  const current = done !== null && done.key === key
+  // A kept value is taken at once and held here, as `useStatsQuery` holds its answer (T1909).
+  if (key !== null && stored !== null && !current) {
+    const kept = peekKept<T>(league, version, stored)
+    if (kept !== undefined) setDone({ key, value: kept, error: null })
+  }
   const latest = useRef(read)
   useEffect(() => {
     latest.current = read
   })
   useEffect(() => {
     if (key === null || stored === null) return
-    if (kept !== undefined) {
+    if (peekKept(league, version, stored) !== undefined) {
       touchKept(league, stored)
       return
     }
@@ -283,11 +301,10 @@ function useRead<T>(
     return () => {
       cancelled = true
     }
-    // `key` holds the league and the version; `kept` only says whether to read.
+    // `key` holds the league and the version.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, kept === undefined])
-  if (kept !== undefined) return { value: kept, error: null, loading: false }
-  return done !== null && done.key === key
+  }, [key])
+  return current
     ? { value: done.value, error: done.error, loading: false }
     : { value: null, error: null, loading: key !== null }
 }
@@ -510,10 +527,14 @@ export function usePlayerIndex(
     value: StatsIndexedPlayer[] | null
     error: string | null
   } | null>(null)
-  const kept = key === null ? undefined : peekKept<StatsIndexedPlayer[]>(league, version, 'index')
+  // A kept list is taken at once and held here, as `useStatsQuery` holds its answer (T1909).
+  if (key !== null && done?.key !== key) {
+    const kept = peekKept<StatsIndexedPlayer[]>(league, version, 'index')
+    if (kept !== undefined) setDone({ league, key, value: kept, error: null })
+  }
   useEffect(() => {
     if (key === null) return
-    if (kept !== undefined) {
+    if (peekKept(league, version, 'index') !== undefined) {
       touchKept(league, 'index')
       return
     }
@@ -524,10 +545,9 @@ export function usePlayerIndex(
     return () => {
       cancelled = true
     }
-    // `key` holds the league and the version; `kept` only says whether to read.
+    // `key` holds the league and the version.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, kept === undefined])
-  if (kept !== undefined) return { value: kept, error: null, loading: false }
+  }, [key])
   if (done === null || done.league !== league) {
     return { value: null, error: null, loading: key !== null }
   }

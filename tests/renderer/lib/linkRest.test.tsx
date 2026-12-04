@@ -35,8 +35,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const move = (el: HTMLElement, by = 3, pointerType = 'mouse'): void => {
-  fireEvent.pointerMove(el, { movementX: by, movementY: 0, pointerType })
+const move = (el: HTMLElement, by = 3, pointerType = 'mouse', clientX = 0): void => {
+  fireEvent.pointerMove(el, { movementX: by, movementY: 0, pointerType, clientX })
 }
 
 describe('the pointer resting on a link (T1909)', () => {
@@ -141,5 +141,71 @@ describe('the pointer resting on a link (T1909)', () => {
     cleanup()
     render(<Link target={null} />)
     expect(screen.getByRole('button').hasAttribute('data-link')).toBe(false)
+  })
+})
+
+describe('a rest is the pointer held still (review of PR 191)', () => {
+  it('never rests while the pointer keeps moving across a link, and rests once it stops', () => {
+    render(<Link target={luka} />)
+    const link = screen.getByRole('button')
+    for (let x = 0; x <= 100; x += 10) {
+      move(link, 10, 'mouse', x)
+      vi.advanceTimersByTime(REST_MS - 50)
+    }
+    expect(heard).toEqual([])
+    // A drift of a pixel or two is still.
+    move(link, 2, 'mouse', 102)
+    vi.advanceTimersByTime(REST_MS)
+    expect(heard.map((r) => r.phase)).toEqual(['rest'])
+  })
+
+  it('leaves only its own rest when a component unmounts: the same player in two boards', () => {
+    function Two({ both }: { both: boolean }): React.JSX.Element {
+      return (
+        <>
+          <Link target={luka} />
+          {both && <Link target={luka} />}
+        </>
+      )
+    }
+    const { rerender } = render(<Two both />)
+    const [first] = screen.getAllByRole('button')
+    move(first)
+    vi.advanceTimersByTime(REST_MS)
+    expect(heard).toHaveLength(1)
+    // The second board's row goes; the first is still rested on.
+    rerender(<Two both={false} />)
+    expect(heard.map((r) => r.phase)).toEqual(['rest'])
+    fireEvent.pointerLeave(first)
+    expect(heard.map((r) => r.phase)).toEqual(['rest', 'leave'])
+  })
+
+  it('leaves at once when a row drawn in a loop is given another target', async () => {
+    const doncic = { ...luka }
+    const tatum: LinkTarget = { kind: 'player', id: '4065648', league: 'nba' }
+    function Row({ target }: { target: LinkTarget }): React.JSX.Element {
+      return (
+        <button type="button" {...linkRest(target)}>
+          row
+        </button>
+      )
+    }
+    const { rerender } = render(<Row target={doncic} />)
+    const row = screen.getByRole('button')
+    move(row)
+    vi.advanceTimersByTime(REST_MS)
+    rerender(<Row target={tatum} />)
+    // The observer's notice comes as a microtask.
+    await vi.advanceTimersByTimeAsync(0)
+    expect(heard.map((r) => [r.phase, r.target.id])).toEqual([
+      ['rest', doncic.id],
+      ['leave', doncic.id]
+    ])
+  })
+
+  it('reads back an id that holds a colon', () => {
+    const odd: LinkTarget = { kind: 'game', id: '2026:401', league: 'wnba' }
+    expect(parseLinkData(linkData(odd))).toEqual(odd)
+    expect(parseLinkData('player:only')).toBeNull()
   })
 })

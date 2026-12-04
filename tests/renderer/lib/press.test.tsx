@@ -28,8 +28,15 @@ function Row({ select, open }: { select: () => void; open: () => void }): React.
   )
 }
 
-const down = (el: Element, init: { button?: number; pointerType?: string } = {}): void => {
+const down = (el: Element, init: Record<string, unknown> = {}): void => {
   fireEvent.pointerDown(el, { button: 0, pointerType: 'mouse', ...init })
+}
+
+/** A hand's click as Chromium sends it: the press, the release, the click. */
+const handClick = (el: Element): void => {
+  down(el)
+  fireEvent.pointerUp(el, { button: 0, pointerType: 'mouse' })
+  fireEvent.click(el, { detail: 1 })
 }
 
 describe('acting on the press (D58, T1909)', () => {
@@ -97,5 +104,88 @@ describe('a slow read (D58, T1909)', () => {
     rerender({ loading: false })
     act(() => vi.advanceTimersByTime(SLOW_MS))
     expect(el.hasAttribute('data-slow')).toBe(false)
+  })
+})
+
+describe('acting on the press: what does not act, and what acts once (review of PR 191)', () => {
+  it('acts once on a whole hand’s click, and on a click with no press before it', () => {
+    const select = vi.fn()
+    render(<Row select={select} open={vi.fn()} />)
+    const row = screen.getByTestId('row')
+    handClick(row)
+    expect(select).toHaveBeenCalledTimes(1)
+    // Assistive technology or the platform: a click with a detail and no pointer event first.
+    fireEvent.click(row, { detail: 1 })
+    expect(select).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves the right and middle buttons and modifier keys to the click', () => {
+    const select = vi.fn()
+    render(<Row select={select} open={vi.fn()} />)
+    const row = screen.getByTestId('row')
+    down(row, { button: 2 })
+    down(row, { button: 1 })
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) down(row, { [key]: true })
+    expect(select).not.toHaveBeenCalled()
+    // A Ctrl press on a Mac opens the context menu and sends no click; elsewhere the click acts.
+    fireEvent.click(row, { detail: 1, ctrlKey: true })
+    expect(select).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing on a disabled control, by attribute or by ARIA', () => {
+    const act = vi.fn()
+    render(
+      <>
+        <button type="button" disabled {...onPress(act)}>
+          Off
+        </button>
+        <button type="button" aria-disabled="true" {...onPress(act)}>
+          Greyed
+        </button>
+      </>
+    )
+    for (const name of ['Off', 'Greyed']) {
+      const b = screen.getByRole('button', { name })
+      down(b)
+      fireEvent.click(b, { detail: 0 })
+    }
+    expect(act).not.toHaveBeenCalled()
+  })
+
+  it('swallows the click of a press that acted when it lands on another control', () => {
+    const first = vi.fn()
+    const other = vi.fn()
+    render(
+      <>
+        <button type="button" {...onPress(first)}>
+          Players
+        </button>
+        <button type="button" onClick={other}>
+          Drawn under the pointer
+        </button>
+      </>
+    )
+    down(screen.getByRole('button', { name: 'Players' }))
+    expect(first).toHaveBeenCalledTimes(1)
+    // The screen changed under the pointer: the release and its click land elsewhere.
+    fireEvent.click(screen.getByRole('button', { name: 'Drawn under the pointer' }), { detail: 1 })
+    expect(other).not.toHaveBeenCalled()
+    // The next gesture is its own.
+    fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(screen.getByRole('button', { name: 'Drawn under the pointer' }), { detail: 1 })
+    expect(other).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a name’s press reach the document, where a popover hears it as outside', () => {
+    const outside = vi.fn()
+    document.addEventListener('pointerdown', outside)
+    const select = vi.fn()
+    const open = vi.fn()
+    render(<Row select={select} open={open} />)
+    down(screen.getByRole('button', { name: 'Luka Dončić' }))
+    document.removeEventListener('pointerdown', outside)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(select).not.toHaveBeenCalled()
+    expect(outside).toHaveBeenCalledTimes(1)
   })
 })

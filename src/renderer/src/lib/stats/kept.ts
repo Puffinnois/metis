@@ -191,9 +191,13 @@ export function keptSize(): {
   return { entries: order.size, bytes, leagues: each }
 }
 
-// Read-only, for the drives that measure the app (scripts/drive.mjs's eval steps): what is kept, per
-// league and build time. It hands out counts, never the answers.
-if (typeof window !== 'undefined') {
+/**
+ * Puts `keptSize` on the window as `__metisKept`, read-only, for the drives that measure the app
+ * (scripts/drive.mjs's eval steps): what is kept, per league and build time, as counts, never the
+ * answers. Called only in dev mode, which an unpackaged app (the drives' runs) is in by default.
+ */
+export function showKeptSize(): void {
+  if (typeof window === 'undefined' || '__metisKept' in window) return
   Object.defineProperty(window, '__metisKept', { value: keptSize, configurable: true })
 }
 
@@ -213,6 +217,14 @@ export function forgetKept(): void {
   leagues.clear()
   order.clear()
   bytes = 0
+  for (const forget of forgetters) forget()
+}
+
+const forgetters = new Set<() => void>()
+
+/** Calls `forget` with every `forgetKept`: what a module holds beside the store goes with it. */
+export function onForgetKept(forget: () => void): void {
+  forgetters.add(forget)
 }
 
 /**

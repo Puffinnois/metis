@@ -14,10 +14,10 @@ import {
 } from '@/lib/stats/kept'
 import { api } from '@/lib/api'
 import { setLeague } from '@/lib/stats/league'
-import { useStatsQuery } from '@/lib/stats/useStats'
+import { usePlayerInfo, useStatsQuery } from '@/lib/stats/useStats'
 import type { StatsQuery, StatsResult } from '@shared/stats/types'
 
-vi.mock('@/lib/api', () => ({ api: { stats: { query: vi.fn() } } }))
+vi.mock('@/lib/api', () => ({ api: { stats: { query: vi.fn(), player: vi.fn() } } }))
 
 afterEach(() => {
   cleanup()
@@ -151,5 +151,71 @@ describe('a board opened again (T1909)', () => {
     expect(screen.getByText(/loading/)).toBeTruthy()
     expect(await screen.findByText('A’ja Wilson')).toBeTruthy()
     expect(api.stats.query).toHaveBeenCalledTimes(3)
+  })
+})
+
+/** A board on its own query: the per-game, totals or sorted board. */
+function Held({ q, version = 'b1' }: { q: StatsQuery; version?: string }): React.JSX.Element {
+  const { result: r, loading } = useStatsQuery(q, version)
+  return (
+    <p>
+      {loading ? 'loading ' : ''}
+      {(r?.rows[0] as { name?: string } | undefined)?.name ?? 'none'}
+    </p>
+  )
+}
+
+const query = (mode: string, sort = 'pts'): StatsQuery =>
+  ({ entity: 'player', metrics: ['pts'], mode, sort }) as unknown as StatsQuery
+
+/** Fills the store past its count with other answers, so the oldest go. */
+const crowd = (): void => {
+  for (let i = 0; i < KEEP_ENTRIES; i++) keepValue('nba', 'b1', `other|${i}`, i)
+}
+
+describe('what a screen has shown, held by the screen (T1909)', () => {
+  it('holds the rows last seen, kept ones too, while a query not kept is read', async () => {
+    noteBuilt('nba', 'b1')
+    keepValue('nba', 'b1', `q|${JSON.stringify(query('perGame'))}`, result('Per game'))
+    let answer: (r: StatsResult) => void = () => undefined
+    vi.mocked(api.stats.query)
+      .mockResolvedValueOnce(result('Totals'))
+      .mockImplementationOnce(() => new Promise<StatsResult>((r) => (answer = r)))
+    const { rerender } = render(<Held q={query('totals')} />)
+    expect(await screen.findByText('Totals')).toBeTruthy()
+    // Per game, from the store: shown at once, nothing asked.
+    rerender(<Held q={query('perGame')} />)
+    expect(screen.getByText('Per game')).toBeTruthy()
+    expect(api.stats.query).toHaveBeenCalledTimes(1)
+    // A sort not kept: the per-game rows stay while it loads, never the totals before them.
+    rerender(<Held q={query('perGame', 'ast')} />)
+    expect(screen.getByText('loading Per game')).toBeTruthy()
+    await act(async () => answer(result('By assists')))
+    expect(screen.getByText('By assists')).toBeTruthy()
+  })
+
+  it('keeps an answer on screen when the store drops it, and asks nothing again', async () => {
+    noteBuilt('nba', 'b1')
+    keepValue('nba', 'b1', `q|${JSON.stringify(query('perGame'))}`, result('Per game'))
+    keepValue('nba', 'b1', 'playerInfo|b1|1', { name: 'Luka Dončić' })
+    function Page({ n }: { n: number }): React.JSX.Element {
+      const info = usePlayerInfo('1', 'b1')
+      const { result: r } = useStatsQuery(query('perGame'), 'b1')
+      return (
+        <p>
+          {n} {(info.value as { name?: string } | null)?.name ?? 'no info'}{' '}
+          {(r?.rows[0] as { name?: string } | undefined)?.name ?? 'none'}
+        </p>
+      )
+    }
+    const { rerender } = render(<Page n={1} />)
+    expect(screen.getByText('1 Luka Dončić Per game')).toBeTruthy()
+    act(() => crowd())
+    expect(peekKept('nba', 'b1', 'playerInfo|b1|1')).toBeUndefined()
+    // An unrelated render: the same rows, no loading, nothing read again.
+    rerender(<Page n={2} />)
+    expect(screen.getByText('2 Luka Dončić Per game')).toBeTruthy()
+    expect(api.stats.query).not.toHaveBeenCalled()
+    expect(api.stats.player).not.toHaveBeenCalled()
   })
 })

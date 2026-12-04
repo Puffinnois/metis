@@ -389,10 +389,43 @@ describe('the home’s row of favourites (T1912)', () => {
     await act(async () => new Promise((r) => setTimeout(r, 5)))
     expect(api.stats.games).toHaveBeenCalledTimes(1)
     // A refresh of this league, a version new to the row: read again, the cards staying meanwhile.
+    // The row's own status read gives the new build time, which its reads are kept under (T1909).
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'nba-refreshed'
+    } as never)
     rerender(at('nba-refreshed'))
     expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
     await act(async () => new Promise((r) => setTimeout(r, 5)))
     expect(api.stats.games).toHaveBeenCalledTimes(2)
+  })
+
+  it('mounted again during a refresh’s read, shows the last section until the new one is in (T1909)', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-1'
+    } as never)
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    render(at('built-1'))
+    await screen.findByRole('article', { name: 'Boston Celtics' })
+    cleanup()
+    // The tables are built again: the store drops the league's answers, and the new read hangs.
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-2'
+    } as never)
+    vi.mocked(api.stats.games).mockImplementationOnce(
+      () => new Promise<StatsGame[]>(() => undefined)
+    )
+    render(at('built-2'))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+    await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
   })
 
   it('tries a failed read again when the data changes, while the home stays open', async () => {
@@ -427,7 +460,11 @@ describe('the home’s row of favourites (T1912)', () => {
     )
     const { rerender } = render(at('built-1'))
     await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(1))
-    // Two refreshes land while the first read is under way.
+    // Two refreshes land while the first read is under way; a status read now gives the last.
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-3'
+    } as never)
     rerender(at('built-2'))
     rerender(at('built-3'))
     await act(async () => answer(GAMES))

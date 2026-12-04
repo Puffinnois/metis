@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { onLinkRest, type LinkTarget } from '@/lib/linkRest'
 import { peekKept, pendingKept, readKept, screenReadsUnderWay } from '@/lib/stats/kept'
 import { OVERVIEW_SECTION, positionQuery, railQuery, selfQuery } from '@/lib/stats/player'
-import { OVERVIEW_METRICS, teamPoolQuery } from '@/lib/stats/team'
-import type { LeagueId } from '@shared/leagues'
-import type { BoardMode, MetricInfo, StatsQuery, StatsResult } from '@shared/stats/types'
+import { OVERVIEW_METRICS, gamesInScope, teamGames, teamPoolQuery } from '@/lib/stats/team'
+import { LEAGUES, type LeagueId } from '@shared/leagues'
+import type { BoardMode, MetricInfo, StatsGame, StatsQuery, StatsResult } from '@shared/stats/types'
 import type { StatsScope } from '@/lib/stats/scope'
 
 /**
@@ -15,7 +15,9 @@ import type { StatsScope } from '@/lib/stats/scope'
  * The rules:
  * - It never queues behind or slows a read the screen asked for: each step starts only while no such
  *   read is under way, and it gives up on a step it has waited `AHEAD_WAIT_MS` for.
- * - It never runs while the league's refresh is busy: a refresh's heavy steps are the worker's.
+ * - It never runs while any league's refresh is busy. Each league's heavy steps run in its own worker,
+ *   on two DuckDB threads and up to 3 GB (turns.ts), so another league's refresh competes with this
+ *   league's reads for the same cores and memory; the screen's own reads are what may wait, not these.
  * - One page at a time: a new rest, leaving the link, or another league ends the page under way at
  *   its next step (a read already sent finishes and is kept).
  * - Bounded: at most `AHEAD_READS` reads a page, kept in the screens' one store and dropped by its
@@ -91,13 +93,17 @@ export async function readAhead(
     // The rail as a page opens it: every position, sorted by points.
     await query(railQuery('ALL', null, 'pts', scope, ctx.playerMode, ctx.byId))
   } else if (target.kind === 'team') {
-    await step(`seasonGames|${version}|${scope.season}`, () =>
+    const games = await step<StatsGame[]>(`seasonGames|${version}|${scope.season}`, () =>
       api.stats.games(league, scope.season)
     )
     await step(`standings|${version}|${scope.season}`, () =>
       api.stats.standings(league, scope.season)
     )
-    await query(teamPoolQuery(OVERVIEW_METRICS, scope, ctx.teamMode))
+    // The page reads its ratings only once the team has a game played in scope (StatsTeam.tsx).
+    const played = games
+      ? gamesInScope(teamGames(games, target.id), scope).some((g) => g.played)
+      : false
+    if (played) await query(teamPoolQuery(OVERVIEW_METRICS, scope, ctx.teamMode))
   } else {
     await step(`gameDetail|${version}|${target.id}`, () => api.stats.game(league, target.id))
     await step(`gameMatchups|${version}|${target.id}`, () =>
@@ -141,4 +147,37 @@ export function useReadAhead(ctx: AheadContext | null): void {
       stop()
     }
   }, [])
+}
+
+/**
+ * Whether any league's refresh is busy, for the read-ahead's gate: each league's status is read once
+ * and again whenever that league says it changed (a refresh says so at every step).
+ */
+export function useAnyRefreshBusy(): boolean {
+  const [busy, setBusy] = useState<ReadonlySet<LeagueId>>(() => new Set())
+  useEffect(() => {
+    let alive = true
+    const read = (league: LeagueId): void => {
+      void api.stats
+        .status(league)
+        .then((s) => {
+          if (!alive) return
+          setBusy((was) => {
+            if (was.has(league) === !!s.busy) return was
+            const next = new Set(was)
+            if (s.busy) next.add(league)
+            else next.delete(league)
+            return next
+          })
+        })
+        .catch(() => undefined)
+    }
+    for (const league of Object.keys(LEAGUES) as LeagueId[]) read(league)
+    const stop = api.stats.onChanged((league) => read(league))
+    return () => {
+      alive = false
+      stop()
+    }
+  }, [])
+  return busy.size > 0
 }

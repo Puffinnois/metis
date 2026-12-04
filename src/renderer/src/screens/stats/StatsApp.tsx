@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -65,7 +66,8 @@ import { StatsTeam } from '@/screens/stats/StatsTeam'
 import type { BoardMode, LeaderboardBoard, StatsStatus, StatsView } from '@shared/stats/types'
 import type { League, LeagueId } from '@shared/leagues'
 import type { UpdateState } from '@shared/types'
-import { useReadAhead } from '@/lib/stats/readAhead'
+import { useAnyRefreshBusy, useReadAhead } from '@/lib/stats/readAhead'
+import { showKeptSize } from '@/lib/stats/kept'
 
 /**
  * A page to open: Back, Forward, a page from Back's list, or a dev note's "Go there"; a new nonce opens
@@ -152,6 +154,13 @@ export function StatsApp({
   useEffect(() => {
     store.keptScreen.delete(league)
   }, [store, league])
+  // The store's counts on the window for the drives that measure it, in dev mode only (kept.ts).
+  useEffect(() => {
+    void api.dev
+      ?.mode?.()
+      .then((on) => on && showKeptSize())
+      .catch(() => undefined)
+  }, [])
   const [focused, setFocused] = useState<number | null>(null)
   // The player dashboard: the player chosen this session, else the league's leading scorer.
   const [player, setPlayer] = useState<string | null>(kept.player)
@@ -205,9 +214,11 @@ export function StatsApp({
     setChosen(askedScope)
   }
   const scope = chosen ?? defaultScope(data.seasons, data.status)
-  // A page read ahead when the pointer rests on its link (T1909), never while a refresh is busy.
+  // A page read ahead when the pointer rests on its link (T1909), never while any league's refresh is
+  // busy (readAhead.ts says why).
+  const refreshBusy = useAnyRefreshBusy()
   useReadAhead(
-    data.status?.busy || !data.version
+    refreshBusy || data.status?.busy || !data.version
       ? null
       : {
           league,
@@ -272,10 +283,13 @@ export function StatsApp({
   const shownPlayer = player ?? defaultPlayer(leaders.result)
   // Once on screen, the default is the player: a new season or range does not switch it.
   if (player === null && screen === 'player' && shownPlayer !== null) setPlayer(shownPlayer)
-  const openPlayer = (id: string): void => {
-    setPlayer(id)
-    setScreen('player')
-  }
+  // A page opened from a press: the press's frame is painted first and the page follows in the next
+  // ones, rather than the whole screen drawn before anything shows (D58, T1909).
+  const openPlayer = (id: string): void =>
+    startTransition(() => {
+      setPlayer(id)
+      setScreen('player')
+    })
 
   const bestTeam = useStatsQuery(
     team === null && screen === 'team' && data.byId.size > 0 ? defaultTeamQuery(scope) : null,
@@ -285,15 +299,17 @@ export function StatsApp({
     team ??
     (bestTeam.loading ? null : defaultTeam(bestTeam.result, seasonOf(data.seasons, scope.season)))
   if (team === null && screen === 'team' && shownTeam !== null) setTeam(shownTeam)
-  const openTeam = (id: string): void => {
-    setTeam(id)
-    setScreen('team')
-  }
+  const openTeam = (id: string): void =>
+    startTransition(() => {
+      setTeam(id)
+      setScreen('team')
+    })
 
-  const openGame = (id: string): void => {
-    setGames({ date: null, game: id })
-    setScreen('games')
-  }
+  const openGame = (id: string): void =>
+    startTransition(() => {
+      setGames({ date: null, game: id })
+      setScreen('games')
+    })
 
   // Explore's entries from other screens: Compare with these players or teams, or Trends on one,
   // optionally on a metric. Each tab's own file says how it takes them in.
@@ -652,10 +668,11 @@ export function StatsApp({
 
   useNoteScreen(screen)
 
-  const openBoard = (board: LeaderboardBoard, selected: string | null): void => {
-    setOpen((o) => ({ board, selected, nonce: (o?.nonce ?? 0) + 1 }))
-    setScreen(board.entity === 'player' ? 'players' : 'teams')
-  }
+  const openBoard = (board: LeaderboardBoard, selected: string | null): void =>
+    startTransition(() => {
+      setOpen((o) => ({ board, selected, nonce: (o?.nonce ?? 0) + 1 }))
+      setScreen(board.entity === 'player' ? 'players' : 'teams')
+    })
   const openFromHome = (b: BoardDef, rowId: string | null, perGame: boolean): void => {
     if (rowId !== null) {
       if (b.entity === 'player') openPlayer(rowId)
@@ -757,7 +774,7 @@ export function StatsApp({
             onNavigate={(to) => {
               // The screen already on show is no new page, so says nothing of how the next is reached.
               if (to !== screen) onNavVia?.()
-              setScreen(to)
+              startTransition(() => setScreen(to))
             }}
             history={history}
             status={data.status}
