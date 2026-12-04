@@ -2,7 +2,7 @@ import { GameFlowChart } from '@/components/stats/GameFlowChart'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { RowLogo } from '@/components/stats/RowLogo'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CheckToggle, StatsSelect } from '@/components/stats/controls'
 import { FavouriteMark, FavouriteName } from '@/components/stats/FavouriteStar'
@@ -842,7 +842,7 @@ function HeaderSideCard({
       data-game-side={home ? 'home' : 'away'}
       style={vars as React.CSSProperties}
       className={cn(
-        'game-side flex min-w-0 items-center gap-5 px-6 py-5',
+        'game-side @container flex min-w-0 items-center gap-5 px-6 py-5',
         home && 'flex-row-reverse'
       )}
     >
@@ -867,7 +867,7 @@ function HeaderSideCard({
               title={`Open the ${s.name} dashboard`}
               onClick={() => s.id && onOpenTeam(s.id)}
               className={cn(
-                'lg-display line-clamp-2 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
+                'lg-display line-clamp-3 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
                 home ? 'text-right' : 'text-left'
               )}
               style={{ fontSize: nameSize }}
@@ -876,7 +876,7 @@ function HeaderSideCard({
             </button>
           ) : (
             <span
-              className="lg-display line-clamp-2 min-w-0 text-[30px] leading-[0.95] uppercase"
+              className="lg-display line-clamp-3 min-w-0 text-[30px] leading-[0.95] uppercase"
               style={{ fontSize: nameSize }}
             >
               {s.name}
@@ -885,8 +885,14 @@ function HeaderSideCard({
           <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
         </span>
         {s.record && (
-          <span className="max-w-full truncate font-mono text-[11.5px] leading-none">
-            {s.record} before this game
+          // Short enough to fit the card on one line at every width and in every league's face, so
+          // the fact is never cut; the title says it in full.
+          <span
+            className="font-mono text-[11.5px] leading-none whitespace-nowrap"
+            title={`Record before this game: ${s.record}`}
+            data-record
+          >
+            {s.record} coming in
           </span>
         )}
         {s.form.length > 0 && (
@@ -906,18 +912,71 @@ function HeaderSideCard({
           </span>
         )}
       </span>
-      {s.score && (
-        <span
-          data-score={s.code}
-          className={cn(
-            'lg-display flex-none text-[92px] leading-[0.8] tabular-nums',
-            s.lost && 'opacity-[0.76]'
-          )}
-        >
-          {s.score}
-        </span>
-      )}
+      {s.score && <GameScore code={s.code} score={s.score} lost={s.lost} />}
     </div>
+  )
+}
+
+/**
+ * The room the side card keeps for the name, the record and the form, beside the score: the widest
+ * record ("88-88 coming in") and the five results each need about 104 px.
+ */
+const IDENTITY_MIN = 112
+/** The card’s fixed widths inside its padding (which 100cqi already leaves out): the logo (86) and the two gaps (2 × 20). */
+const SIDE_FIXED = 86 + 40
+
+/**
+ * The score at 92 px where the card has room, smaller where not, so the name, record and form keep
+ * IDENTITY_MIN. Its width at 92 px is measured in place, since it depends on the league's face (the
+ * WNBA's wide type takes about 1.8 em for two digits, the NBA's about 1.1) and on the digits.
+ */
+function GameScore({
+  code,
+  score,
+  lost
+}: {
+  code: string
+  score: string
+  lost: boolean
+}): React.JSX.Element {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [natural, setNatural] = useState<number | null>(null)
+  // The root's marks (league, league styles, theme) change the face; the hook changes with them.
+  const grounds = usePageGrounds()
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let live = true
+    const measure = (): void => {
+      if (!live) return
+      const kept = el.style.fontSize
+      el.style.fontSize = '92px'
+      const w = el.getBoundingClientRect().width
+      el.style.fontSize = kept
+      if (w > 0) setNatural(w)
+    }
+    measure()
+    void document.fonts?.ready.then(measure)
+    return () => {
+      live = false
+    }
+  }, [score, grounds])
+  const size =
+    natural === null
+      ? '92px'
+      : `min(92px, calc((100cqi - ${SIDE_FIXED + IDENTITY_MIN}px) * ${(92 / natural).toFixed(4)}))`
+  return (
+    <span
+      ref={ref}
+      data-score={code}
+      className={cn(
+        'lg-display flex-none text-[92px] leading-[0.8] tabular-nums',
+        lost && 'opacity-[0.76]'
+      )}
+      style={{ fontSize: size }}
+    >
+      {score}
+    </span>
   )
 }
 

@@ -979,6 +979,9 @@
   --color-warn: var(--warn);
   --color-good-s: var(--good-s);
   --color-bad-s: var(--bad-s);
+  /* A meaning colour's ink a step nearer the text, for small text on its tint over a row's shade. */
+  --color-good-chip: color-mix(in oklab, var(--good) 82%, var(--fg));
+  --color-bad-chip: color-mix(in oklab, var(--bad) 82%, var(--fg));
   --color-warn-s: var(--warn-s);
   --color-fav: var(--fav);
   --color-on-pos: var(--on-pos);

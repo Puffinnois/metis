@@ -329,6 +329,19 @@ describe('the games screen', () => {
     expect(label('away')).not.toMatch(/Home|Away/)
   })
 
+  it('gives each side’s record in full on one line, never cut', async () => {
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    const records = [...document.querySelectorAll<HTMLElement>('[data-record]')]
+    expect(records.length).toBeGreaterThan(0)
+    for (const r of records) {
+      expect(r.textContent).toMatch(/^\d+-\d+ coming in$/)
+      expect(r.className).toContain('whitespace-nowrap')
+      expect(r.className).not.toMatch(/truncate|ellipsis/)
+      expect(r.title).toMatch(/^Record before this game: \d+-\d+$/)
+    }
+  })
+
   it('opens a player from the box score', async () => {
     await openGames()
     vi.mocked(api.stats.player).mockResolvedValue({
