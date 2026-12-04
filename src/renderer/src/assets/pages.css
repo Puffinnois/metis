@@ -51,6 +51,7 @@
   --page-fg-2: var(--fg-2);
   --page-fg-3: var(--fg-3);
   --page-line: var(--line);
+  --page-ring: var(--ring);
 
   /* The hero band: Vivid floods it with the team's fill, edged in the second colour. */
   --page-hero-bg: var(--team-fill);
@@ -121,6 +122,10 @@
   --fg-3: var(--page-hero-sub);
   --line: var(--page-hero-line);
 }
+/* At full strength on the band: the base outline's half-strength ring falls under 3:1 on some fills. */
+.page-hero :focus-visible {
+  outline-color: var(--ring);
+}
 .page-hero-light {
   position: absolute;
   inset: 0;
@@ -145,6 +150,8 @@
  * the gold and the grey keep the ground they are fitted on, whatever the band's colour.
  */
 .page-hero-chip {
+  /* The star's disc is the page's panel, so it takes the page's inks and focus ring back. */
+  --ring: var(--page-ring);
   --fg: var(--page-fg);
   --fg-2: var(--page-fg-2);
   --fg-3: var(--page-fg-3);
