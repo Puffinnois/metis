@@ -56,7 +56,7 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
-import { clearToast, useUndoHandler } from '@/lib/undo'
+import { useUndoHandler } from '@/lib/undo'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
@@ -683,14 +683,6 @@ export function StatsApp({
     await api.stats.deleteView(league, view.id)
     setViews((vs) => vs.filter((v) => v.id !== view.id))
   }
-  // A league's steps are undone only in that league (T1915): the toast, whose Undo is for the league it
-  // was shown in, goes when another is chosen; the steps stay, for when the reader comes back.
-  const shownLeague = useRef(league)
-  useEffect(() => {
-    if (shownLeague.current === league) return
-    shownLeague.current = league
-    clearToast()
-  }, [league])
   // A saved view's undo is the league's, whichever screen is on show (T1915): the toast's Undo works
   // after the board is left, and refuses to undo over a view saved since.
   useUndoHandler(viewsPlace(league), (step) =>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   dismissToast,
   hasOwnUndo,
+  leagueOfPlace,
   TOAST_MS,
   undoLast,
   undoStep,
@@ -17,7 +18,17 @@ import {
  */
 export function UndoToast({ places }: { places: readonly string[] }): React.JSX.Element | null {
   const placesKey = places.join(' ')
-  const toast = useUndoToast()
+  const shown = useUndoToast()
+  // A league's steps are undone only in that league (T1915): a toast about another league's step (one
+  // shown before the league was switched, or an undo that finished after) is dropped, not shown here
+  // with an Undo that cannot work. The step itself stays, for when the reader comes back.
+  const elsewhere =
+    shown?.place !== undefined &&
+    !places.some((p) => leagueOfPlace(p) === leagueOfPlace(shown.place!))
+  const toast = elsewhere ? null : shown
+  useEffect(() => {
+    if (elsewhere && shown) dismissToast(shown.id)
+  }, [elsewhere, shown])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

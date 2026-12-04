@@ -19,7 +19,8 @@ export function ColumnPicker({
   columns,
   onChange,
   onReset,
-  category = ''
+  category = '',
+  boardPanel = false
 }: {
   tab: TabDef
   catalogue: Parameters<typeof pickerGroups>[0]
@@ -28,6 +29,11 @@ export function ColumnPicker({
   onReset: () => void
   /** The board's category tab; empty for Overview, or a screen with no category (Compare). */
   category?: string
+  /**
+   * The picker is the full leaderboard's, whose Ctrl+Z it leaves alone (D59): a column toggled is a
+   * board step, and the picker stays open while toggling. Compare's has no undo of its own.
+   */
+  boardPanel?: boolean
 }): React.JSX.Element {
   const [search, setSearch] = useState('')
   const [within, setWithin] = useState(category)
@@ -64,6 +70,7 @@ export function ColumnPicker({
           align="end"
           sideOffset={6}
           collisionPadding={12}
+          data-board-panel={boardPanel ? '' : undefined}
           className="z-50 flex max-h-[min(560px,var(--radix-popover-content-available-height))] w-[400px] flex-col rounded-[10px] bg-panel shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)]"
         >
           <div className="flex flex-col gap-2 border-b border-line-2 p-2.5">

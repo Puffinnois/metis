@@ -32,6 +32,8 @@ export interface UndoToast {
   text: string
   /** The step its Undo button takes back; absent once the step is undone, or for a note alone. */
   step?: number
+  /** The place of the step it is about, so a toast of a league no longer on screen is dropped. */
+  place?: string
 }
 
 type Handler = (data: unknown) => void | Promise<void>
@@ -54,10 +56,18 @@ const tell = (): void => {
   for (const h of heard) h()
 }
 
-function showToast(text: string, step?: number): void {
-  toast = { id: nextId++, text, ...(step === undefined ? {} : { step }) }
+function showToast(text: string, step?: number, place?: string): void {
+  toast = {
+    id: nextId++,
+    text,
+    ...(step === undefined ? {} : { step }),
+    ...(place === undefined ? {} : { place })
+  }
   tell()
 }
+
+/** The league a place is in: `screen|league`, `views|league`. */
+export const leagueOfPlace = (place: string): string => place.slice(place.indexOf('|') + 1)
 
 /**
  * Records a change at `place`. A change of the same setting (`key`; without one, the same words) at the
@@ -96,7 +106,7 @@ export function pushUndo(
     }
     steps = [...steps, step].slice(-UNDO_MAX)
   }
-  if (options.toast) showToast(options.toast, step.id)
+  if (options.toast) showToast(options.toast, step.id, place)
   else tell()
   return step
 }
@@ -113,21 +123,21 @@ async function run(step: UndoStep): Promise<boolean> {
   steps = steps.filter((s) => s.id !== step.id)
   try {
     await handler(step.data)
-    showToast(`Undone: ${step.label}`)
+    showToast(`Undone: ${step.label}`, undefined, step.place)
   } catch (err) {
     if (err instanceof UndoRefused) {
-      showToast(`Not undone: ${err.message}`)
+      showToast(`Not undone: ${err.message}`, undefined, step.place)
       return true
     }
     const why = err instanceof Error ? err.message : String(err)
     // A failure (the view not written) keeps the step in its place, so it can be tried again; a
     // second one drops it, so a step that always fails never stands for good before those beneath.
     if ((step.failures ?? 0) >= 1) {
-      showToast(`Could not undo ${step.label}: ${why}; left as it is`)
+      showToast(`Could not undo ${step.label}: ${why}; left as it is`, undefined, step.place)
       return true
     }
     steps = [...steps, { ...step, failures: 1 }].sort((a, b) => a.id - b.id)
-    showToast(`Could not undo ${step.label}: ${why}`)
+    showToast(`Could not undo ${step.label}: ${why}`, undefined, step.place)
   }
   return true
 }
@@ -175,13 +185,6 @@ export function forgetUndo(keep: (step: UndoStep) => boolean): void {
 
 export function dismissToast(id: number): void {
   if (toast?.id !== id) return
-  toast = null
-  tell()
-}
-
-/** Clears the toast whatever it shows (another league chosen: its Undo would be for the old one). */
-export function clearToast(): void {
-  if (toast === null) return
   toast = null
   tell()
 }

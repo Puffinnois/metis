@@ -16,7 +16,9 @@ import { createSessionStore, SessionContext } from '@/lib/stats/session'
 import { sessionFromPlace } from '@/lib/places'
 import { resetUndo, TOAST_MS } from '@/lib/undo'
 import { resetViewLinks } from '@/lib/stats/viewLinks'
-import { setLeague } from '@/lib/stats/league'
+import { setLeague, useLeague } from '@/lib/stats/league'
+import { UndoToast } from '@/components/UndoToast'
+import { pushUndo, undoLast, useUndoHandler } from '@/lib/undo'
 import { FiltersControl } from '@/components/stats/FiltersControl'
 import type { StatsFocus } from '@/screens/stats/StatsApp'
 import type { NavLocation } from '@/lib/navHistory'
@@ -956,13 +958,21 @@ describe('undo, further (T1915 review)', () => {
     )
     render(
       <SessionContext.Provider value={store}>
-        <StatsApp
-          update={{ status: 'idle' }}
-          version="0.1.0"
-          onOpenUpdate={() => {}}
-          onToggleTheme={() => {}}
-        />
+        <Keyed />
       </SessionContext.Provider>
+    )
+  }
+  /** As the shell renders it: a new StatsApp for each league (App.tsx keys it by the league). */
+  function Keyed(): React.JSX.Element {
+    const league = useLeague()
+    return (
+      <StatsApp
+        key={league.id}
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+      />
     )
   }
 
@@ -1035,6 +1045,38 @@ describe('undo, further (T1915 review)', () => {
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await waitFor(() => expect(saved().map((v) => v.name)).toEqual(['Rim protectors']))
     expect(await within(live()).findByText(/Undone: deleting “Rim protectors”/)).toBeTruthy()
+  })
+
+  it('an undo that finishes after the league is switched shows no toast there', async () => {
+    let finish = (): void => {}
+    function Page({ league }: { league: string }): React.JSX.Element {
+      useUndoHandler('views|nba', () => new Promise<void>((r) => (finish = r)))
+      return <UndoToast places={[`players|${league}`, `views|${league}`]} />
+    }
+    const { rerender } = render(<Page league="nba" />)
+    pushUndo('views|nba', 'deleting “A”', 'a', { kind: 'lasting' })
+    const running = undoLast('views|nba')
+    rerender(<Page league="wnba" />)
+    finish()
+    await running
+    await new Promise((r) => setTimeout(r, 50))
+    expect(live().textContent).toBe('')
+  })
+
+  it('the Columns picker is the board’s: Ctrl+Z there undoes the board, with the picker open', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([])
+    renderKept(board, null)
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'raw' }
+    })
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    fireEvent.click(screen.getByTitle('Choose the columns'))
+    const picker = await screen.findByRole('dialog')
+    expect(picker.hasAttribute('data-board-panel')).toBe(true)
+    fireEvent.keyDown(within(picker).getAllByRole('button')[0], { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+    expect(screen.getByRole('dialog')).toBe(picker)
   })
 
   it('a Filters panel outside the full board is not the board’s', async () => {
