@@ -97,6 +97,21 @@ export function addSubjects(
 }
 
 /**
+ * Whether one more subject fits Compare without dropping anyone (the peek's Compare, T1913): already
+ * in, added in an open slot, or refused because the slots hold the other kind or are all taken, where
+ * `addSubjects` would clear or replace a pick.
+ */
+export function compareRoom(
+  state: CompareState,
+  subject: { entity: Entity; id: string }
+): 'in' | 'add' | 'other' | 'full' {
+  const picked = state.slots.filter((s) => s !== null).length
+  if (state.entity === subject.entity && state.slots.includes(subject.id)) return 'in'
+  if (state.entity !== subject.entity) return picked > 0 ? 'other' : 'add'
+  return picked < state.slots.length ? 'add' : 'full'
+}
+
+/**
  * Compare opened from another screen (a dashboard's Compare, the chart's picks) with these players or
  * teams: each in the first open slot, as `addSubjects` does. The first subject's kind decides; an
  * empty list keeps what Compare had.

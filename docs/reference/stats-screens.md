@@ -58,6 +58,58 @@ Switching back gives the first league everything as it was left, the same player
 
 **Back and Forward** (D59, T1914). ← and → at the start of the nav go to the page before and the page after, each greyed out where there is none; Alt+Left and Alt+Right and the mouse's back and forward buttons do the same, except while typing in a field or a select has the focus, and never behind an open dialog, menu or list. Two presses before the screen catches up go back twice. A keyboard user stays on the arrows, even when the page opened is in the other league and the nav is built again (on → where ← is greyed out). Each button's tooltip names where it goes ("Back to Points leaders (Alt+Left)"). Every page in the history carries its league (`NavLocation.league`), so going back across a league switch switches back, and Back never shows one league's player, team or game under the other's name. **A page comes back as it was left:** its scope (season, season type and range), its tab, the leaderboard's board with its sort and filters, and where it was scrolled: the page itself and the panels marked `data-keep-scroll` (the leaderboard's table, the player page's content). Each page reports its scope, tab and board as they change, but a change of any of them alone is no new page. Back now restores the earlier page's scope every time; before T1914 it did so only after a move to another season or league, and otherwise left the scope as it was. A new page opens at its top, in every panel that keeps its own scroll. A page now shorter than it was left goes to its nearest point, or its top. Games with no game chosen (its default game) is a page of its own: going back to it shows the default again, so Back and Forward never loop on Games; only the game changes, and the day chosen, the favourites filter and the officials view stay as they are. The history is per window and per session, at most fifty pages; opening a page after going back drops the pages ahead, as a browser does. The model is `lib/navHistory.ts`.
 
+**The peek card** (D59, T1913). Resting the pointer on a player's or team's name, or pressing Space on a focused row, opens a card about that name, 320 px wide. It shows:
+
+- the picture, the name, the team and position, and the scope, in the team's colours as the team page's band draws them at every intensity;
+- the season line, per game (a player with no position on their season row waits for their own, as the page ranks them, so the card asks for one pool): points, rebounds and assists with the games played; for a team, the record, points scored and allowed, and the margin;
+- three percentile bars, from the same queries, the same pool and the same percentile as the player's page;
+- the star, Compare and Open page.
+
+**Compare** never drops a pick. It adds to today's picks with a toast ("Added to Compare · 2 of 3") and then reads "In Compare", which opens it. Where Compare reads several seasons the toast names them ("Added to Compare · 2 of 3 · 2022-23 to 2024-25"). When Compare is full, or holds the other kind (teams for a player), the button is refused and says why ("Compare is full", "Compare holds teams"): it stays in the Tab order, a press does nothing, and the reason is in the screen reader's status line.
+
+**Which bars:**
+
+- a guard's points, true shooting and assist percentage; a forward's points, true shooting and total rebound percentage; a centre's total rebound percentage, true shooting and blocks; with no position, points, true shooting and PER;
+- a metric the league lacks gives its place to the next of PER, assists, rebounds, usage and steals;
+- a team's offensive, defensive and net rating, with "Possessions are estimated".
+
+**Below the sample:**
+
+- a player below every bar's sample shows the line with their games, empty tracks and "Not ranked: below the qualifying sample, on N games";
+- one below some bars' minimums gets them named ("PTS and TS% not ranked: below the league's minimum for these stats");
+- a player missing from the pool (the page ranks them nowhere either, and gives no reason) gets a cause only where the reads establish it: "below the qualifying sample" when none of their bars' values qualifies; "outside the 1,000 players with the most minutes, which the rankings read" only when the pool came back full and their season row has a position (the engine filters the pool on it, so a row with none is never in it); otherwise "Not ranked" alone;
+- a college team the league does not rank shows its record and "Not ranked: not among the N teams the league ranks".
+
+**Scope:** the screen's. A name on a box score reads its game's season and season type, whole season, from the nearest `data-season` and `data-season-type`. The header names the season type wherever it is not the league's default or the screen's ("2024-25 · Playoffs", or "2025-26 · Regular season" with the screen on the playoffs). A game of a type its season does not list (a preseason game) reads the season's own type, named. Open page does what pressing the name does; when the page will open on another season than the card shows, the button says so ("Open page · 2026-27").
+
+**Opening and closing:**
+
+- The card opens 150 ms after T1909's rest on the link, so 300 ms after the pointer holds still.
+- Leaving closes it after a 180 ms grace, so the pointer can cross onto the card.
+- A second name replaces it.
+- It closes when its name leaves the page, or when the name's element is drawn for someone else by a re-sort.
+- J, K and the arrows never open it, and a key moving through a list closes a card the pointer opened.
+- A press on the name closes the card, and the press goes on to open the page.
+- A press anywhere, a change of page or the window losing focus cancels a card still waiting.
+- A change of page (a game chosen on Games included) closes the card for good, so Back then Forward never brings it back; so does any scroll of the page or of a panel holding the name.
+- Moving back from the card onto its name keeps it open.
+
+**Focus:**
+
+- Focus stays on the row. Tab goes into the card (star, Compare, Open page) only when Space opened it from that row; a card the pointer opened changes nothing about Tab.
+- Shift+Tab, or Tab past the last control, leaves the card and closes it; Escape closes it and gives focus back.
+- A screen reader hears it as a dialog named "Name, season", with a status line carrying the same facts.
+
+**Keys and buttons:** a card the pointer opened blocks no key and no mouse button. The undo guard and the history guard (Alt+Left and Right, the mouse's back and forward buttons) read their overlay selectors from `lib/overlays.ts`, which leaves the card out. A card Tabbed into is a panel of the page: Ctrl+Z still undoes the board unless the focus is in a text field.
+
+**Placement:** the card opens below or above the name's row, never over it, starting past the name's cell so it covers figures rather than the next names, and always inside the window.
+
+**Space** opens a card only when the focused element is a player's or team's name link, a row holding one, or a list whose selected row is marked (the rail's selected player). On any other control Space is that control's, and on the page's body it scrolls. Nothing is prevented until a card is certain to open, so another league's row keeps its Space. Space held down does not toggle the card again.
+
+**Wiring:** Space is one listener on the document, which reads `data-link` from the focused element, its row or the list's selected row. The card's reads go through the renderer's store under the pages' own keys, so a name read ahead answers its card and the page opened from the card reads nothing again.
+
+**No card:** game links, links into another league, the rail's rows from the other league, Explore's chart dots (they keep their own hover card), and the team page's previous and next buttons. The logic is in `lib/stats/peek.ts`, the card in `components/stats/Peek.tsx`.
+
 **The trail.** A page opened from another page has one quiet line, 28 px, over it: a link back to that page ("← Points leaders, 2026-27", named "Back to Points leaders, 2026-27"). A screen opened from the nav (a screen's name, the league menu) has none, and neither does the first page of a launch.
 
 **The last pages.** A right-click or a long press on ←, or the menu key or Shift+F10 on it, lists the ten pages before this one, the latest first, under "Back to": each by its league, what it shows ("Points leaders", "Jayson Tatum", "ATL @ BOS") and its season, a long title cut with an ellipsis. The page on screen is not in it. Choosing one opens it as it was left; Escape closes the list and returns the focus to ←.
