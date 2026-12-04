@@ -297,6 +297,7 @@ export function ViewState({
                 sideOffset={6}
                 collisionPadding={12}
                 aria-label="Save as a new view"
+                data-board-panel=""
                 className="z-50 flex w-[280px] flex-col gap-1.5 rounded-[10px] bg-panel p-2.5 text-[12.5px] shadow-[0_0_0_1px_var(--line),0_10px_28px_var(--shadow-c)]"
               >
                 <form

@@ -31,7 +31,7 @@ const kept: KeptPlace = {
   teamTab: 'overview',
   exploreTab: 'compare',
   board: board as unknown as KeptPlace['board'],
-  view: 7
+  view: '7@t0'
 }
 const types = [{ type: 'regular', games: 1230 }]
 const seasons = [
@@ -100,10 +100,11 @@ describe('a place as metis.db gives it back (D59, T1914)', () => {
   it('reads the saved view a board stood for (T1915), and none from a place kept before it', () => {
     const at = (patch: Record<string, unknown>): ReturnType<typeof readPlace> =>
       readPlace({ ...JSON.parse(JSON.stringify(kept)), ...patch })
-    expect(at({})?.view).toBe(7)
+    expect(at({})?.view).toBe('7@t0')
     expect(at({ view: undefined })?.view).toBeNull()
-    expect(at({ view: '7' })?.view).toBeNull()
-    expect(at({ view: 1.5 })?.view).toBeNull()
+    // A bare id names no view: SQLite gives a deleted view's id again.
+    expect(at({ view: 7 })?.view).toBeNull()
+    expect(at({ view: 'x'.repeat(200) })?.view).toBeNull()
   })
 })
 
@@ -119,7 +120,7 @@ describe('the sessions at launch', () => {
       player: '4433134',
       playerTab: 'log',
       exploreTab: 'compare',
-      open: { board, selected: null, nonce: 1, view: 7 }
+      open: { board, selected: null, nonce: 1, view: '7@t0' }
     })
   })
 

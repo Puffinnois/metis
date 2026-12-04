@@ -202,12 +202,17 @@ export function boardChangeKey(
     : undefined
 }
 
-/** The same for the scope: a range's ends or its count, typed or stepped. */
+/**
+ * The same for the scope: one end of a range, or its count, typed or stepped. Each field is its own
+ * setting, so a start date then an end date are two steps, however quickly the second follows.
+ */
 export function scopeChangeKey(before: StatsScope, after: StatsScope): string | undefined {
   if (before.season !== after.season || before.seasonType !== after.seasonType) return undefined
-  return before.range.kind === after.range.kind && after.range.kind !== 'season'
-    ? 'range'
-    : undefined
+  const was = before.range as Record<string, unknown>
+  const now = after.range as Record<string, unknown>
+  if (was.kind !== now.kind || now.kind === 'season') return undefined
+  const changed = Object.keys(now).filter((k) => now[k] !== was[k])
+  return changed.length === 1 ? `range:${changed[0]}` : undefined
 }
 
 /** A change that loses something says so in the toast, with Undo: a condition removed. */

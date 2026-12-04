@@ -23,6 +23,8 @@ export interface UndoStep {
   at: number
   /** The setting changed (a condition's value, a range's end): changes of it in a row are one step. */
   key?: string
+  /** How often taking it back has failed; a second failure drops it. */
+  failures?: number
 }
 
 export interface UndoToast {
@@ -117,11 +119,34 @@ async function run(step: UndoStep): Promise<boolean> {
       showToast(`Not undone: ${err.message}`)
       return true
     }
-    // A failure (the view not written) keeps the step, so it can be tried again.
-    steps = [...steps, step].sort((a, b) => a.id - b.id)
-    showToast(`Could not undo ${step.label}: ${err instanceof Error ? err.message : String(err)}`)
+    const why = err instanceof Error ? err.message : String(err)
+    // A failure (the view not written) keeps the step in its place, so it can be tried again; a
+    // second one drops it, so a step that always fails never stands for good before those beneath.
+    if ((step.failures ?? 0) >= 1) {
+      showToast(`Could not undo ${step.label}: ${why}; left as it is`)
+      return true
+    }
+    steps = [...steps, { ...step, failures: 1 }].sort((a, b) => a.id - b.id)
+    showToast(`Could not undo ${step.label}: ${why}`)
   }
   return true
+}
+
+/**
+ * Rewrites the data of the steps still kept, at the places `at` accepts: after undo has itself written
+ * a view, the steps beneath that name it must name it as it now is, or they would take undo's own write
+ * for a later change and refuse.
+ */
+export function rewriteUndo(at: (place: string) => boolean, map: (data: unknown) => unknown): void {
+  let changed = false
+  steps = steps.map((s) => {
+    if (!at(s.place)) return s
+    const data = map(s.data)
+    if (data === s.data) return s
+    changed = true
+    return { ...s, data }
+  })
+  if (changed) tell()
 }
 
 /** Takes back the latest step at any of `places`, if the page there can; false when there is none. */
@@ -150,6 +175,13 @@ export function forgetUndo(keep: (step: UndoStep) => boolean): void {
 
 export function dismissToast(id: number): void {
   if (toast?.id !== id) return
+  toast = null
+  tell()
+}
+
+/** Clears the toast whatever it shows (another league chosen: its Undo would be for the old one). */
+export function clearToast(): void {
+  if (toast === null) return
   toast = null
   tell()
 }

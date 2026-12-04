@@ -145,18 +145,29 @@ describe('the setting a change is to, so a value typed is one step', () => {
     ).toBeUndefined()
   })
 
-  it('names a range’s ends or count, not a season or a kind of range', () => {
+  it('names one end of a range, or its count, each its own; not a season or a kind of range', () => {
     const dates: StatsScope = {
       ...scope,
       range: { kind: 'dates', from: '2026-01-01', to: '2026-02-01' }
     }
-    expect(
-      scopeChangeKey(dates, { ...dates, range: { ...dates.range, to: '2026-02-02' } as never })
-    ).toBe('range')
+    const range = (r: object): StatsScope => ({
+      ...dates,
+      range: { ...dates.range, ...r } as never
+    })
+    expect(scopeChangeKey(dates, range({ to: '2026-02-02' }))).toBe('range:to')
+    expect(scopeChangeKey(dates, range({ from: '2026-01-02' }))).toBe('range:from')
+    // The start then the end are two steps, however quickly.
+    expect(scopeChangeKey(dates, range({ from: '2026-01-02' }))).not.toBe(
+      scopeChangeKey(dates, range({ to: '2026-02-02' }))
+    )
+    expect(scopeChangeKey(dates, range({ from: '2026-01-02', to: '2026-02-02' }))).toBeUndefined()
     const last: StatsScope = { ...scope, range: { kind: 'last', n: 10, of: 'appearances' } }
     expect(
       scopeChangeKey(last, { ...last, range: { kind: 'last', n: 12, of: 'appearances' } })
-    ).toBe('range')
+    ).toBe('range:n')
+    expect(scopeChangeKey(last, { ...last, range: { kind: 'last', n: 10, of: 'team' } })).toBe(
+      'range:of'
+    )
     expect(scopeChangeKey(scope, last)).toBeUndefined()
     expect(scopeChangeKey(scope, { ...scope, season: 2025 })).toBeUndefined()
   })

@@ -56,8 +56,8 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
-import { useUndoHandler } from '@/lib/undo'
-import { resolveView, useViewLinks } from '@/lib/stats/viewLinks'
+import { clearToast, useUndoHandler } from '@/lib/undo'
+import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
 import { StatsStandings } from '@/screens/stats/StatsStandings'
@@ -314,7 +314,7 @@ export function StatsApp({
   const boardEntity = screen === 'players' ? 'player' : screen === 'teams' ? 'team' : null
   const ownBoard = boardEntity
     ? (store.onScreen.get(onScreenKey(screen, league, 'board')) as
-        { nonce: number | null; board: LeaderboardBoard; view?: number | null } | null | undefined)
+        { nonce: number | null; board: LeaderboardBoard; view?: ViewRef | null } | null | undefined)
     : null
   const openedBoard = open && open.board.entity === boardEntity ? open : null
   // As the leaderboard picks it: its own while it is the one opened, else the one opened.
@@ -337,7 +337,7 @@ export function StatsApp({
   const [lastBoard, setLastBoard] = useState<string | null>(
     kept.open ? JSON.stringify(kept.open.board) : null
   )
-  const [lastView, setLastView] = useState<number | null>(kept.open?.view ?? null)
+  const [lastView, setLastView] = useState<ViewRef | null>(kept.open?.view ?? null)
   if (boardKey !== null && boardKey !== lastBoard) setLastBoard(boardKey)
   if (boardKey !== null && viewOnScreen !== lastView) setLastView(viewOnScreen)
 
@@ -666,7 +666,7 @@ export function StatsApp({
       board: normalizeBoard(v.board, data.byId),
       selected: null,
       nonce: (o?.nonce ?? 0) + 1,
-      view: v.id
+      view: viewRef(v)
     }))
     setScreen(v.board.entity === 'player' ? 'players' : 'teams')
   }
@@ -683,6 +683,14 @@ export function StatsApp({
     await api.stats.deleteView(league, view.id)
     setViews((vs) => vs.filter((v) => v.id !== view.id))
   }
+  // A league's steps are undone only in that league (T1915): the toast, whose Undo is for the league it
+  // was shown in, goes when another is chosen; the steps stay, for when the reader comes back.
+  const shownLeague = useRef(league)
+  useEffect(() => {
+    if (shownLeague.current === league) return
+    shownLeague.current = league
+    clearToast()
+  }, [league])
   // A saved view's undo is the league's, whichever screen is on show (T1915): the toast's Undo works
   // after the board is left, and refuses to undo over a view saved since.
   useUndoHandler(viewsPlace(league), (step) =>

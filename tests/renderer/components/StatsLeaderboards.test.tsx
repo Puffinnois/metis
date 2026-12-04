@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
 import type {
@@ -16,6 +16,8 @@ import { createSessionStore, SessionContext } from '@/lib/stats/session'
 import { sessionFromPlace } from '@/lib/places'
 import { resetUndo, TOAST_MS } from '@/lib/undo'
 import { resetViewLinks } from '@/lib/stats/viewLinks'
+import { setLeague } from '@/lib/stats/league'
+import { FiltersControl } from '@/components/stats/FiltersControl'
 import type { StatsFocus } from '@/screens/stats/StatsApp'
 import type { NavLocation } from '@/lib/navHistory'
 
@@ -194,15 +196,16 @@ afterEach(() => {
   cleanup()
   resetUndo()
   resetViewLinks()
+  setLeague('nba')
 })
 
 /**
- * The league's saved views as metis.db keeps them: a save of a name replaces it (its id kept, its time
- * new), a deletion takes it out. Returns the list as it stands.
+ * The league's saved views as metis.db keeps them: a save of a name replaces it (its id and creation
+ * kept, its time new), a deletion takes it out, and a new view takes the highest id plus one, as
+ * SQLite gives it, so a deleted view's id is given again. Returns the list as it stands.
  */
 function viewStore(initial: StatsView[]): () => StatsView[] {
   let saved = [...initial]
-  let next = 50
   let tick = 0
   vi.mocked(api.stats.views).mockImplementation(async () => saved)
   vi.mocked(api.stats.deleteView).mockImplementation(async (_l, id) => {
@@ -210,7 +213,9 @@ function viewStore(initial: StatsView[]): () => StatsView[] {
   })
   vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => {
     const was = saved.find((x) => x.name.toLowerCase() === name.toLowerCase())
-    const v = { id: was?.id ?? next++, name, board: b, updatedAt: `t${++tick}` }
+    const at = `t${++tick}`
+    const id = was?.id ?? Math.max(49, ...saved.map((x) => x.id)) + 1
+    const v = { id, name, board: b, createdAt: was?.createdAt ?? at, updatedAt: at }
     saved = [...saved.filter((x) => x !== was), v]
     return v
   })
@@ -498,7 +503,7 @@ describe('saved views', () => {
       team: null
     }
     vi.mocked(api.stats.views).mockResolvedValue([
-      { id: 1, name: 'Rim protectors', board, updatedAt: 't' }
+      { id: 1, name: 'Rim protectors', board, createdAt: 'c', updatedAt: 't' }
     ])
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
@@ -523,7 +528,7 @@ describe('a view changed since it was opened (T1915)', () => {
     qualifiedOnly: true,
     team: null
   }
-  const view = { id: 1, name: 'Rim protectors', board, updatedAt: 't' }
+  const view = { id: 1, name: 'Rim protectors', board, createdAt: 'c', updatedAt: 't' }
 
   it('says so, reverts, and Ctrl+Z puts the change back', async () => {
     vi.mocked(api.stats.views).mockResolvedValue([view])
@@ -546,8 +551,8 @@ describe('a view changed since it was opened (T1915)', () => {
     expect(screen.getByRole('status').textContent).toMatch(/^Undone: reverting to “Rim protectors”/)
   })
 
-  it('saves over it, and a deletion offers Undo, which brings it back', async () => {
-    viewStore([view])
+  it('saves over it, a deletion offers Undo, and the next Ctrl+Z takes back the save (review A)', async () => {
+    const saved = viewStore([view])
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
     await screen.findByRole('heading', { name: /center leaderboard/ })
@@ -577,6 +582,39 @@ describe('a view changed since it was opened (T1915)', () => {
       )
     )
     expect(await screen.findByText(/Undone: deleting “Rim protectors”/)).toBeTruthy()
+    // Undo's own restore is not a save made since: the save over it is taken back too.
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(await screen.findByText(/Undone: saving over “Rim protectors”/)).toBeTruthy()
+    expect(saved().map((v) => [v.name, v.board.mode])).toEqual([['Rim protectors', 'per36']])
+  })
+
+  it('undoing Save as new makes the board the view it came from, Edited; a view saved next with the same id is its own (review B)', async () => {
+    const saved = viewStore([view])
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'perGame' }
+    })
+    const saveAsNew = async (name: string): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Save as new' }))
+      const field = await screen.findByRole('textbox', { name: 'New view name' })
+      fireEvent.change(field, { target: { value: name } })
+      fireEvent.submit(field.closest('form')!)
+      await waitFor(() => expect(screen.getByTitle(`The view “${name}”`)).toBeTruthy())
+    }
+    await saveAsNew('Big men')
+    const first = saved().find((v) => v.name === 'Big men')!
+    expect(screen.queryByText('Edited')).toBeNull()
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(saved().map((v) => v.name)).toEqual(['Rim protectors']))
+    // The board stands for the view it came from again, and is changed from it.
+    expect(await screen.findByTitle('The view “Rim protectors”')).toBeTruthy()
+    expect(screen.getByText('Edited')).toBeTruthy()
+    await saveAsNew('Bigs')
+    expect(saved().find((v) => v.name === 'Bigs')!.id).toBe(first.id)
+    expect(screen.queryByTitle('The view “Rim protectors”')).toBeNull()
+    expect(screen.queryByText('Edited')).toBeNull()
   })
 
   it('deleting the view on screen leaves the board as it is, unsaved; Undo makes it the view again', async () => {
@@ -685,7 +723,7 @@ describe('a view changed since it was opened (T1915)', () => {
     await screen.findByRole('heading', { name: /center leaderboard/ })
     await waitFor(() =>
       expect(onLocation).toHaveBeenLastCalledWith(
-        expect.objectContaining({ screen: 'players', view: 1 })
+        expect.objectContaining({ screen: 'players', view: '1@c' })
       )
     )
     // Back to that page of the history, edited: the view is named and says Edited.
@@ -693,7 +731,7 @@ describe('a view changed since it was opened (T1915)', () => {
       league: 'nba',
       screen: 'players',
       board: { ...board, mode: 'perGame' },
-      view: 1
+      view: '1@c'
     } as unknown as NavLocation
     rerender(app({ nonce: 1, location }))
     await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
@@ -776,7 +814,7 @@ describe('a view changed since it was opened (T1915)', () => {
         teamTab: 'overview',
         exploreTab: 'chart',
         board,
-        view: 99
+        view: '99@c'
       })
     )
     render(
@@ -878,6 +916,141 @@ describe('Ctrl+Z and the toast (T1915)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('undo, further (T1915 review)', () => {
+  const board = {
+    entity: 'player' as const,
+    tab: 'C',
+    columns: ['reb', 'blk'],
+    sort: { by: 'blk', dir: 'desc' as const },
+    mode: 'per36' as const,
+    qualifiedOnly: true,
+    team: null
+  }
+  const view = { id: 1, name: 'Rim protectors', board, createdAt: 'c', updatedAt: 't' }
+  const age = { attribute: 'age', op: 'atLeast', value: 20 } as NonNullable<
+    LeaderboardBoard['filters']
+  >[number]
+  const live = (): HTMLElement => document.querySelector('[data-undo-live]') as HTMLElement
+
+  /** The app reopened on the Players board as kept, standing for `view`. */
+  function renderKept(kept: LeaderboardBoard, viewRef: string | null): void {
+    const store = createSessionStore()
+    store.screen = 'players'
+    store.sessions.set(
+      'nba',
+      sessionFromPlace({
+        screen: 'players',
+        scope: null,
+        player: null,
+        team: null,
+        game: null,
+        playerTab: 'overview',
+        teamTab: 'overview',
+        exploreTab: 'chart',
+        board: kept,
+        view: viewRef
+      })
+    )
+    render(
+      <SessionContext.Provider value={store}>
+        <StatsApp
+          update={{ status: 'idle' }}
+          version="0.1.0"
+          onOpenUpdate={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </SessionContext.Provider>
+    )
+  }
+
+  it('Revert takes away a condition the saved view has not', async () => {
+    viewStore([view])
+    renderKept({ ...board, filters: [age] }, '1@c')
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    await waitFor(() => expect(lastQuery().filters).toHaveLength(1))
+    expect(await screen.findByText('Edited')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }))
+    // No condition left, so the board asks only its unfiltered query.
+    await waitFor(() => expect(document.querySelectorAll('[data-chip]')).toHaveLength(0))
+    expect(screen.queryByText('Edited')).toBeNull()
+    expect(document.querySelector('[data-view-state]')?.getAttribute('data-view-state')).toBe(
+      'saved'
+    )
+  })
+
+  it('a value typed into a condition, 1 then 12 then 125, is one step', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([])
+    renderKept({ ...board, filters: [age] }, null)
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    const chip = await waitFor(() => document.querySelector<HTMLElement>('[data-chip]')!)
+    fireEvent.click(within(chip).getAllByRole('button')[0])
+    const panel = await screen.findByRole('dialog', { name: 'Filters' })
+    const field = within(panel).getByRole('textbox', { name: 'Age' })
+    for (const text of ['1', '12', '125']) fireEvent.change(field, { target: { value: text } })
+    await waitFor(() => expect(lastQuery().filters?.[0]).toMatchObject({ value: 125 }))
+    fireEvent.keyDown(panel, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(lastQuery().filters?.[0]).toMatchObject({ value: 20 }))
+    expect(live().textContent).toMatch(/Undone: the filter/)
+  })
+
+  it('the Views menu is the board’s: Ctrl+Z there undoes the board, and its name field keeps its own', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([view])
+    renderKept(board, null)
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'raw' }
+    })
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    const name = await screen.findByRole('textbox', { name: 'View name' })
+    fireEvent.keyDown(name, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(lastQuery().transform).toBe('raw')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Delete Rim protectors' }), {
+      key: 'z',
+      ctrlKey: true
+    })
+    await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+  })
+
+  it('a league’s steps are undone only there: the toast goes with the league, the step stays', async () => {
+    const saved = viewStore([view])
+    renderKept(board, '1@c')
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Rim protectors' }))
+    await waitFor(() => expect(saved()).toHaveLength(0))
+    expect(live().textContent).toMatch(/Deleted “Rim protectors”/)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    act(() => setLeague('wnba'))
+    await waitFor(() => expect(live().textContent).toBe(''))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(saved()).toHaveLength(0)
+    act(() => setLeague('nba'))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(saved().map((v) => v.name)).toEqual(['Rim protectors']))
+    expect(await within(live()).findByText(/Undone: deleting “Rim protectors”/)).toBeTruthy()
+  })
+
+  it('a Filters panel outside the full board is not the board’s', async () => {
+    render(
+      <FiltersControl
+        open
+        items={[]}
+        filters={[]}
+        byId={new Map()}
+        mode="perGame"
+        seasons={[]}
+        onChange={() => {}}
+      />
+    )
+    const panel = await screen.findByRole('dialog', { name: 'Filters' })
+    expect(panel.hasAttribute('data-board-panel')).toBe(false)
   })
 })
 

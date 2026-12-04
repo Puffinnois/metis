@@ -33,10 +33,10 @@ export interface KeptPlace {
   /** The leaderboard's board, its sort and filters; null for the default. */
   board: LeaderboardBoard | null
   /**
-   * The saved view that board stands for (T1915), by id, so it comes back saying whether it was
+   * The saved view that board stands for (T1915), by id and when it was first saved, so it comes back saying whether it was
    * changed; null for a board opened from no view, and in a place kept before it.
    */
-  view: number | null
+  view: string | null
 }
 
 /** How long a change waits before it is written: a run of changes writes once. */
@@ -112,7 +112,7 @@ export function readPlace(raw: unknown): KeptPlace | null {
       ? p.exploreTab
       : 'chart') as ExploreTab,
     board: readBoard(p.board),
-    view: Number.isInteger(p.view) ? (p.view as number) : null
+    view: typeof p.view === 'string' && p.view.length <= 120 ? p.view : null
   }
 }
 

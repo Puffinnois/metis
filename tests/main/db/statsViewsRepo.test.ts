@@ -31,6 +31,7 @@ describe('stats views repo', () => {
       id: guards.id,
       name: 'Scoring guards',
       board: board(),
+      createdAt: 't1',
       updatedAt: 't1'
     })
     expect(listStatsViews(db, 'nba').map((v) => v.name)).toEqual(['Fast teams', 'Scoring guards'])
@@ -44,8 +45,15 @@ describe('stats views repo', () => {
     const first = saveStatsView(db, 'nba', 'Shooters', board(), 't1')
     const second = saveStatsView(db, 'nba', 'shooters', board({ mode: 'per36' }), 't2')
     expect(second.id).toBe(first.id)
+    // It is the same view: its id and when it was first saved are kept (undo tells views apart by both).
     expect(listStatsViews(db, 'nba')).toEqual([
-      { id: first.id, name: 'shooters', board: board({ mode: 'per36' }), updatedAt: 't2' }
+      {
+        id: first.id,
+        name: 'shooters',
+        board: board({ mode: 'per36' }),
+        createdAt: 't1',
+        updatedAt: 't2'
+      }
     ])
   })
 

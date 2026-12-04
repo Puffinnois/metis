@@ -83,7 +83,7 @@ import {
   type BoardWords
 } from '@/lib/stats/boardLine'
 import { pushUndo, useUndoHandler } from '@/lib/undo'
-import { resolveView, useViewLinks } from '@/lib/stats/viewLinks'
+import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { leaderboardQualifier } from '@/lib/stats/qualifying'
@@ -98,13 +98,13 @@ export type { LeaderboardOpen }
 interface OwnBoard {
   nonce: number | null
   board: LeaderboardBoard
-  /** The saved view's id; null or absent for a board opened from no view. */
-  view?: number | null
+  /** The saved view, by id and when it was first saved; null or absent for a board from no view. */
+  view?: ViewRef | null
 }
 
 /** What an undo step of the board puts back (D59); a saved view's steps are the league's (`viewSteps`). */
 type BoardStep =
-  | { kind: 'board'; board: LeaderboardBoard; view: number | null }
+  | { kind: 'board'; board: LeaderboardBoard; view: ViewRef | null }
   | { kind: 'scope'; scope: StatsScope }
 
 /** Every setting a saved view may leave out, at its default: Revert replaces the board with the view. */
@@ -156,12 +156,13 @@ export function StatsLeaderboard({
   const mine = own && own.nonce === (opened?.nonce ?? null) ? own : null
   const board =
     mine?.board ?? opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId)
-  // The view's id as opened, and what it stands for now, should undo have put the view back (T1915).
+  // The view as opened, and what it is now, should undo have put the view back (T1915).
   useViewLinks()
   const viewId = resolveView(mine ? (mine.view ?? null) : (opened?.view ?? null))
-  const setBoard = (b: LeaderboardBoard, view: number | null = viewId): void =>
+  const setBoard = (b: LeaderboardBoard, view: ViewRef | null = viewId): void =>
     setOwn({ nonce: opened?.nonce ?? null, board: b, view })
-  const savedView = viewId === null ? null : (views.find((v) => v.id === viewId) ?? null)
+  // Found in place, not through a helper given `viewId`: the compiler would take a call for a change to it.
+  const savedView = viewId === null ? null : (views.find((v) => viewRef(v) === viewId) ?? null)
   const savedBoard = useMemo(
     () => (savedView ? normalizeBoard(savedView.board, data.byId) : null),
     [savedView, data.byId]
@@ -336,12 +337,13 @@ export function StatsLeaderboard({
           kind: 'view-saved-over',
           name: before.name,
           board: before.board,
-          id: saved.id,
+          ref: viewRef(saved),
+          prev: before.updatedAt,
           updatedAt: saved.updatedAt
         }
       : {
           kind: 'view-added',
-          id: saved.id,
+          ref: viewRef(saved),
           name: saved.name,
           updatedAt: saved.updatedAt,
           from: viewId
@@ -350,7 +352,7 @@ export function StatsLeaderboard({
       kind: 'lasting',
       ...(before ? { toast: `Saved over “${before.name}”` } : {})
     })
-    setBoard(board, saved.id)
+    setBoard(board, viewRef(saved))
   }
   const deleteView = async (v: StatsView): Promise<void> => {
     await onDeleteView(v)
@@ -693,6 +695,7 @@ export function StatsLeaderboard({
             })}
             {/* T1701's Filters panel (D51), opened from "+ Condition" or a condition's words. */}
             <FiltersControl
+              boardPanel
               items={filterItems}
               filters={filters}
               byId={data.byId}

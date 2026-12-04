@@ -6,6 +6,7 @@ import {
   hasOwnUndo,
   pushUndo,
   resetUndo,
+  rewriteUndo,
   UndoRefused,
   undoLast,
   undoStep,
@@ -102,6 +103,45 @@ describe('the undo stack (D59)', () => {
     await undoLast('views|nba')
     expect(toast.result.current?.text).toBe('Not undone: “Clutch” was saved again since')
     expect(canUndo('views|nba')).toBe(false)
+  })
+
+  it('drops a step whose undo fails twice, in its place till then, so the one beneath is reached', async () => {
+    const got: unknown[] = []
+    renderHook(() =>
+      useUndoHandler('views|nba', (d) => {
+        if (d === 'broken') throw new Error('The disk is full')
+        got.push(d)
+      })
+    )
+    pushUndo('views|nba', 'deleting “A”', 'a', { kind: 'lasting' })
+    now += 5000
+    pushUndo('views|nba', 'deleting “B”', 'broken', { kind: 'lasting' })
+    const toast = renderHook(() => useUndoToast())
+    await undoLast('views|nba')
+    expect(toast.result.current?.text).toBe('Could not undo deleting “B”: The disk is full')
+    // Still on top: the order holds.
+    expect(undoSteps().map((s) => s.data)).toEqual(['a', 'broken'])
+    await undoLast('views|nba')
+    expect(toast.result.current?.text).toBe(
+      'Could not undo deleting “B”: The disk is full; left as it is'
+    )
+    expect(undoSteps().map((s) => s.data)).toEqual(['a'])
+    await undoLast('views|nba')
+    expect(got).toEqual(['a'])
+    expect(toast.result.current?.text).toBe('Undone: deleting “A”')
+  })
+
+  it('rewrites the data of the steps kept, at the places asked, and no others', () => {
+    pushUndo('views|nba', 'saving “A”', { ref: '1@a' }, { kind: 'lasting' })
+    now += 5000
+    pushUndo('players|nba', 'the columns', { ref: '1@a' })
+    const before = undoSteps()
+    rewriteUndo(
+      (place) => place.startsWith('views|'),
+      (d) => ({ ...(d as object), ref: '2@b' })
+    )
+    expect(undoSteps().map((s) => s.data)).toEqual([{ ref: '2@b' }, { ref: '1@a' }])
+    expect(undoSteps()[1]).toBe(before[1])
   })
 
   it('takes the latest step among several places: a board’s and its league’s views', async () => {
