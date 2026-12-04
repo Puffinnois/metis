@@ -18,7 +18,9 @@ import { leagueOf } from '@shared/leagues'
 import type { NoteContext } from '@shared/devNotes'
 
 // What sits over the page while it is open: the history's gestures leave it alone.
-const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+// Only one that is open counts: the dev notes panel stays a dialog while collapsed, and is not one.
+const OVERLAYS =
+  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"], [role="listbox"]'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
 

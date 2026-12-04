@@ -174,8 +174,12 @@ export function StatsApp({
     if (focus.location.team) setTeam(focus.location.team)
     // Games with no game chosen is a page of its own (its default game): going back to it shows that
     // again, rather than the game chosen since, which would be another page and break the history.
-    if (focus.location.screen === 'games' && (focus.location.game ?? null) !== games.game)
-      setGames({ date: null, game: focus.location.game ?? null })
+    // Only the game changes: the day, the favourites filter and the officials stay as they are, and a
+    // game named is shown on its own day.
+    if (focus.location.screen === 'games' && (focus.location.game ?? null) !== games.game) {
+      const game = focus.location.game ?? null
+      setGames({ ...games, game, ...(game === null ? {} : { date: null }) })
+    }
     if (focus.location.season !== undefined) setAskedSeason(focus.location.season)
     if (focus.location.playerTab) setPlayerTab(focus.location.playerTab)
     // A page of the history: as it was left, its scope, tabs and board included (T1914).
@@ -366,6 +370,7 @@ export function StatsApp({
   const shownPage = useRef<string | null>(null)
   const appliedFocus = useRef<number | null>(null)
   const restoreRun = useRef<(() => void) | null>(null)
+  const settleFrame = useRef(0)
   useLayoutEffect(() => {
     const replace = fellBack !== reportedFallback.current
     reportedFallback.current = fellBack
@@ -413,6 +418,9 @@ export function StatsApp({
     // A restore still trying belongs to the page before: this page supersedes it.
     restoreRun.current?.()
     restoreRun.current = null
+    // So does a page opened at its top a moment ago, still waiting to end its settling: left to run,
+    // it would start keeping scrolls in the middle of this one's restore.
+    cancelAnimationFrame(settleFrame.current)
     settling.current = true
     const panels = (): HTMLElement[] => [
       el,
@@ -420,7 +428,9 @@ export function StatsApp({
     ]
     if (!wanted || Object.keys(wanted).length === 0) {
       for (const panel of panels()) panel.scrollTop = 0
-      requestAnimationFrame(() => requestAnimationFrame(() => (settling.current = false)))
+      settleFrame.current = requestAnimationFrame(() => {
+        settleFrame.current = requestAnimationFrame(() => (settling.current = false))
+      })
       return
     }
     for (const panel of panels()) {
@@ -428,7 +438,9 @@ export function StatsApp({
       if (!(name in wanted)) panel.scrollTop = 0
     }
     // The page's rows arrive with its reads: try each frame until each panel is tall enough to be
-    // scrolled there, for at most two seconds, and stop if the reader scrolls first. A key held down
+    // scrolled there, for at most two seconds, and stop if the reader scrolls first. Meanwhile each
+    // panel goes as near as it can, so a page now shorter than it was ends at its nearest point (the
+    // top, when it has nothing to scroll), never at the offset of the page before. A key held down
     // alone (the Alt of Alt+Left, repeating) is no scroll of the reader's.
     const left = new Map(Object.entries(wanted))
     const until = performance.now() + 2000
@@ -447,10 +459,10 @@ export function StatsApp({
       for (const [name, top] of [...left]) {
         const target =
           name === 'main' ? el : el.querySelector<HTMLElement>(`[data-keep-scroll="${name}"]`)
-        if (target && target.scrollHeight - target.clientHeight >= top) {
-          target.scrollTop = top
-          left.delete(name)
-        }
+        if (!target) continue
+        const room = Math.max(0, target.scrollHeight - target.clientHeight)
+        target.scrollTop = Math.min(top, room)
+        if (room >= top) left.delete(name)
       }
       if (left.size === 0 || performance.now() > until) return stop()
       frame = requestAnimationFrame(step)
@@ -463,7 +475,13 @@ export function StatsApp({
     restoreRun.current = stop
     step()
   }, [pageKey, focus, focused])
-  useEffect(() => () => restoreRun.current?.(), [])
+  useEffect(
+    () => () => {
+      restoreRun.current?.()
+      cancelAnimationFrame(settleFrame.current)
+    },
+    []
+  )
 
   // The reader's scrolling, kept with the page: the page itself and any panel marked to keep its own.
   useEffect(() => {
@@ -535,31 +553,60 @@ export function StatsApp({
 
   // A league started where it was left: once its seasons are read, a place that can no longer be shown
   // (its season or season type no longer held, its team or player gone) gives way to the league's
-  // home, no error. Only a settled answer falls back: an error or a file being replaced leaves the
-  // place on screen as it was, and kept as it was.
+  // home, no error. Only a settled answer is judged: while the league's data cannot be read (an
+  // error, a file being replaced or built) the place stays on screen, and kept as it was, until it
+  // can. What is judged is the place restored, never one the reader has moved to since (a screen
+  // clicked while it loads, a page opened in another season): a move ends the restore, and the
+  // reader's own place is kept from then on.
+  const [restoredPlace] = useState(() =>
+    restoring
+      ? { screen, scope: kept.chosen, team: kept.team, player: kept.player, board: kept.open }
+      : null
+  )
   const restoredPlayer = usePlayerInfo(
-    restoring && screen === 'player' ? player : null,
+    restoring && restoredPlace?.screen === 'player' ? restoredPlace.player : null,
     data.version
   )
-  const answered = data.version !== null && data.seasons.length > 0 && !restoredPlayer.loading
-  const unreadable = data.error !== null || (data.status !== null && data.version === null)
-  if (restoring && answered) {
-    setRestoring(false)
-    const gone =
-      screen === 'player' &&
-      player !== null &&
-      restoredPlayer.error === null &&
-      restoredPlayer.value === null
-    if (!placeHolds({ screen, scope: chosen, team }, data.seasons, gone)) {
+  // The catalogue comes with the seasons: read, the seasons are an answer, even an empty one.
+  const seasonsRead = data.version !== null && data.byId.size > 0
+  if (restoring && restoredPlace) {
+    const moved =
+      screen !== restoredPlace.screen ||
+      team !== restoredPlace.team ||
+      player !== restoredPlace.player ||
+      askedSeason !== null ||
+      askedScope !== null ||
+      (chosen !== null && JSON.stringify(chosen) !== JSON.stringify(restoredPlace.scope))
+    if (moved) {
+      setRestoring(false)
+    } else if (seasonsRead && data.seasons.length === 0) {
+      // A file built with no season in it: nothing to show the place in. The home, and the place
+      // left in metis.db as it was for a later launch with seasons.
+      setRestoring(false)
       setChosen(null)
       setScreen('home')
       setFellBack((n) => n + 1)
+      setUntouched(JSON.stringify({ ...place, screen: 'home', scope: null }))
+    } else if (seasonsRead && !restoredPlayer.loading) {
+      setRestoring(false)
+      const gone =
+        restoredPlace.screen === 'player' &&
+        restoredPlace.player !== null &&
+        restoredPlayer.error === null &&
+        restoredPlayer.value === null
+      if (!placeHolds(restoredPlace, data.seasons, gone)) {
+        setChosen(null)
+        setScreen('home')
+        setFellBack((n) => n + 1)
+      }
     }
-    // A board kept by another build is read as this one reads a saved view's.
+  }
+  // A board kept by another build is read as this one reads a saved view's, once the catalogue is
+  // read, whether the restore was judged or the reader moved first.
+  const [boardRead, setBoardRead] = useState(() => restoredPlace?.board == null)
+  if (!boardRead && data.byId.size > 0) {
+    setBoardRead(true)
     setOpen((o) => (o ? { ...o, board: normalizeBoard(o.board, data.byId) } : o))
-  } else if (restoring && unreadable) {
-    setRestoring(false)
-    setUntouched(placeKey)
   }
 
   useNoteScreen(screen)

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { HistoryButtons, LONG_PRESS_MS } from '@/components/stats/HistoryButtons'
 import { Trail } from '@/components/stats/Trail'
+import { focusHistoryButton } from '@/lib/historyFocus'
+import { useState } from 'react'
 
 afterEach(cleanup)
 
@@ -80,6 +82,52 @@ describe('the list of the last pages', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Back' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /Leaderboards/ }))
     expect(onGo).toHaveBeenCalledWith(0)
+  })
+
+  it('puts the focus back on the nav once a page is chosen: Back, or Forward at the first page', async () => {
+    function Nav(): React.JSX.Element {
+      const [first, setFirst] = useState(false)
+      return (
+        <nav>
+          <HistoryButtons
+            {...controls}
+            canGoBack={!first}
+            canGoForward={first}
+            list={list}
+            onGo={() => setFirst(true)}
+          />
+        </nav>
+      )
+    }
+    render(<Nav />)
+    const back = screen.getByRole('button', { name: 'Back' })
+    back.focus()
+    fireEvent.keyDown(back, { key: 'F10', shiftKey: true })
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Leaderboards/ }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    // The oldest page chosen: Back is greyed out, so the keyboard goes on to Forward.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Forward' }))
+    )
+  })
+
+  it('finds Back in a nav built again (a page of the other league) once the old one is gone', async () => {
+    const { unmount } = render(
+      <nav>
+        <HistoryButtons {...controls} canGoBack />
+      </nav>
+    )
+    screen.getByRole('button', { name: 'Back' }).focus()
+    focusHistoryButton()
+    unmount()
+    render(
+      <nav>
+        <HistoryButtons {...controls} canGoBack />
+      </nav>
+    )
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back' }))
+    )
   })
 })
 
