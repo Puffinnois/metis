@@ -34,6 +34,8 @@ const leagues = new Map<LeagueId, LeagueStore>()
 /** Every kept answer across leagues, least recently used first: `league|key`. */
 const order = new Map<string, LeagueId>()
 let bytes = 0
+/** Reads a screen asked for that are under way: the read-ahead waits while there is one. */
+let screenReads = 0
 /** Off only in tests that follow what a screen asks the worker for, step by step. */
 let keeping = true
 
@@ -122,16 +124,18 @@ export function touchKept(league: LeagueId, key: string): void {
 
 /**
  * The answer for `key`: the one kept, else the read under way for it, else `read` started and its
- * answer kept. Without a build time, `read` runs and nothing is kept.
+ * answer kept. Without a build time, `read` runs and nothing is kept. `ahead` marks the read-ahead's
+ * own reads, which are not counted as the screen's (`screenReadsUnderWay`).
  */
 export function readKept<T>(
   league: LeagueId,
   version: string | number | null,
   key: string,
-  read: () => Promise<T>
+  read: () => Promise<T>,
+  { ahead = false }: { ahead?: boolean } = {}
 ): Promise<T> {
   const store = storeFor(league, version)
-  if (!store) return read()
+  if (!store) return ahead ? read() : counted(read)
   const entry = store.entries.get(key)
   if (entry) {
     touchKept(league, key)
@@ -139,7 +143,7 @@ export function readKept<T>(
   }
   const under = store.pending.get(key)
   if (under) return under as Promise<T>
-  const started = read().then(
+  const started = (ahead ? read() : counted(read)).then(
     (value) => {
       if (store.pending.get(key) === started) store.pending.delete(key)
       if (leagues.get(league) === store) keepValue(league, version, key, value)
@@ -152,6 +156,16 @@ export function readKept<T>(
   )
   store.pending.set(key, started)
   return started
+}
+
+function counted<T>(read: () => Promise<T>): Promise<T> {
+  screenReads++
+  return read().finally(() => (screenReads = Math.max(0, screenReads - 1)))
+}
+
+/** How many reads a screen asked for are under way. */
+export function screenReadsUnderWay(): number {
+  return screenReads
 }
 
 /** Whether a read for `key` is under way: the read-ahead does not start one twice. */
@@ -182,6 +196,7 @@ export function keepNothing(): void {
 /** Empties the store, and keeps again: for tests. */
 export function forgetKept(): void {
   keeping = true
+  screenReads = 0
   leagues.clear()
   order.clear()
   bytes = 0

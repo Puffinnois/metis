@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { LeagueId } from '@shared/leagues'
 
 /**
@@ -8,6 +8,11 @@ import type { LeagueId } from '@shared/leagues'
  * over is shorter and does nothing, and leaving cancels. Nothing comes from the keyboard: focus, J, K
  * and the arrows never rest, and neither do rows scrolled under a pointer that has not moved, since only
  * a pointer move of the reader's own (`movementX` or `movementY` not zero) arms the wait.
+ *
+ * There is one pointer, so there is one wait and one rest at a time, held here rather than per link:
+ * a row drawn in a loop takes `linkRest(target)`, a component `useLinkRest(target)`; both spread the
+ * same handlers. A link removed while rested on (its page opened, its row re-sorted or scrolled away)
+ * is left as soon as it goes, so a `leave` always follows a `rest` for the same element.
  */
 
 /** What a link opens: a player's, a team's or a game's page in a league. */
@@ -41,6 +46,66 @@ function tell(rest: LinkRest): void {
   for (const l of listeners) l(rest)
 }
 
+const keyOf = (t: LinkTarget): string => `${t.league}|${t.kind}|${t.id}`
+
+let timer: ReturnType<typeof setTimeout> | null = null
+let waiting: { target: LinkTarget; element: HTMLElement } | null = null
+let rested: LinkRest | null = null
+
+function cancel(): void {
+  if (timer) clearTimeout(timer)
+  timer = null
+  waiting = null
+}
+
+/**
+ * While a link is rested on, its removal from the page is watched: a re-sort, a league switch or a
+ * virtual list's row going under a still pointer ends the rest at once, so every `rest` is followed
+ * by its `leave` (T1913's card hangs on it).
+ */
+let watch: MutationObserver | null = null
+
+function leave(): void {
+  cancel()
+  watch?.disconnect()
+  watch = null
+  if (!rested) return
+  const was = rested
+  rested = null
+  tell({ ...was, phase: 'leave' })
+}
+
+function restOn(target: LinkTarget, element: HTMLElement): void {
+  rested = { phase: 'rest', target, element }
+  if (typeof MutationObserver !== 'undefined') {
+    watch = new MutationObserver(() => {
+      if (rested && !rested.element.isConnected) leave()
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  }
+  tell(rested)
+}
+
+/** Ends the wait or the rest on `key`'s link: its target changed, or it is gone. */
+function leaveIf(key: string): void {
+  if (waiting && keyOf(waiting.target) === key) cancel()
+  if (rested && keyOf(rested.target) === key) leave()
+}
+
+if (typeof window !== 'undefined') {
+  // A link removed while waited or rested on gets no pointerleave: the next move anywhere ends it.
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      const on = (el: HTMLElement): boolean =>
+        el.isConnected && e.target instanceof Node && el.contains(e.target)
+      if (waiting && !on(waiting.element)) cancel()
+      if (rested && !on(rested.element)) leave()
+    },
+    true
+  )
+}
+
 /** The handlers to spread on a link's element. */
 export interface LinkRestProps {
   onPointerMove: (e: React.PointerEvent<HTMLElement>) => void
@@ -48,55 +113,53 @@ export interface LinkRestProps {
   onPointerDown: () => void
 }
 
+const NONE: LinkRestProps = {
+  onPointerMove: () => {},
+  onPointerLeave: () => {},
+  onPointerDown: () => {}
+}
+
 /**
- * Makes a link a place to rest: spread the handlers on its element. `target` null is a link that opens
- * nothing yet (the handlers do nothing). A press ends the wait without a rest: the page opens anyway.
+ * Makes a link a place to rest, for a link drawn in a loop: spread the handlers on its element.
+ * `target` null is a link that opens nothing yet. A press ends the wait without a rest: the page opens
+ * anyway.
  */
+export function linkRest(target: LinkTarget | null): LinkRestProps {
+  if (!target) return NONE
+  const key = keyOf(target)
+  return {
+    onPointerMove: (e) => {
+      // Touch has no resting pointer; a synthetic move (rows scrolled under a still pointer) has no
+      // movement. Either way it is not the reader's own move.
+      if (e.pointerType === 'touch' || (e.movementX === 0 && e.movementY === 0)) return
+      const element = e.currentTarget
+      if (rested?.element === element && keyOf(rested.target) === key) return
+      if (waiting?.element === element && keyOf(waiting.target) === key) return
+      leave()
+      waiting = { target, element }
+      timer = setTimeout(() => {
+        timer = null
+        const was = waiting
+        waiting = null
+        if (!was || !was.element.isConnected) return
+        restOn(was.target, was.element)
+      }, REST_MS)
+    },
+    onPointerLeave: (e) => {
+      if (waiting?.element === e.currentTarget || rested?.element === e.currentTarget) leave()
+    },
+    onPointerDown: cancel
+  }
+}
+
+/** `linkRest` for a component: the same handlers, and its rest left when its target changes or it goes. */
 export function useLinkRest(target: LinkTarget | null): LinkRestProps {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const rested = useRef<LinkRest | null>(null)
-  const latest = useRef(target)
+  const key = target ? keyOf(target) : null
   useEffect(() => {
-    latest.current = target
-  })
-  const key = target ? `${target.league}|${target.kind}|${target.id}` : null
-
-  useEffect(() => {
-    const stop = (): void => {
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-      if (rested.current) tell({ ...rested.current, phase: 'leave' })
-      rested.current = null
-    }
-    return stop
+    if (key === null) return
+    return () => leaveIf(key)
   }, [key])
-
-  return useMemo<LinkRestProps>(() => {
-    const cancel = (): void => {
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-    }
-    return {
-      onPointerMove: (e) => {
-        // Touch has no resting pointer; a synthetic move (rows scrolled under a still pointer) has no
-        // movement. Either way it is not the reader's own move.
-        if (e.pointerType === 'touch' || (e.movementX === 0 && e.movementY === 0)) return
-        if (timer.current || rested.current || !latest.current) return
-        const element = e.currentTarget
-        timer.current = setTimeout(() => {
-          timer.current = null
-          const now = latest.current
-          if (!now || !element.isConnected) return
-          rested.current = { phase: 'rest', target: now, element }
-          tell(rested.current)
-        }, REST_MS)
-      },
-      onPointerLeave: () => {
-        cancel()
-        if (rested.current) tell({ ...rested.current, phase: 'leave' })
-        rested.current = null
-      },
-      onPointerDown: cancel
-    }
-  }, [])
+  // The handlers change only with what the link opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => linkRest(target), [key])
 }

@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { onLinkRest, REST_MS, useLinkRest, type LinkRest, type LinkTarget } from '@/lib/linkRest'
+import {
+  linkRest,
+  onLinkRest,
+  REST_MS,
+  useLinkRest,
+  type LinkRest,
+  type LinkTarget
+} from '@/lib/linkRest'
 
 const luka: LinkTarget = { kind: 'player', id: '3945274', league: 'nba' }
 
@@ -89,5 +96,36 @@ describe('the pointer resting on a link (T1909)', () => {
       ['rest', luka.id],
       ['leave', luka.id]
     ])
+  })
+
+  it('leaves when the link is removed under a still pointer, from a hook or from a loop', async () => {
+    function Rows({ ids }: { ids: string[] }): React.JSX.Element {
+      return (
+        <ul>
+          {ids.map((id) => (
+            <li key={id}>
+              <button type="button" {...linkRest({ ...luka, id })}>
+                {id}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    const { rerender } = render(<Rows ids={['a', 'b']} />)
+    const a = screen.getByRole('button', { name: 'a' })
+    move(a)
+    vi.advanceTimersByTime(REST_MS)
+    // A re-sort or a virtual list drops the row; the pointer has not moved.
+    rerender(<Rows ids={['b']} />)
+    await vi.waitFor(() => expect(heard.map((r) => r.phase)).toEqual(['rest', 'leave']))
+    expect(heard[1].element).toBe(a)
+    cleanup()
+    heard = []
+    const { unmount } = render(<Link target={luka} />)
+    move(screen.getByRole('button'))
+    vi.advanceTimersByTime(REST_MS)
+    unmount()
+    expect(heard.map((r) => r.phase)).toEqual(['rest', 'leave'])
   })
 })

@@ -62,9 +62,10 @@ import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
 import { StatsStandings } from '@/screens/stats/StatsStandings'
 import { StatsTeam } from '@/screens/stats/StatsTeam'
-import type { LeaderboardBoard, StatsStatus, StatsView } from '@shared/stats/types'
+import type { BoardMode, LeaderboardBoard, StatsStatus, StatsView } from '@shared/stats/types'
 import type { League, LeagueId } from '@shared/leagues'
 import type { UpdateState } from '@shared/types'
+import { useReadAhead } from '@/lib/stats/readAhead'
 
 /**
  * A page to open: Back, Forward, a page from Back's list, or a dev note's "Go there"; a new nonce opens
@@ -204,6 +205,21 @@ export function StatsApp({
     setChosen(askedScope)
   }
   const scope = chosen ?? defaultScope(data.seasons, data.status)
+  // A page read ahead when the pointer rests on its link (T1909), never while a refresh is busy.
+  useReadAhead(
+    data.status?.busy || !data.version
+      ? null
+      : {
+          league,
+          version: data.version,
+          scope,
+          playerMode:
+            (store.onScreen.get(onScreenKey('player', league, 'mode')) as BoardMode) ?? 'perGame',
+          teamMode:
+            (store.onScreen.get(onScreenKey('team', league, 'mode')) as BoardMode) ?? 'perGame',
+          byId: data.byId
+        }
+  )
   if (askedSeason !== null && data.seasons.length > 0) {
     setAskedSeason(null)
     const asked = seasonOf(data.seasons, askedSeason)
