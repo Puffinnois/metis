@@ -80,11 +80,12 @@ export function gameSideThemes(
     rule: g.rule,
     shared: { '--h-team': h['--team'], '--a-team': a['--team'] },
     note,
+    // A side without colours of its own is drawn in the league's, so the clash is with those.
     title:
       g.rule === 'away-alternate'
-        ? `${away.code} in its second colour: the first is too close to ${home.code}’s`
+        ? `${away.code} in its second colour: the first is too close to ${homeOwn ? `${home.code}’s` : 'the league’s'}`
         : g.rule === 'home-alternate'
-          ? `${home.code} in its second colour: the first is too close to ${away.code}’s`
+          ? `${home.code} in its second colour: the first is too close to ${awayOwn ? `${away.code}’s` : 'the league’s'}`
           : null
   }
 }

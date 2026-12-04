@@ -81,11 +81,12 @@ export function Scatter({
   const { stored, system } = useAppearance()
   const applied = resolveAppearance(stored, system)
   const grounds = usePageGrounds()
-  const paint = (d: ChartDot): DotPaint => {
+  // A team's colour is drawn opaque, so the 3:1 it is fitted to is the contrast it shows.
+  const paint = (d: ChartDot): DotPaint & { team: boolean } => {
     const p = dotPaint(d, { colour, hovered: d.id === hover, favourite: isFav(d) })
     return d.teamFill && p.fill === d.teamFill
-      ? { ...p, fill: fitOnGrounds(d.teamFill, grounds, applied.theme === 'dark') }
-      : p
+      ? { ...p, fill: fitOnGrounds(d.teamFill, grounds, applied.theme === 'dark'), team: true }
+      : { ...p, team: false }
   }
   // Favourites over the crowd, and the hovered last, over every other dot.
   const layered = favouritesLast(dots, isFav)
@@ -163,8 +164,10 @@ export function Scatter({
           const { cx, cy, r } = at(d)
           const p = paint(d)
           const rim = p.ring
-          // Special dots are opaque; coloured ones nearly; the rest let the crowd show through.
-          const opacity = rim !== null ? 1 : colour !== null ? 0.85 : entity === 'team' ? 0.62 : 0.5
+          // Special dots and team colours are opaque; other coloured ones nearly; the rest let the
+          // crowd show through.
+          const opacity =
+            rim !== null || p.team ? 1 : colour !== null ? 0.85 : entity === 'team' ? 0.62 : 0.5
           return (
             <g
               key={d.id}

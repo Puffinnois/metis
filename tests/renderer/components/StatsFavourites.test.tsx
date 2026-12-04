@@ -158,4 +158,82 @@ describe('the Favourites page (T1907)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Boston Celtics' }))
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'team', team: '10' }))
   })
+
+  it('opens the game from a team whose game is not played yet', () => {
+    const open = vi.fn()
+    const g = game()
+    inProvider(
+      <TeamItem
+        fav={fav('team', '10', 'Boston Celtics')}
+        section={section([g])}
+        day="2026-01-05"
+        scorers={null}
+        open={open}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Not loaded yet' }))
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'games', game: 'g1' }))
+  })
+
+  it('gives a team with a box score its full card: record, game, top scorer and the line', () => {
+    const open = vi.fn()
+    const g = game({
+      played: true,
+      hasBox: true,
+      home: { id: '10', code: 'BOS', name: 'Boston Celtics', score: 112 },
+      away: { id: '20', code: 'LAL', name: 'Los Angeles Lakers', score: 104 }
+    })
+    const s = section([g])
+    s.teams.set('10', [
+      {
+        game: 'g1',
+        date: '2026-01-05',
+        type: 'regular',
+        team: '10',
+        values: {
+          team_pts: 112,
+          opp_pts: 104,
+          team_point_diff: 8,
+          team_fgm: 40,
+          team_fga: 85,
+          team_fg3m: 15,
+          team_fg3a: 40,
+          team_reb: 45,
+          team_ast: 27,
+          team_tov: 11
+        },
+        out: null
+      }
+    ])
+    inProvider(
+      <TeamItem
+        fav={fav('team', '10', 'Boston Celtics')}
+        section={s}
+        day="2026-01-05"
+        scorers={
+          {
+            rows: [
+              {
+                group: { game: 'g1' },
+                team: 'BOS',
+                name: 'Jayson Tatum',
+                values: { pts: { value: 31 } }
+              }
+            ]
+          } as never
+        }
+        open={open}
+      />
+    )
+    expect(screen.getByText('1-0 after this game')).toBeTruthy()
+    const chip = screen.getByTitle('Open this game')
+    expect(chip.textContent).toBe('W112–104 vs LAL')
+    fireEvent.click(chip)
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'games', game: 'g1' }))
+    // The eight keys of a team's line, each with its value.
+    for (const key of ['PTS', 'OPP', '+/−', 'FG%', '3P%', 'REB', 'AST', 'TOV'])
+      expect(screen.getByText(key)).toBeTruthy()
+    expect(screen.getByTitle(/^FG% 40–85/)).toBeTruthy()
+    expect(screen.getByText('Top scorer: Jayson Tatum, 31')).toBeTruthy()
+  })
 })

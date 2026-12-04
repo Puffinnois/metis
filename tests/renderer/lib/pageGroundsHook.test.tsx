@@ -49,8 +49,10 @@ describe('usePageGrounds', () => {
     expect(result.current?.length).toBe(3)
     const light = result.current![0][0]
     expect(light).toBeGreaterThan(0.9)
+    // Read at the first render, then once more when the first screen subscribes, since a mark may
+    // have changed in between (3 grounds each time); never again while nothing changes.
     const once = reads
-    expect(once).toBe(3)
+    expect(once).toBe(6)
     rerender()
     rerender()
     expect(reads).toBe(once)

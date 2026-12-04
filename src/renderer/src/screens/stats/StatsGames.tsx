@@ -417,7 +417,8 @@ function GameBody({
       <Header
         view={header}
         themes={themes}
-        neutral={detail?.elo?.neutral === true}
+        // Known only from the Elo row: until it loads, or for a game without one, unknown.
+        neutral={detail?.elo ? detail.elo.neutral : null}
         onOpenTeam={onOpenTeam}
       />
       {detail && game.played && (
@@ -827,8 +828,8 @@ function HeaderSideCard({
 }: {
   s: HeaderSide
   home: boolean
-  /** A neutral site: neither side is labelled home or away. */
-  neutral: boolean
+  /** A neutral site (true) or not (false); null while unknown. Only false labels home and away. */
+  neutral: boolean | null
   vars: Record<string, string>
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
@@ -856,7 +857,7 @@ function HeaderSideCard({
         )}
       >
         <span className="lg-display text-[13px] leading-none" data-side-label="">
-          {neutral ? s.code : `${home ? 'Home' : 'Away'} · ${s.code}`}
+          {neutral === false ? `${home ? 'Home' : 'Away'} · ${s.code}` : s.code}
         </span>
         <span
           className={cn('flex max-w-full min-w-0 items-center gap-1.5', home && 'flex-row-reverse')}
@@ -988,7 +989,7 @@ function Header({
 }: {
   view: GameHeader
   themes: GameSideThemes
-  neutral: boolean
+  neutral: boolean | null
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
   return (
@@ -1009,7 +1010,7 @@ function Header({
         <h1 className="lg-display m-0 text-[22px] leading-none">{view.status}</h1>
         <span className="text-[12px] leading-[1.35] text-fg-2">{view.line}</span>
         {view.place && <span className="text-[12px] leading-[1.35] text-fg-3">{view.place}</span>}
-        {neutral && (
+        {neutral === true && (
           <span className="text-[12px] leading-[1.35] text-fg-2" data-neutral="">
             Neutral site
           </span>

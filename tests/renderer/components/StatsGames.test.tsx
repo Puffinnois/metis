@@ -295,38 +295,77 @@ describe('the games screen', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
   })
 
-  it('labels the sides home and away with their codes, and neither at a neutral site', async () => {
-    await openGames()
-    await screen.findByRole('table', { name: 'BOS box score' })
+  it('labels the sides home and away only once the site is known not to be neutral', async () => {
     const label = (side: string): string =>
       document.querySelector(`[data-game-side="${side}"] [data-side-label]`)?.textContent ?? ''
-    expect(label('home')).toBe('Home · BOS')
-    expect(label('away')).toMatch(/^Away · /)
+    const withElo = (neutral: boolean | null): void => {
+      vi.mocked(api.stats.game).mockImplementation((_league, id) =>
+        Promise.resolve({
+          id,
+          venue: null,
+          city: null,
+          attendance: null,
+          note: null,
+          periods: null,
+          officials: [],
+          elo:
+            neutral === null
+              ? null
+              : {
+                  neutral,
+                  homeCourt: neutral ? 0 : 80,
+                  homeWin: 0.5,
+                  homeMargin: 0,
+                  home: { pre: 1500, post: 1510 },
+                  away: { pre: 1500, post: 1490 }
+                }
+        })
+      )
+    }
+    // No Elo row: the site is unknown, so neither side is called home or away.
+    withElo(null)
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    expect(label('home')).toBe('BOS')
+    expect(label('away')).toBe('LAL')
     expect(document.querySelector('[data-neutral]')).toBeNull()
     cleanup()
-    vi.mocked(api.stats.game).mockImplementation((_league, id) =>
-      Promise.resolve({
-        id,
-        venue: null,
-        city: null,
-        attendance: null,
-        note: null,
-        periods: null,
-        officials: [],
-        elo: {
-          neutral: true,
-          homeCourt: 0,
-          homeWin: 0.5,
-          homeMargin: 0,
-          home: { pre: 1500, post: 1510 },
-          away: { pre: 1500, post: 1490 }
-        }
-      })
-    )
+    withElo(false)
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    await waitFor(() => expect(label('home')).toBe('Home · BOS'))
+    expect(label('away')).toBe('Away · LAL')
+    expect(document.querySelector('[data-neutral]')).toBeNull()
+    cleanup()
+    withElo(true)
     await openGames()
     expect((await screen.findByText('Neutral site')).dataset.neutral).toBe('')
     expect(label('home')).toBe('BOS')
-    expect(label('away')).not.toMatch(/Home|Away/)
+    expect(label('away')).toBe('LAL')
+  })
+
+  it.each([
+    ['without an id', { id: null, code: 'BOS', name: 'Boston Celtics', score: 110 }],
+    [
+      'with the same id as the away side',
+      { id: '20', code: 'BOS', name: 'Boston Celtics', score: 110 }
+    ]
+  ])('colours each box score by its side, the home side %s', async (_case, home) => {
+    vi.mocked(api.stats.games).mockImplementation((_league, s) =>
+      Promise.resolve(s === 2026 ? [game('last', '2026-01-07', { home })] : [])
+    )
+    await openGames()
+    const boxes = await screen.findAllByRole('region', { name: /box score$/ })
+    expect(boxes).toHaveLength(2)
+    const head = (box: HTMLElement): HTMLElement =>
+      box.querySelector('[data-box-head]') as HTMLElement
+    const card = (side: string): HTMLElement =>
+      document.querySelector(`[data-game-side="${side}"]`) as HTMLElement
+    // Away first, home second: each head holds its own side's colours, as the header draws them.
+    const bg = (el: HTMLElement): string => el.style.getPropertyValue('--team-hero-bg')
+    expect(bg(head(boxes[0]))).toBe(bg(card('away')))
+    expect(bg(head(boxes[1]))).toBe(bg(card('home')))
+    expect(bg(head(boxes[1]))).not.toBe('')
   })
 
   it('gives each side’s record in full on one line, never cut', async () => {

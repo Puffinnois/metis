@@ -76,6 +76,39 @@ describe('a game’s sides in their colours (T1907)', () => {
     expect(t.note).toBe('Colours too close: MEM in grey')
   })
 
+  it('names the league’s colour, not the team’s, when the side without colours forces the move', () => {
+    // A home side without colours is drawn in the NBA's red; an away side in a red near it moves to
+    // its second colour, and the clash is with the league's colour, not with the home team's.
+    const awayPairs: [string, string][] = [
+      ['#CE1141', '#000000'],
+      ['#CE1141', '#C4CED4'],
+      ['#C8102E', '#FFFFFF'],
+      ['#BA0C2F', '#041E42']
+    ]
+    let seen = 0
+    for (const [primary, alternate] of awayPairs) {
+      const t = gameSideThemes(
+        side('HOM', null),
+        side('AWY', primary, alternate),
+        'nba',
+        'light',
+        'vivid'
+      )
+      if (t.rule !== 'away-alternate') continue
+      seen++
+      expect(t.title).toBe('AWY in its second colour: the first is too close to the league’s')
+    }
+    expect(seen).toBeGreaterThan(0)
+    const u = gameSideThemes(
+      side('HOM', '#CE1141', '#000000'),
+      side('AWY', null),
+      'nba',
+      'light',
+      'vivid'
+    )
+    if (u.rule === 'home-alternate') expect(u.title).toMatch(/too close to the league’s$/)
+  })
+
   describe.each(['nba', 'wnba', 'ncaam', 'ncaaw'] as const)('in the %s', (league) => {
     const none = (code: string): ReturnType<typeof side> => side(code, null, null)
 

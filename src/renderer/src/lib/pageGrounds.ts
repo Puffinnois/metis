@@ -63,6 +63,9 @@ function subscribeRoot(onChange: () => void): () => void {
   if (typeof MutationObserver === 'undefined') return () => {}
   listeners.add(onChange)
   if (!watch) {
+    // Nothing watched the root until now, so a mark set between the render and this subscription
+    // went unseen: drop the snapshot, and React reads it afresh once subscribed.
+    kept = null
     watch = new MutationObserver(() => {
       kept = null
       for (const l of listeners) l()
