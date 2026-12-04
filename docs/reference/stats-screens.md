@@ -61,11 +61,11 @@ Switching back gives the first league everything as it was left, the same player
 **The peek card** (D59, T1913). Resting the pointer on a player's or team's name, or pressing Space on a focused row, opens a card about that name, 320 px wide. It shows:
 
 - the picture, the name, the team and position, and the scope, in the team's colours as the team page's band draws them at every intensity;
-- the season line, per game: points, rebounds and assists with the games played; for a team, the record, points scored and allowed, and the margin;
+- the season line, per game (a player with no position on their season row waits for their own, as the page ranks them, so the card asks for one pool): points, rebounds and assists with the games played; for a team, the record, points scored and allowed, and the margin;
 - three percentile bars, from the same queries, the same pool and the same percentile as the player's page;
 - the star, Compare and Open page.
 
-**Compare** never drops a pick. It adds to today's picks with a toast ("Added to Compare · 2 of 3") and then reads "In Compare", which opens it. When Compare is full, or holds the other kind (teams for a player), the button is disabled and says why ("Compare is full", "Compare holds teams").
+**Compare** never drops a pick. It adds to today's picks with a toast ("Added to Compare · 2 of 3") and then reads "In Compare", which opens it. Where Compare reads several seasons the toast names them ("Added to Compare · 2 of 3 · 2022-23 to 2024-25"). When Compare is full, or holds the other kind (teams for a player), the button is refused and says why ("Compare is full", "Compare holds teams"): it stays in the Tab order, a press does nothing, and the reason is in the screen reader's status line.
 
 **Which bars:**
 
@@ -77,10 +77,10 @@ Switching back gives the first league everything as it was left, the same player
 
 - a player below every bar's sample shows the line with their games, empty tracks and "Not ranked: below the qualifying sample, on N games";
 - one below some bars' minimums gets them named ("PTS and TS% not ranked: below the league's minimum for these stats");
-- a qualified player outside the 1,000 with the most minutes, which the rankings read, gets "Not ranked here: outside the 1,000 players with the most minutes, which the rankings read", not a claim about their sample;
+- a player missing from the pool (the page ranks them nowhere either, and gives no reason) gets a cause only where the reads establish it: "below the qualifying sample" when none of their bars' values qualifies; "outside the 1,000 players with the most minutes, which the rankings read" only when the pool came back full and their season row has a position (the engine filters the pool on it, so a row with none is never in it); otherwise "Not ranked" alone;
 - a college team the league does not rank shows its record and "Not ranked: not among the N teams the league ranks".
 
-**Scope:** the screen's. A name on a box score reads its game's season and season type, whole season, from the nearest `data-season` and `data-season-type`. When that is not the screen's scope the header names it ("2024-25 · Playoffs"). Open page does what pressing the name does; when the page will open on another season than the card shows, the button says so ("Open page · 2026-27").
+**Scope:** the screen's. A name on a box score reads its game's season and season type, whole season, from the nearest `data-season` and `data-season-type`. The header names the season type wherever it is not the league's default or the screen's ("2024-25 · Playoffs", or "2025-26 · Regular season" with the screen on the playoffs). A game of a type its season does not list (a preseason game) reads the season's own type, named. Open page does what pressing the name does; when the page will open on another season than the card shows, the button says so ("Open page · 2026-27").
 
 **Opening and closing:**
 
@@ -91,7 +91,7 @@ Switching back gives the first league everything as it was left, the same player
 - J, K and the arrows never open it, and a key moving through a list closes a card the pointer opened.
 - A press on the name closes the card, and the press goes on to open the page.
 - A press anywhere, a change of page or the window losing focus cancels a card still waiting.
-- A change of page closes the card, and so does any scroll of the page or of a panel holding the name.
+- A change of page (a game chosen on Games included) closes the card for good, so Back then Forward never brings it back; so does any scroll of the page or of a panel holding the name.
 - Moving back from the card onto its name keeps it open.
 
 **Focus:**

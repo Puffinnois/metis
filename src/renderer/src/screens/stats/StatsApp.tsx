@@ -790,7 +790,7 @@ export function StatsApp({
             actions={{
               data,
               scope,
-              page: `${league}|${screen}|${player ?? ''}|${team ?? ''}`,
+              page: `${league}|${screen}|${player ?? ''}|${team ?? ''}|${screen === 'games' ? `${games.game ?? ''}|${games.date ?? ''}` : ''}`,
               onOpenPlayer: openPlayer,
               onOpenTeam: openTeam,
               compare,

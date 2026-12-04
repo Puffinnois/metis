@@ -154,6 +154,16 @@ describe('scopeWords', () => {
       )
     ).toBe('2024-25 · Playoffs · Last 10 games')
   })
+
+  it('names the type whenever it is not the screen’s, and what the card shows when it fell back', () => {
+    const playoffs: StatsScope = { ...SCOPE, seasonType: 'playoffs' }
+    // A regular-season box score's card with the screen on the playoffs.
+    expect(scopeWords(SCOPE, 'player', playoffs)).toBe('2024-25 · Regular season')
+    expect(scopeWords(playoffs, 'player', playoffs)).toBe('2024-25 · Playoffs')
+    // A preseason game falls back to the regular season: named, never left unsaid.
+    expect(scopeWords(SCOPE, 'player', SCOPE, 'preseason')).toBe('2024-25 · Regular season')
+    expect(scopeWords(SCOPE, 'player', SCOPE, 'regular')).toBe('2024-25')
+  })
 })
 
 describe('playerBars', () => {
@@ -189,7 +199,7 @@ describe('playerPeek', () => {
     row('c', 'G', 10),
     row('low', 'G', 25, false, 4)
   ])
-  const self = (id: string, position = 'G'): StatsResult =>
+  const self = (id: string, position: string | null = 'G'): StatsResult =>
     result([{ ...row(id, position, 0), team: 'DEN' }], ['min'])
 
   it('holds its room while the reads are out', () => {
@@ -282,13 +292,44 @@ describe('playerPeek', () => {
     expect(v.note).toBe('Not ranked: below the qualifying sample, on 2 games')
   })
 
-  it('never says below the sample for a qualified player beyond the fetch: it says the fetch', () => {
+  // A reason only where the reads establish it (the review of T1913): the fetch only when the pool came
+  // back full and the player's season row has a position the engine filtered it on.
+  const full = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
+  const fetchWords =
+    'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
+
+  it('says the fetch for a qualified player missing from a full pool, their row positioned', () => {
+    const line = result([row('far', 'G', 5, true, 60)])
+    const v = playerPeek({ id: 'far', self: self('far'), pool: full, line, byId: BY_ID })
+    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, null])
+    expect(v.note).toBe(fetchWords)
+  })
+
+  it('gives no cause for a qualified player whose row has no position, the pool full or not', () => {
+    const line = result([row('far', null, 5, true, 60)])
+    for (const p of [full, pool]) {
+      const v = playerPeek({
+        id: 'far',
+        self: self('far', null),
+        pool: p,
+        line,
+        byId: BY_ID,
+        infoPosition: 'G'
+      })
+      expect(v.note).toBe('Not ranked')
+    }
+  })
+
+  it('gives no cause for a qualified player missing from a pool that is not full', () => {
     const line = result([row('far', 'G', 5, true, 60)])
     const v = playerPeek({ id: 'far', self: self('far'), pool, line, byId: BY_ID })
-    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, null])
-    expect(v.note).toBe(
-      'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
-    )
+    expect(v.note).toBe('Not ranked')
+  })
+
+  it('says below the sample from the player’s own flags, even in a full pool', () => {
+    const line = result([row('far', 'G', 5, false, 3)])
+    const v = playerPeek({ id: 'far', self: self('far'), pool: full, line, byId: BY_ID })
+    expect(v.note).toBe('Not ranked: below the qualifying sample, on 3 games')
   })
 
   it('says why a figure is missing outside its seasons', () => {

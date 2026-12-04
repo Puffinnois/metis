@@ -432,12 +432,30 @@ describe('Space opens a card only from a name, a row or a list with a row on', (
     expect(card()).toBeNull()
   })
 
-  it('takes nothing from another league’s row', () => {
+  it('takes nothing from another league’s row, on the press or the release', () => {
     drawPage()
     const row = screen.getByTestId('other-league')
     row.focus()
     expect(space(row)).toBe(true)
+    expect(fireEvent.keyUp(row, { key: ' ' })).toBe(true)
     expect(card()).toBeNull()
+  })
+
+  it('opens the player’s card from a focused row holding their team’s name too', async () => {
+    render(
+      <PeekProvider actions={actions()}>
+        <div data-season="2025">
+          <div role="row" tabIndex={0} data-testid="two">
+            <span {...linkRest({ kind: 'team', id: '1610612743', league: 'nba' })}>DEN</span>
+            <span {...linkRest(JOKIC)}>Nikola Jokić</span>
+          </div>
+        </div>
+      </PeekProvider>
+    )
+    const row = screen.getByTestId('two')
+    row.focus()
+    expect(space(row)).toBe(false)
+    expect(await screen.findByRole('dialog', { name: /^Nikola Jokić/ })).toBeTruthy()
   })
 
   it('keeps the card as it is while Space is held down', async () => {
@@ -481,6 +499,43 @@ describe('a card the pointer opened steals nothing', () => {
     act(() => vi.advanceTimersByTime(200))
     redraw({ ...a, page: 'p2' })
     act(() => vi.advanceTimersByTime(400))
+    expect(card()).toBeNull()
+  })
+
+  it('opens no card when the window loses focus during the wait', () => {
+    vi.useFakeTimers()
+    const { name } = draw()
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(200))
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    act(() => vi.advanceTimersByTime(400))
+    expect(card()).toBeNull()
+  })
+
+  it('leaves nothing behind when it goes with a card still waiting', () => {
+    vi.useFakeTimers()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { name } = draw()
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(200))
+    cleanup()
+    act(() => vi.advanceTimersByTime(400))
+    expect(card()).toBeNull()
+    expect(errors).not.toHaveBeenCalled()
+    errors.mockRestore()
+  })
+
+  it('does not bring an old card back when the page comes back (Back, then Forward)', () => {
+    vi.useFakeTimers()
+    const a = actions()
+    const { name, redraw } = draw(a)
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()).not.toBeNull()
+    redraw({ ...a, page: 'p2' })
+    redraw({ ...a, page: 'p1' })
     expect(card()).toBeNull()
   })
 
@@ -529,8 +584,14 @@ describe('the card’s Compare never drops a pick', () => {
     space(row)
     await screen.findByRole('dialog')
     const button = screen.getByRole('button', { name: /^Compare/ }) as HTMLButtonElement
-    expect(button.disabled).toBe(true)
+    // Refused but in the Tab order, so its reason is heard; a press does nothing.
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(teams.addCompare).not.toHaveBeenCalled()
+    expect(teams.openCompare).not.toHaveBeenCalled()
     expect(screen.getByText('Compare holds teams')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/Compare holds teams$/)
     cleanup()
     const full = actions({ compare: { ...DEFAULT_COMPARE, slots: ['7', '8', '9'] } })
     const again = draw(full)
@@ -557,6 +618,58 @@ describe('the card’s Compare never drops a pick', () => {
     expect(a.addCompare).toHaveBeenCalled()
     expect(toast).toBe('Added to Compare · 2 of 3')
   })
+
+  it('names the seasons in the toast where Compare reads several', async () => {
+    const seasons = [2023, 2024, 2025].map((season) => ({ ...SEASONS[0], season }))
+    const a = actions({
+      data: { ...DATA, seasons },
+      compare: { ...DEFAULT_COMPARE, span: 3, slots: ['7', null, null] }
+    })
+    let toast: string | undefined
+    function Toast(): null {
+      toast = useUndoToast()?.text
+      return null
+    }
+    render(<Toast />)
+    const { row } = draw(a)
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: /^Compare/ }))
+    expect(toast).toBe('Added to Compare · 2 of 3 · 2022-23 to 2024-25')
+  })
+})
+
+describe('the card ranks among the page’s pool', () => {
+  it('waits for a player’s own position when their row has none: one pool, not two', async () => {
+    vi.mocked(api.stats.query).mockImplementation(async (_l, q) => {
+      const r = answer(q)
+      return { ...r, rows: r.rows.map((x) => ({ ...x, position: null })) }
+    })
+    let give: (v: unknown) => void = () => {}
+    vi.mocked(api.stats.player).mockImplementation(
+      () => new Promise((resolve) => (give = resolve)) as never
+    )
+    const { row } = draw()
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    // The season row is in; the player's own position is not yet: no pool is asked for.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    const pools = (): StatsQuery[] =>
+      vi
+        .mocked(api.stats.query)
+        .mock.calls.map(([, q]) => q)
+        .filter((q) => q.limit === 1000)
+    expect(pools()).toEqual([])
+    await act(async () => {
+      give({ id: '203999', name: 'Nikola Jokić', position: 'G' })
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    expect(pools().map((q) => q.scope.positions)).toEqual([['G']])
+  })
 })
 
 describe('peekTargetOf', () => {
@@ -573,6 +686,9 @@ describe('peekTargetOf', () => {
       season: 2019
     })
     expect(peekTargetOf(JOKIC, document.createElement('span'), 'nba')?.season).toBeUndefined()
+    // A box score's section carries its game's type too.
+    box.dataset.seasonType = 'playoffs'
+    expect(peekTargetOf(JOKIC, link, 'nba')?.seasonType).toBe('playoffs')
     expect(peekTargetOf({ ...JOKIC, kind: 'game' }, link, 'nba')).toBeNull()
     expect(peekTargetOf(JOKIC, link, 'wnba')).toBeNull()
   })

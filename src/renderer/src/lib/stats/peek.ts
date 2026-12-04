@@ -98,10 +98,23 @@ export function peekScope(
   }
 }
 
-/** "2024-25", with the type and range only where they are not the league's default whole season. */
-export function scopeWords(scope: StatsScope, entity: PeekTarget['entity']): string {
+/**
+ * "2024-25", with the type wherever it is not the league's default, not the screen's, or not the one
+ * the name asked for (a preseason game falls back to a type its season lists: the card names what it
+ * shows), and the range where it is not the whole season.
+ */
+export function scopeWords(
+  scope: StatsScope,
+  entity: PeekTarget['entity'],
+  screen?: StatsScope,
+  asked?: string
+): string {
   const parts = [seasonLabel(scope.season)]
-  if (scope.seasonType !== defaultType()) parts.push(typeLabel(scope.seasonType))
+  const named =
+    scope.seasonType !== defaultType() ||
+    (screen !== undefined && scope.seasonType !== screen.seasonType) ||
+    (asked !== undefined && scope.seasonType !== asked)
+  if (named) parts.push(typeLabel(scope.seasonType))
   if (scope.range.kind !== 'season') parts.push(rangeLabel(scope, entity))
   return parts.join(' · ')
 }
@@ -279,14 +292,20 @@ export function playerPeek(args: {
   const shown = bars.filter((b) => b.percentile !== null).length
   const among = `Percentiles among qualified ${amongWords(position)}`
   const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
-  // Beyond the pool's fetch (the 1,000 with the most minutes, as the page reads), the page ranks no
-  // one either; the line read's own flags say whether the player is below the sample. Only what the
-  // reads establish is said.
-  const qualifiedSomewhere = metrics.some((m) => row.values[m]?.qualified)
+  // Outside the pool the page ranks no one either and gives no reason. A reason is said only where the
+  // reads establish it: below the sample from the player's own flags (each bar's value against its
+  // minimum); outside the fetch only when the pool came back full and the player's season row has a
+  // position, since the engine filters the pool on that row's position and a row with none is never
+  // in it, whatever its minutes. Anything else is "Not ranked" with no cause.
+  const valued = metrics.map((m) => row.values[m]).filter((v) => v && v.value !== null)
+  const belowAll = valued.length > 0 && valued.every((v) => !v?.qualified)
+  const poolFull = pool.rows.length >= ROW_LIMIT && !!me.position
   const note = !inPool
-    ? qualifiedSomewhere
-      ? `Not ranked here: outside the ${count(ROW_LIMIT)} players with the most minutes, which the rankings read`
-      : `Not ranked: below the qualifying sample, on ${games}`
+    ? belowAll
+      ? `Not ranked: below the qualifying sample, on ${games}`
+      : poolFull
+        ? `Not ranked here: outside the ${count(ROW_LIMIT)} players with the most minutes, which the rankings read`
+        : 'Not ranked'
     : under.length > 0 && shown === 0
       ? `Not ranked: below the qualifying sample, on ${games}`
       : under.length > 0

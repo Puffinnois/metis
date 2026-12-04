@@ -34,7 +34,7 @@ import { gamesInScope, OVERVIEW_METRICS, teamGames } from '@/lib/stats/team'
 import { usePlayerInfo, useSeasonGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import type { StatLine } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
-import { compareRoom, type CompareState } from '@/lib/stats/compare'
+import { compareRoom, spanLabel, spanSeasons, type CompareState } from '@/lib/stats/compare'
 import { seasonLabel } from '@/lib/stats/league'
 import { noteInToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
@@ -94,8 +94,11 @@ const named = (x: Element): boolean => {
   const t = parseLinkData(x.getAttribute('data-link'))
   return t !== null && t.kind !== 'game'
 }
-const firstNamed = (within: Element): HTMLElement | null =>
-  [...within.querySelectorAll<HTMLElement>('[data-link]')].find(named) ?? null
+/** A row's name: the player's where it holds one beside their team's, else its first. */
+const firstNamed = (within: Element): HTMLElement | null => {
+  const names = [...within.querySelectorAll<HTMLElement>('[data-link]')].filter(named)
+  return names.find((el) => el.dataset.link?.startsWith('player:')) ?? names[0] ?? null
+}
 
 /**
  * The name Space opens a card for, from what has the focus (D59, a peek never steals): the focused
@@ -142,6 +145,13 @@ export function PeekProvider({
   // A change of page (a press, Back, Forward, a link) closes the card: it shows on its own page only.
   const page = actions.page
   const pageRef = useRef(page)
+  // Cleared in render when the page changes, not only hidden: Back then Forward must not bring an old
+  // card back onto a page whose name survived the move (the rail, player to player).
+  const [onPage, setOnPage] = useState(page)
+  if (onPage !== page) {
+    setOnPage(page)
+    setShown(null)
+  }
   const shown = opened && opened.page === page ? opened : null
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingFor = useRef<HTMLElement | null>(null)
@@ -386,7 +396,7 @@ function PeekCard({
   const { target, anchor, origin, via } = shown
   const { data } = actions
   const scope = peekScope(actions.scope, target, data.seasons)
-  const words = scopeWords(scope, target.entity)
+  const words = scopeWords(scope, target.entity, actions.scope, target.seasonType)
   const card = useRef<HTMLDivElement>(null)
   const virtual = useMemo(
     () => ({ current: { getBoundingClientRect: () => anchorRect(anchor) } }),
@@ -516,7 +526,14 @@ function PlayerCard({
   // Ranked among the position the page ranks them in: the season row's, else their own.
   const position = peekPosition(me?.position, info.value?.position)
   const name = info.value?.name ?? me?.name ?? target.name
-  const pool = useStatsQuery(me ? peekPoolQuery(position, scope) : null, data.version, FRESH)
+  // With no position on their season row the page ranks them among their own position: the pool waits
+  // for it, so the card asks for one pool, not every position's and then theirs.
+  const positionKnown = !!me && (!!me.position || !info.loading)
+  const pool = useStatsQuery(
+    positionKnown ? peekPoolQuery(position, scope) : null,
+    data.version,
+    FRESH
+  )
   const inPool = !!pool.result?.rows.some((r) => r.id === target.id)
   const bars = playerBars(position, data.byId)
   const line = useStatsQuery(
@@ -662,11 +679,15 @@ function CardFrame({
       : room === 'full'
         ? 'Compare is full'
         : null
+  // Compare over several seasons reads more than the card's one: the toast names what it reads.
+  const span = spanSeasons(actions.compare.span, actions.scope, actions.data.seasons)
   const onCompare = (): void => {
     if (room === 'in') actions.openCompare(subject)
     else if (room === 'add') {
       actions.addCompare(subject)
-      noteInToast(`Added to Compare · ${picked + 1} of ${slots}`)
+      noteInToast(
+        `Added to Compare · ${picked + 1} of ${slots}${span.length > 1 ? ` · ${spanLabel(span)}` : ''}`
+      )
     }
   }
   // The page a press on the name opens is in the screen's season; where that is not the card's, say so.
@@ -743,11 +764,12 @@ function CardFrame({
           <button
             type="button"
             aria-pressed={room === 'in'}
-            disabled={refused !== null}
+            // Refused, it stays in the Tab order so its reason is heard; a press does nothing.
+            aria-disabled={refused !== null || undefined}
             aria-describedby={refused ? `peek-refused-${target.id}` : undefined}
             title={refused ?? (room === 'in' ? 'In Compare: open Compare' : 'Add to Compare')}
             onClick={onCompare}
-            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--cobalt)] disabled:cursor-default disabled:text-fg-3 disabled:hover:bg-transparent"
+            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--cobalt)] aria-disabled:cursor-default aria-disabled:text-fg-3 aria-disabled:hover:bg-transparent"
           >
             {room === 'in' ? (
               <Check aria-hidden="true" className="size-3.5" />
@@ -779,7 +801,12 @@ function CardFrame({
         <span className="sr-only" role="status">
           {reading
             ? ''
-            : peekSummary(name, target.entity === 'player' ? `${words} · per game` : words, view)}
+            : [
+                peekSummary(name, target.entity === 'player' ? `${words} · per game` : words, view),
+                refused
+              ]
+                .filter(Boolean)
+                .join('. ')}
         </span>
       </div>
     </TeamPage>
