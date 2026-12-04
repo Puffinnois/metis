@@ -135,18 +135,17 @@ export function StatsGames({
   const grounds = usePageGrounds()
   const homeAccent = useMemo(() => {
     const league = currentLeague().id
-    const theme = applied.dark ? 'dark' : 'light'
     return new Map(
       (seasonOf(data.seasons, scope.season)?.teams ?? []).map((t) => [
         t.id,
         fitOnGrounds(
-          teamTheme(pairOf(t), league, theme, applied.intensity).vars['--team'],
+          teamTheme(pairOf(t), league, applied.theme, applied.intensity).vars['--team'],
           grounds,
-          applied.dark
+          applied.theme === 'dark'
         )
       ])
     )
-  }, [data.seasons, scope.season, applied.dark, applied.intensity, grounds])
+  }, [data.seasons, scope.season, applied.theme, applied.intensity, grounds])
   const rail = favouritesOn ? favouriteRail(day, keptTeams) : day
   const game: StatsGame | null =
     named && named.date === date && rail.some((r) => r.id === named.id)
@@ -397,15 +396,15 @@ function GameBody({
     { code: game.home.code, colours: pairOf(teamOf(game.home.id)) },
     { code: game.away.code, colours: pairOf(teamOf(game.away.id)) },
     currentLeague().id,
-    applied.dark,
+    applied.theme,
     applied.intensity
   )
   // The accents are fitted to the neutral page; a league's tint under them is measured here (T1907).
   const themes: GameSideThemes = {
     ...drawn,
-    home: fitTeamVars(drawn.home, grounds, applied.dark),
-    away: fitTeamVars(drawn.away, grounds, applied.dark),
-    shared: fitTeamVars(drawn.shared, grounds, applied.dark)
+    home: fitTeamVars(drawn.home, grounds, applied.theme === 'dark'),
+    away: fitTeamVars(drawn.away, grounds, applied.theme === 'dark'),
+    shared: fitTeamVars(drawn.shared, grounds, applied.theme === 'dark')
   }
   const sideVars = (id: string | null): Record<string, string> =>
     id !== null && id === game.home.id ? themes.home : themes.away

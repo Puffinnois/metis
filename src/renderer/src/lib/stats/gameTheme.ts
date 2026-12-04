@@ -4,6 +4,7 @@
  * colours of its own is drawn in its league's (D56); a clash no rule settles is said, not hidden.
  */
 import { gameColours, teamTheme, type ColourPair, type Intensity } from '@/lib/teamTheme'
+import type { Theme } from '@shared/appearance'
 import type { LeagueId } from '@shared/leagues'
 import type { StatsTeam } from '@shared/stats/types'
 
@@ -32,11 +33,10 @@ export function gameSideThemes(
   home: { code: string; colours: ColourPair },
   away: { code: string; colours: ColourPair },
   league: LeagueId,
-  dark: boolean,
+  theme: Theme,
   intensity: Intensity
 ): GameSideThemes {
   const g = gameColours(home.colours, away.colours, league)
-  const theme = dark ? 'dark' : 'light'
   const h = teamTheme(g.home, league, theme, intensity).vars
   const a = teamTheme(g.away, league, theme, intensity).vars
   // Two teams without colours of their own are both in the league's, so they always "clash": say
