@@ -13,7 +13,7 @@ import { CategoryTabs, ViewChips } from '@/components/stats/CategoryBar'
 import { ColumnPicker } from '@/components/stats/ColumnPicker'
 import { FiltersControl } from '@/components/stats/FiltersControl'
 import { CheckToggle, Segmented, StatsButton, StatsSelect } from '@/components/stats/controls'
-import { HeatLegend, LeaderTable } from '@/components/stats/LeaderTable'
+import { HEAD_PX, HeatLegend, LeaderTable } from '@/components/stats/LeaderTable'
 import { ScopeBar } from '@/components/stats/ScopeBar'
 import { ViewsMenu } from '@/components/stats/ViewsMenu'
 import { api } from '@/lib/api'
@@ -285,6 +285,16 @@ export function StatsLeaderboard({
       )
   }
 
+  // A new question puts the reader at the top of its answer (T1909): a change of the sort, the filters,
+  // the category, the mode, Qualified only, the team, the season or the type, and the undo of one. The
+  // columns alone are the same question, so a column added or moved keeps the place. Back and Forward
+  // put the kept scroll back (StatsApp); the scroll across is never touched.
+  const toTop = (): void => {
+    if (boardBox.current) boardBox.current.scrollTop = 0
+  }
+  const question = (b: LeaderboardBoard): string =>
+    JSON.stringify({ ...b, columns: undefined, view: undefined })
+
   /** Every change of the board goes through here, and each is a step Ctrl+Z takes back (D59). */
   const update = (patch: Partial<LeaderboardBoard>, label?: string, toast?: string): void => {
     const next = { ...board, ...patch }
@@ -302,6 +312,7 @@ export function StatsLeaderboard({
         ...(key ? { key } : {})
       })
     }
+    if (question(next) !== question(board)) toTop()
     setBoard(next)
   }
   /** The scope, changed from the board's line, is a step too. */
@@ -310,13 +321,18 @@ export function StatsLeaderboard({
     const step: BoardStep = { kind: 'scope', scope }
     const key = scopeChangeKey(scope, next)
     pushUndo(place, scopeChange(scope, next, entity), step, key ? { key } : {})
+    toTop()
     onScope(next)
   }
   useUndoHandler(place, async (data) => {
     const step = data as BoardStep
     if (step.kind === 'board') {
+      if (question(step.board) !== question(board)) toTop()
       setBoard(step.board, step.view)
-    } else onScope(step.scope)
+    } else {
+      toTop()
+      onScope(step.scope)
+    }
   })
 
   /** Saves the board under a name; one of that name is replaced, and the step puts it back. */
@@ -773,6 +789,7 @@ export function StatsLeaderboard({
       <div
         ref={boardBox}
         data-keep-scroll="board"
+        style={{ scrollPaddingTop: HEAD_PX }}
         className="relative min-h-0 flex-1 overflow-auto rounded-[var(--lg-radius)] border border-line bg-panel data-[slow]:opacity-60"
       >
         {result && (
@@ -830,7 +847,7 @@ export function StatsLeaderboard({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-3">
             <span>
-              <span className="font-semibold text-fg">{rows.length}</span>{' '}
+              <span className="font-semibold text-fg">{rows.length.toLocaleString('en-US')}</span>{' '}
               {rowWords(entity, rows.length)} · sorted by {sortLabel} · {modeWords(board.mode)}
             </span>
           </div>

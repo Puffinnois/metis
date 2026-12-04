@@ -8,18 +8,22 @@ import { useVirtualRows } from '@/lib/virtualRows'
 function List({
   count,
   keep = [],
-  ids
+  ids,
+  head = 0
 }: {
   count: number
   keep?: number[]
   ids?: string[]
+  /** Pixels above the rows inside the scroller, as a table's head. */
+  head?: number
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
   const v = useVirtualRows({ count, scroller, list, size: 30, keep, keys: ids, overscan: 2 })
   return (
     <div ref={scroller} data-testid="scroller" style={{ overflow: 'auto' }}>
-      <div ref={list} data-testid="list" {...v.focusProps}>
+      {head > 0 && <div style={{ height: head }} />}
+      <div ref={list} data-testid="list" data-head={head} {...v.focusProps}>
         {v.rows.map(({ index, gap }) => (
           <div key={ids?.[index] ?? index} data-index={index} ref={v.measure} data-gap={gap}>
             <button type="button">Row {ids?.[index] ?? index}</button>
@@ -48,7 +52,8 @@ function layOut(): void {
   ) {
     if (this.dataset.testid !== 'list') return box.call(this)
     const scroller = this.parentElement as HTMLElement
-    return { ...box.call(this), top: -scroller.scrollTop, y: -scroller.scrollTop }
+    const top = Number(this.dataset.head ?? 0) - scroller.scrollTop
+    return { ...box.call(this), top, y: top }
   })
   // A thousand rows' worth to scroll through.
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
@@ -125,9 +130,70 @@ describe('useVirtualRows (T1909)', () => {
     expect(rows).toContain(3)
     expect(rows).toContain(600)
     expect(document.activeElement).toBe(row)
-    // Once the focus leaves the list, the row is let go.
-    act(() => row.blur())
+    // Once the focus leaves the list, the row is let go: where it went is read after the blur.
+    await act(async () => {
+      row.blur()
+      await new Promise((r) => setTimeout(r, 10))
+    })
     expect(drawn()).not.toContain(3)
+  })
+
+  it('keeps the focused row and its neighbours drawn, and keeps them over a window switch', async () => {
+    layOut()
+    render(<List count={1000} />)
+    const row = screen.getByRole('button', { name: 'Row 3' })
+    act(() => row.focus())
+    const scroller = screen.getByTestId('scroller')
+    await act(async () => {
+      Object.defineProperty(scroller, 'scrollTop', { value: 600 * 30, configurable: true })
+      fireEvent.scroll(scroller)
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    // Tab and Shift+Tab from row 3 land on rows 4 and 2.
+    expect(drawn()).toEqual(expect.arrayContaining([2, 3, 4, 600]))
+    // Another window takes the focus: the blur names no new target and the document has no focus.
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    await act(async () => {
+      fireEvent.blur(row, { relatedTarget: null })
+      fireEvent.focusOut(row, { relatedTarget: null })
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(drawn()).toContain(3)
+  })
+
+  it('lets a row go when a search takes it away with the focus on it', async () => {
+    layOut()
+    const ids = Array.from({ length: 1000 }, (_, i) => `p${i}`)
+    const { rerender } = render(<List count={1000} ids={ids} />)
+    act(() => screen.getByRole('button', { name: 'Row p3' }).focus())
+    // The search leaves every row but p3, which takes the focus with it.
+    rerender(<List count={999} ids={ids.filter((id) => id !== 'p3')} />)
+    rerender(<List count={1000} ids={ids} />)
+    const scroller = screen.getByTestId('scroller')
+    await act(async () => {
+      Object.defineProperty(scroller, 'scrollTop', { value: 600 * 30, configurable: true })
+      fireEvent.scroll(scroller)
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    expect(drawn()).not.toContain(3)
+  })
+
+  it('places the rows below a head inside the scroller', async () => {
+    layOut()
+    render(<List count={1000} head={53} />)
+    const scroller = screen.getByTestId('scroller')
+    await act(async () => {
+      Object.defineProperty(scroller, 'scrollTop', { value: 53 + 600 * 30, configurable: true })
+      fireEvent.scroll(scroller)
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    const rows = drawn()
+    expect(rows).toContain(600)
+    expect(rows[0]).toBeGreaterThanOrEqual(596)
+    // The spacer before the first row drawn is the rows above it, not the head too.
+    const first = document.querySelector(`[data-index="${rows[0]}"]`) as HTMLElement
+    expect(Number(first.dataset.gap)).toBe(rows[0] * 30)
+    expect(Number(screen.getByTestId('after').dataset.px)).toBe((999 - rows.at(-1)!) * 30)
   })
 
   it('keeps a row drawn while its focus is in its peek card, scrolled away or not', async () => {

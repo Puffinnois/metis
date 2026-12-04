@@ -123,16 +123,20 @@ function spaceTarget(el: EventTarget | null): HTMLElement | null {
   return null
 }
 
-/** Whether the element shows: inside the window and inside each panel that scrolls it. */
+/**
+ * Whether the element shows whole: inside the window and inside each panel that scrolls it, below what
+ * covers a panel's top (a table's sticky head, which the panel names in its `scroll-padding-top`).
+ */
 function inView(el: HTMLElement): boolean {
   const r = el.getBoundingClientRect()
   // Nothing laid out (a document that measures nothing): taken as shown.
   if (r.width === 0 && r.height === 0) return true
-  if (r.bottom <= 0 || r.top >= window.innerHeight) return false
+  if (r.top < 0 || r.bottom > window.innerHeight) return false
   for (let p = el.parentElement; p; p = p.parentElement) {
     if (p.scrollHeight <= p.clientHeight) continue
     const q = p.getBoundingClientRect()
-    if (r.bottom <= q.top || r.top >= q.bottom) return false
+    const covered = parseFloat(getComputedStyle(p).scrollPaddingTop) || 0
+    if (r.top < q.top + covered - 1 || r.bottom > q.bottom + 1) return false
   }
   return true
 }

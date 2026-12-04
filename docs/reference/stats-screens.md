@@ -480,6 +480,14 @@ In brackets, an earlier after run, at a load of 1.1 to 2.3. The name is on scree
 
 Kept working, checked in the built app: a name near the end of a 490-row board opens the right player; Back returns to the same scroll at the end of the board; a row given the focus and scrolled 400 rows away stays drawn and focused; in the rail J, K and Down move the selection from a row far down, and it stays on screen. In the tests' document, which lays nothing out, every row is drawn, so the tests that read a board's rows read them all.
 
+**Tab, the head and a new question**, driven on the NBA's 490-row board and NCAA Men's 1,000:
+
+- Tab stays contiguous, as when every row was there: the focused row and the rows either side of it are always drawn. From a row above the view or below it, Tab goes to the next row's first stop and Shift+Tab to the previous row's last. The same holds on the rail and out of a peek card.
+- A row the browser scrolls to stops below the table's sticky head (its `scroll-padding-top`, 53 px), never under it.
+- A new question puts the board at its top: a change of the sort, the filters, the category, the mode, Qualified only, the team, the season or the type, and Ctrl+Z of one. A column added or moved keeps the place, and Back puts the kept place back. A focused row stays drawn and keeps the focus.
+- A row holding the focus stays drawn while the window is away, and is let go once the focus is really elsewhere: on a spot that takes none, or gone with its row under a search. This machine could not produce a real window switch (the app's window never holds the system's focus), so the drive dispatched the events a switch gives the page.
+- Back to a board scrolled deep: the player page stays until about 84 ms, and the board's first frame, at 132 to 137 ms, is already at the kept place. Measured with the board's answer kept.
+
 **With the peek card (T1913)**, driven on NCAA Men's 1,000-row board and on its rail:
 
 - A card opened by a rest closes when its row is scrolled out, by the wheel or by Page Down under a still pointer, and no card opens for whoever is under the pointer then. Rows are kept by player, so an element is never redrawn for someone else.

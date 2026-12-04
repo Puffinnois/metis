@@ -75,6 +75,13 @@ export function HeatLegend(): React.JSX.Element {
 
 const arrow = (dir: 'asc' | 'desc'): string => (dir === 'asc' ? '▲' : '▼')
 
+/**
+ * The sticky head's height: its two rows (24 and 28 px) and the rule under them. The screen gives its
+ * scroller this much `scroll-padding-top`, so a row the browser scrolls to (Tab, a peek's Space) stops
+ * below the head, not under it.
+ */
+export const HEAD_PX = 53
+
 /** A row's height before it is measured: 31 px, as drawn. */
 const ROW_PX = 31
 
@@ -176,7 +183,7 @@ export function LeaderTable({
     // Two head rows before the body's: `aria-rowcount` and each row's `aria-rowindex` count them.
     <table aria-rowcount={rows.length + 2} className="min-w-full border-separate border-spacing-0">
       <thead>
-        <tr>
+        <tr aria-rowindex={1}>
           <th className="sticky top-0 left-0 z-[4] h-6 bg-panel" />
           <th className="sticky top-0 z-[3] h-6 bg-panel" />
           {groups.map((g, i) => (
@@ -190,7 +197,7 @@ export function LeaderTable({
           ))}
           <th className="sticky top-0 z-[2] w-full bg-panel" />
         </tr>
-        <tr>
+        <tr aria-rowindex={2}>
           <th className="sticky top-6 left-0 z-[4] h-7 border-b border-fg-3 bg-panel p-0 align-middle">
             <div
               className={cn(

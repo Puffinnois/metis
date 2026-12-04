@@ -13,8 +13,8 @@ import {
  * the focus to the page. The rest are stood in for by spacers of their height, so the scroll bar, the
  * kept scroll (`data-keep-scroll`) and a jump to a row all work as if every row were there.
  *
- * Where there is no layout (a pane not shown, or the tests' document, which measures nothing) every row
- * is drawn: the list cannot tell which ones would be in view.
+ * Where the scroller has no height (the tests' document, which measures nothing, or a window too short
+ * to give the list any room) every row is drawn: the list cannot tell which ones would be in view.
  */
 
 /** A row to draw: its place in the list, and the room the rows not drawn take before it. */
@@ -71,8 +71,24 @@ export function useVirtualRows({
   // Null until the scroller is measured; then whether it has a height to draw into.
   const [laidOut, setLaidOut] = useState<boolean | null>(null)
   const [margin, setMargin] = useState(0)
-  // The focused row, by its id where the rows have ids, else by its place.
+  // The focused row, by its id where the rows have ids, else by its place; null once the focus has
+  // really gone elsewhere.
   const [focused, setFocused] = useState<string | number | null>(null)
+  // Whether the focus is still the list's: on one of its rows, or in a row's peek card (Tab from its
+  // name; the card gives it back). The window losing the focus (another window, DevTools) leaves it
+  // where it was: the name has it again on the way back, so its row stays drawn.
+  const holdsFocus = (): boolean => {
+    if (!document.hasFocus()) return true
+    const at = document.activeElement
+    if (!at || at === document.body) return false
+    return (list.current?.contains(at) ?? false) || at.closest('[data-peek-card]') !== null
+  }
+  // Checked after every render while a row is kept for the focus: focus gone from a card to a spot
+  // that takes none, or the focused row taken away by a search, sends the list no blur.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (focused !== null && !holdsFocus()) setFocused(null)
+  })
   const focusedAt =
     focused === null ? -1 : typeof focused === 'number' ? focused : (keys?.indexOf(focused) ?? -1)
   // The virtualiser starts once the scroller is there. A list's first layout effects run before its
@@ -109,11 +125,12 @@ export function useVirtualRows({
       }),
     rangeExtractor: (range: Range) => {
       const base = defaultRangeExtractor(range)
-      // The selected row is often the focused one too: each row once.
+      // The focused row and the rows either side of it, so Tab and Shift+Tab from it, in view or not,
+      // land on the next row and the one before, as when every row was there. The selected row is
+      // often among them: each row once.
+      const around = focusedAt < 0 ? [] : [focusedAt - 1, focusedAt, focusedAt + 1]
       const extra = new Set(
-        [...keep, ...(focusedAt < 0 ? [] : [focusedAt])].filter(
-          (i) => i >= 0 && i < range.count && !base.includes(i)
-        )
+        [...keep, ...around].filter((i) => i >= 0 && i < range.count && !base.includes(i))
       )
       return extra.size ? [...base, ...extra].sort((a, b) => a - b) : base
     }
@@ -137,10 +154,12 @@ export function useVirtualRows({
     },
     onBlur: (e: React.FocusEvent<HTMLElement>) => {
       const to = e.relatedTarget
-      // Into a row's peek card (Tab from its name), the row stays drawn: the card gives the focus back
-      // to it when it closes, however far the list has scrolled meanwhile.
-      if (to instanceof Element && to.closest('[data-peek-card]')) return
-      if (!(to instanceof Node && e.currentTarget.contains(to))) setFocused(null)
+      if (to instanceof Node && e.currentTarget.contains(to)) return
+      // Where the focus went is known once the blur is over: a window switch gives no new target and
+      // keeps the row, a press on a spot that takes no focus lets it go.
+      setTimeout(() => {
+        if (!holdsFocus()) setFocused(null)
+      })
     }
   }
 
