@@ -29,3 +29,14 @@ export function moveByArrows(e: React.KeyboardEvent<HTMLElement>): void {
 export function rovingIndex(chosen: boolean, first: boolean, anyChosen: boolean): 0 | -1 {
   return chosen || (!anyChosen && first) ? 0 : -1
 }
+
+/**
+ * The Tab stops of a group whose items may be disabled: the chosen item if it can take focus, else the
+ * first that can, so the group never loses its stop (the date range chosen while no season is).
+ */
+export function rovingStops(items: readonly { chosen: boolean; disabled?: boolean }[]): (0 | -1)[] {
+  const can = (i: number): boolean => !items[i].disabled
+  const chosen = items.findIndex((x, i) => x.chosen && can(i))
+  const stop = chosen >= 0 ? chosen : items.findIndex((_, i) => can(i))
+  return items.map((_, i) => (i === stop ? 0 : -1))
+}

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { moveByArrows, rovingIndex } from '@/lib/roving'
+import { moveByArrows, rovingIndex, rovingStops } from '@/lib/roving'
 
 afterEach(cleanup)
 
@@ -35,6 +35,15 @@ describe('arrow keys in a group of tabs or radios', () => {
   it('is one Tab stop, on the chosen item, or the first when none is', () => {
     expect([0, 1, 2].map((n) => rovingIndex(n === 1, n === 0, true))).toEqual([-1, 0, -1])
     expect([0, 1, 2].map((n) => rovingIndex(false, n === 0, false))).toEqual([0, -1, -1])
+  })
+
+  it('never leaves a group without a stop when the chosen item is disabled', () => {
+    // The date range chosen while no season is: the stop goes to the first item that can take focus.
+    expect(
+      rovingStops([{ chosen: false }, { chosen: false }, { chosen: true, disabled: true }])
+    ).toEqual([0, -1, -1])
+    expect(rovingStops([{ chosen: false, disabled: true }, { chosen: false }])).toEqual([-1, 0])
+    expect(rovingStops([{ chosen: false }, { chosen: true }])).toEqual([-1, 0])
   })
 
   it('moves focus between tabs without opening them; Home and End go to the ends', () => {

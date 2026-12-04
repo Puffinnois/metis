@@ -10,11 +10,13 @@ import {
 } from '@/lib/undo'
 
 /**
- * The undo toast and Ctrl+Z (D59): the key takes back the latest change of the page on show, `place`,
- * and the toast names what was undone; after a change that loses something (a view deleted, a filter
- * removed) it offers Undo first. Mounted once by the shell.
+ * The undo toast and Ctrl+Z (D59): the key takes back the latest change of the page on show, at any of
+ * its `places` (a board's own, and its league's saved views), and the toast names what was undone; after
+ * a change that loses something (a view deleted, a filter removed) it offers Undo first. Mounted once by
+ * the shell.
  */
-export function UndoToast({ place }: { place: string }): React.JSX.Element | null {
+export function UndoToast({ places }: { places: readonly string[] }): React.JSX.Element | null {
+  const placesKey = places.join(' ')
   const toast = useUndoToast()
 
   useEffect(() => {
@@ -22,14 +24,18 @@ export function UndoToast({ place }: { place: string }): React.JSX.Element | nul
       const z = e.key === 'z' || e.key === 'Z'
       if (!z || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.defaultPrevented) return
       if (hasOwnUndo(e.target)) return
-      // A panel, menu or dialog open over the board: the key is not for the board underneath.
-      if (document.querySelector(OVER_THE_PAGE)) return
       e.preventDefault()
-      void undoLast(place)
+      // Held down, the key repeats: one press is one step, never the whole stack.
+      if (e.repeat) return
+      // Something open over the page that is not the board's own (Settings, the dev notes, a menu):
+      // the key is not for the board underneath. The line's panels and the Filters panel are the board.
+      const over = [...document.querySelectorAll(OVER_THE_PAGE)]
+      if (over.some((el) => !el.closest('[data-board-panel]'))) return
+      void undoLast(placesKey.split(' '))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [place])
+  }, [placesKey])
 
   // The live region stays mounted, so a screen reader hears each toast as it is put in it.
   return (

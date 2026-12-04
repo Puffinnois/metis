@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Download, Search } from 'lucide-react'
 import {
   AddCondition,
@@ -71,16 +71,20 @@ import {
 } from '@/lib/stats/filters'
 import {
   boardChange,
+  boardChangeKey,
   countWords,
   removalToast,
   sameBoard,
   scopeChange,
+  scopeChangeKey,
   whatWords,
   whenWords,
   whoWords,
   type BoardWords
 } from '@/lib/stats/boardLine'
 import { pushUndo, useUndoHandler } from '@/lib/undo'
+import { resolveView, useViewLinks } from '@/lib/stats/viewLinks'
+import { viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { leaderboardQualifier } from '@/lib/stats/qualifying'
 import type { Entity, LeaderboardBoard, StatsFilter, StatsView } from '@shared/stats/types'
@@ -98,13 +102,22 @@ interface OwnBoard {
   view?: number | null
 }
 
-/** What an undo step of the board puts back (D59). */
+/** What an undo step of the board puts back (D59); a saved view's steps are the league's (`viewSteps`). */
 type BoardStep =
   | { kind: 'board'; board: LeaderboardBoard; view: number | null }
   | { kind: 'scope'; scope: StatsScope }
-  | { kind: 'view-saved-over'; name: string; board: LeaderboardBoard }
-  | { kind: 'view-added'; id: number }
-  | { kind: 'view-deleted'; view: StatsView }
+
+/** Every setting a saved view may leave out, at its default: Revert replaces the board with the view. */
+const ABSENT: Partial<LeaderboardBoard> = {
+  shrunk: false,
+  zScores: false,
+  favourites: false,
+  team: null,
+  split: null,
+  category: '',
+  view: '',
+  filters: []
+}
 
 /**
  * A tab per category (D52) over the position groups or a team's side, a category's presets as chips,
@@ -143,7 +156,9 @@ export function StatsLeaderboard({
   const mine = own && own.nonce === (opened?.nonce ?? null) ? own : null
   const board =
     mine?.board ?? opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId)
-  const viewId = mine ? (mine.view ?? null) : (opened?.view ?? null)
+  // The view's id as opened, and what it stands for now, should undo have put the view back (T1915).
+  useViewLinks()
+  const viewId = resolveView(mine ? (mine.view ?? null) : (opened?.view ?? null))
   const setBoard = (b: LeaderboardBoard, view: number | null = viewId): void =>
     setOwn({ nonce: opened?.nonce ?? null, board: b, view })
   const savedView = viewId === null ? null : (views.find((v) => v.id === viewId) ?? null)
@@ -154,6 +169,7 @@ export function StatsLeaderboard({
   const edited = savedBoard !== null && !sameBoard(board, savedBoard)
   const league = useLeague()
   const place = `${screen}|${league.id}`
+  const viewPlace = viewsPlace(league.id)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ nonce: number | null; id: string } | null>(null)
   const selected =
@@ -283,7 +299,11 @@ export function StatsLeaderboard({
     if (!sameBoard(board, next)) {
       const named = label ?? boardChange(board, next, words)
       const step: BoardStep = { kind: 'board', board, view: viewId }
-      pushUndo(place, named, step, { toast: toast ?? removalToast(named) })
+      const key = label ? undefined : boardChangeKey(board, next)
+      pushUndo(place, named, step, {
+        toast: toast ?? removalToast(named),
+        ...(key ? { key } : {})
+      })
     }
     setBoard(next)
     setLimit(PAGE)
@@ -292,7 +312,8 @@ export function StatsLeaderboard({
   const changeScope = (next: StatsScope): void => {
     if (JSON.stringify(next) === JSON.stringify(scope)) return
     const step: BoardStep = { kind: 'scope', scope }
-    pushUndo(place, scopeChange(scope, next, entity), step)
+    const key = scopeChangeKey(scope, next)
+    pushUndo(place, scopeChange(scope, next, entity), step, key ? { key } : {})
     onScope(next)
   }
   useUndoHandler(place, async (data) => {
@@ -300,16 +321,7 @@ export function StatsLeaderboard({
     if (step.kind === 'board') {
       setBoard(step.board, step.view)
       setLimit(PAGE)
-    } else if (step.kind === 'scope') onScope(step.scope)
-    else if (step.kind === 'view-saved-over') await onSaveView(step.name, step.board)
-    else if (step.kind === 'view-added') {
-      const added = views.find((v) => v.id === step.id)
-      if (added) await onDeleteView(added)
-    } else {
-      // The view comes back as it was, under its name; a board standing for it stands for it again.
-      const back = await onSaveView(step.view.name, step.view.board)
-      if (viewId === step.view.id) setBoard(board, back.id)
-    }
+    } else onScope(step.scope)
   })
 
   /** Saves the board under a name; one of that name is replaced, and the step puts it back. */
@@ -319,10 +331,22 @@ export function StatsLeaderboard({
       (v) => v.name.localeCompare(trimmed, undefined, { sensitivity: 'base' }) === 0
     )
     const saved = await onSaveView(trimmed, board)
-    const step: BoardStep = before
-      ? { kind: 'view-saved-over', name: before.name, board: before.board }
-      : { kind: 'view-added', id: saved.id }
-    pushUndo(place, before ? `saving over “${before.name}”` : `saving “${saved.name}”`, step, {
+    const step: ViewStep = before
+      ? {
+          kind: 'view-saved-over',
+          name: before.name,
+          board: before.board,
+          id: saved.id,
+          updatedAt: saved.updatedAt
+        }
+      : {
+          kind: 'view-added',
+          id: saved.id,
+          name: saved.name,
+          updatedAt: saved.updatedAt,
+          from: viewId
+        }
+    pushUndo(viewPlace, before ? `saving over “${before.name}”` : `saving “${saved.name}”`, step, {
       kind: 'lasting',
       ...(before ? { toast: `Saved over “${before.name}”` } : {})
     })
@@ -330,8 +354,11 @@ export function StatsLeaderboard({
   }
   const deleteView = async (v: StatsView): Promise<void> => {
     await onDeleteView(v)
-    const step: BoardStep = { kind: 'view-deleted', view: v }
-    pushUndo(place, `deleting “${v.name}”`, step, { kind: 'lasting', toast: `Deleted “${v.name}”` })
+    const step: ViewStep = { kind: 'view-deleted', view: v }
+    pushUndo(viewPlace, `deleting “${v.name}”`, step, {
+      kind: 'lasting',
+      toast: `Deleted “${v.name}”`
+    })
   }
   const openView = (v: StatsView): void => {
     const step: BoardStep = { kind: 'board', board, view: viewId }
@@ -340,9 +367,26 @@ export function StatsLeaderboard({
   }
   const revert = (): void => {
     if (!savedView || !savedBoard) return
-    update(savedBoard, `reverting to “${savedView.name}”`, `Reverted to “${savedView.name}”`)
+    // The view as saved, every setting it leaves out at its default: a revert replaces the board.
+    update(
+      { ...ABSENT, ...savedBoard },
+      `reverting to “${savedView.name}”`,
+      `Reverted to “${savedView.name}”`
+    )
   }
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const lineRef = useRef<HTMLDivElement>(null)
+  /** The condition whose words opened the Filters panel, for focus to go back to. */
+  const openedFrom = useRef<HTMLElement | null>(null)
+  /** After a condition is removed by its cross, focus goes to the one now in its place, or "+ Condition". */
+  const focusCondition = (i: number): void => {
+    requestAnimationFrame(() => {
+      const line = lineRef.current
+      if (!line) return
+      const edits = line.querySelectorAll<HTMLElement>('[data-chip] > button:first-child')
+      ;(edits[i] ?? line.querySelector<HTMLElement>('[data-part="filters"]'))?.focus()
+    })
+  }
   const sortBy = (by: string): void => {
     const dir =
       board.sort.by === by
@@ -475,6 +519,7 @@ export function StatsLeaderboard({
 
         {/* The board as one line (D59): when, who, in what, how counted, where. */}
         <div
+          ref={lineRef}
           className="order-3 flex min-w-0 basis-full items-start justify-between gap-4"
           data-board-line=""
         >
@@ -631,11 +676,18 @@ export function StatsLeaderboard({
               return (
                 <ConditionPart
                   key={`${conditionId(f)}-${i}`}
+                  id={conditionId(f)}
                   text={text}
                   off={!isComplete(f) || Boolean(item?.reason)}
                   title={item?.reason ?? text}
-                  onOpen={() => setFiltersOpen(true)}
-                  onRemove={() => update({ filters: filters.filter((_, j) => j !== i) })}
+                  onOpen={(el) => {
+                    openedFrom.current = el
+                    setFiltersOpen(true)
+                  }}
+                  onRemove={() => {
+                    update({ filters: filters.filter((_, j) => j !== i) })
+                    focusCondition(i)
+                  }}
                 />
               )
             })}
@@ -649,7 +701,19 @@ export function StatsLeaderboard({
               onChange={(next) => update({ filters: next })}
               align="start"
               open={filtersOpen}
-              onOpenChange={setFiltersOpen}
+              onOpenChange={(o) => {
+                if (o) openedFrom.current = null
+                setFiltersOpen(o)
+              }}
+              onCloseAutoFocus={(e) => {
+                // Opened from a condition's words: focus goes back to that condition.
+                const from = openedFrom.current
+                openedFrom.current = null
+                if (from?.isConnected) {
+                  e.preventDefault()
+                  from.focus()
+                }
+              }}
               trigger={<AddCondition count={finished} />}
             />
           </div>

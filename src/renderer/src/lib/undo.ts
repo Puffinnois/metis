@@ -21,6 +21,8 @@ export interface UndoStep {
   /** `state` goes with its screen's own state; `lasting` stays for the session. */
   kind: 'state' | 'lasting'
   at: number
+  /** The setting changed (a condition's value, a range's end): changes of it in a row are one step. */
+  key?: string
 }
 
 export interface UndoToast {
@@ -56,36 +58,52 @@ function showToast(text: string, step?: number): void {
 }
 
 /**
- * Records a change at `place`. A change of the same thing (the same words) at the same place within a
- * second of the last is merged into it: the step keeps the state from before the first. With `toast`, the
+ * Records a change at `place`. A change of the same setting (`key`; without one, the same words) at the
+ * same place within a second of the last is merged into it: the step keeps the state from before the
+ * first and takes the latest words, so a value typed is one step, not one a keystroke. With `toast`, the
  * toast says so and offers Undo (a filter removed, a view deleted).
  */
 export function pushUndo(
   place: string,
   label: string,
   data: unknown,
-  options: { toast?: string; kind?: UndoStep['kind'] } = {}
+  options: { toast?: string; kind?: UndoStep['kind']; key?: string } = {}
 ): UndoStep {
   const now = clock()
   const last = steps.at(-1)
+  const sameThing = options.key !== undefined ? last?.key === options.key : last?.label === label
   let step: UndoStep
   if (
     last &&
     !options.toast &&
     last.place === place &&
-    last.label === label &&
+    sameThing &&
     now - last.at < UNDO_MERGE_MS
   ) {
-    step = { ...last, at: now }
+    step = { ...last, label, at: now }
     steps = [...steps.slice(0, -1), step]
   } else {
-    step = { id: nextId++, place, label, data, kind: options.kind ?? 'state', at: now }
+    step = {
+      id: nextId++,
+      place,
+      label,
+      data,
+      kind: options.kind ?? 'state',
+      at: now,
+      ...(options.key !== undefined ? { key: options.key } : {})
+    }
     steps = [...steps, step].slice(-UNDO_MAX)
   }
   if (options.toast) showToast(options.toast, step.id)
   else tell()
   return step
 }
+
+/**
+ * A step its handler will not take back, because doing so would lose something done since (a view
+ * saved again under the name). The step goes and the toast says why; it is not offered again.
+ */
+export class UndoRefused extends Error {}
 
 async function run(step: UndoStep): Promise<boolean> {
   const handler = handlers.get(step.place)
@@ -95,14 +113,21 @@ async function run(step: UndoStep): Promise<boolean> {
     await handler(step.data)
     showToast(`Undone: ${step.label}`)
   } catch (err) {
+    if (err instanceof UndoRefused) {
+      showToast(`Not undone: ${err.message}`)
+      return true
+    }
+    // A failure (the view not written) keeps the step, so it can be tried again.
+    steps = [...steps, step].sort((a, b) => a.id - b.id)
     showToast(`Could not undo ${step.label}: ${err instanceof Error ? err.message : String(err)}`)
   }
   return true
 }
 
-/** Takes back the latest step at `place`, if the page there can; false when there is none. */
-export function undoLast(place: string): Promise<boolean> {
-  const step = steps.findLast((s) => s.place === place)
+/** Takes back the latest step at any of `places`, if the page there can; false when there is none. */
+export function undoLast(places: string | readonly string[]): Promise<boolean> {
+  const at = typeof places === 'string' ? [places] : places
+  const step = steps.findLast((s) => at.includes(s.place))
   return step ? run(step) : Promise.resolve(false)
 }
 

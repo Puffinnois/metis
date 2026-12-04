@@ -21,6 +21,18 @@ export interface BoardWords {
 
 const onOff = (on: boolean | undefined): string => (on ? 'on' : 'off')
 
+const MONTHS = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) /
+
+/**
+ * A label set in a sentence: its first letter lowered when it is a common word ("Whole season" →
+ * "whole season"), kept when the label holds a name ("Jan 5 – Feb 1", "NCAA tournament", "NBA Cup
+ * final", "Commissioner's Cup final"): any capital past the first letter, or a month, keeps it.
+ */
+export function inSentence(label: string): string {
+  if (MONTHS.test(label) || /[A-Z]/.test(label.slice(1))) return label
+  return label.charAt(0).toLowerCase() + label.slice(1)
+}
+
 /** "Guards", "Guards on BOS", "Opponents", with "favourites" when only they show. */
 export function whoWords(
   board: LeaderboardBoard,
@@ -43,7 +55,7 @@ export function whatWords(category: string, view: string | null, custom: boolean
 export function whenWords(scope: StatsScope, board: LeaderboardBoard): string {
   const moment = board.split ? MOMENTS.find((m) => m.value === board.split)?.label : null
   const range = rangeLabel(scope, board.entity)
-  return [typeLabel(scope.seasonType), range.toLowerCase(), moment?.toLowerCase()]
+  return [typeLabel(scope.seasonType), inSentence(range), moment ? inSentence(moment) : null]
     .filter(Boolean)
     .join(', ')
 }
@@ -133,7 +145,7 @@ export function boardChange(
   if (before.mode !== after.mode) return `the switch to ${modeWords(after.mode)}`
   if ((before.split ?? null) !== (after.split ?? null)) {
     const moment = MOMENTS.find((m) => m.value === (after.split ?? ''))?.label ?? 'Whole game'
-    return `the moment ${moment.toLowerCase()}`
+    return `the moment ${inSentence(moment)}`
   }
   if (before.qualifiedOnly !== after.qualifiedOnly) {
     return `Qualified only ${onOff(after.qualifiedOnly)}`
@@ -160,9 +172,42 @@ export function boardChange(
 export function scopeChange(before: StatsScope, after: StatsScope, entity = 'player'): string {
   if (before.season !== after.season) return `the season ${seasonLabel(after.season)}`
   if (before.seasonType !== after.seasonType) {
-    return `the season type ${typeLabel(after.seasonType).toLowerCase()}`
+    return `the season type ${inSentence(typeLabel(after.seasonType))}`
   }
-  return `the range ${rangeLabel(after, entity === 'team' ? 'team' : 'player').toLowerCase()}`
+  return `the range ${inSentence(rangeLabel(after, entity === 'team' ? 'team' : 'player'))}`
+}
+
+/**
+ * The setting a change of the board is to, when changes of it come in a run as a value is typed: one
+ * condition (added, then its value typed, is one setting). Undefined for every other change, which is
+ * a step of its own however quickly it follows the last.
+ */
+export function boardChangeKey(
+  before: LeaderboardBoard,
+  after: LeaderboardBoard
+): string | undefined {
+  const was = before.filters ?? []
+  const now = after.filters ?? []
+  if (!same({ ...before, filters: [] }, { ...after, filters: [] })) return undefined
+  // A condition added at the end, or one changed in place.
+  if (now.length === was.length + 1 && was.every((f, i) => same(f, now[i]))) {
+    return `filter:${now.length - 1}`
+  }
+  if (now.length !== was.length) return undefined
+  const changed = now.flatMap((f, i) => (same(f, was[i]) ? [] : [i]))
+  return changed.length === 1 &&
+    now[changed[0]].attribute === was[changed[0]].attribute &&
+    now[changed[0]].metric === was[changed[0]].metric
+    ? `filter:${changed[0]}`
+    : undefined
+}
+
+/** The same for the scope: a range's ends or its count, typed or stepped. */
+export function scopeChangeKey(before: StatsScope, after: StatsScope): string | undefined {
+  if (before.season !== after.season || before.seasonType !== after.seasonType) return undefined
+  return before.range.kind === after.range.kind && after.range.kind !== 'season'
+    ? 'range'
+    : undefined
 }
 
 /** A change that loses something says so in the toast, with Undo: a condition removed. */

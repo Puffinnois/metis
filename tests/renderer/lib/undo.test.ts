@@ -6,6 +6,7 @@ import {
   hasOwnUndo,
   pushUndo,
   resetUndo,
+  UndoRefused,
   undoLast,
   undoStep,
   undoSteps,
@@ -59,6 +60,60 @@ describe('the undo stack (D59)', () => {
     now += UNDO_MERGE_MS
     pushUndo('players|nba', 'the filter Age at least 2', { before: 'later' })
     expect(undoSteps()).toHaveLength(2)
+  })
+
+  it('merges on the setting changed, not its words: a value typed is one step', () => {
+    pushUndo('players|nba', 'the filter Points at least 1', 'before', { key: 'filter:0' })
+    now += 300
+    pushUndo('players|nba', 'the filter Points at least 12', 'after 1', { key: 'filter:0' })
+    now += 300
+    pushUndo('players|nba', 'the filter Points at least 125', 'after 12', { key: 'filter:0' })
+    expect(undoSteps()).toHaveLength(1)
+    expect(undoSteps()[0]).toMatchObject({
+      data: 'before',
+      label: 'the filter Points at least 125'
+    })
+    // Another condition is another step.
+    now += 300
+    pushUndo('players|nba', 'the filter Age at least 2', 'x', { key: 'filter:1' })
+    expect(undoSteps()).toHaveLength(2)
+  })
+
+  it('keeps a step whose undo failed, to try again; drops one refused, saying why', async () => {
+    let fail = true
+    const got: unknown[] = []
+    renderHook(() =>
+      useUndoHandler('views|nba', (d) => {
+        if (d === 'refuse') throw new UndoRefused('“Clutch” was saved again since')
+        if (fail) throw new Error('The disk is full')
+        got.push(d)
+      })
+    )
+    pushUndo('views|nba', 'deleting “A”', 'a', { kind: 'lasting' })
+    const toast = renderHook(() => useUndoToast())
+    await undoLast('views|nba')
+    expect(toast.result.current?.text).toBe('Could not undo deleting “A”: The disk is full')
+    expect(canUndo('views|nba')).toBe(true)
+    fail = false
+    await undoLast('views|nba')
+    expect(got).toEqual(['a'])
+    now += 5000
+    pushUndo('views|nba', 'deleting “Clutch”', 'refuse', { kind: 'lasting' })
+    await undoLast('views|nba')
+    expect(toast.result.current?.text).toBe('Not undone: “Clutch” was saved again since')
+    expect(canUndo('views|nba')).toBe(false)
+  })
+
+  it('takes the latest step among several places: a board’s and its league’s views', async () => {
+    const board = page('players|nba')
+    const views = page('views|nba')
+    pushUndo('players|nba', 'the columns', 1)
+    now += 5000
+    pushUndo('views|nba', 'deleting “A”', 2, { kind: 'lasting' })
+    await undoLast(['players|nba', 'views|nba'])
+    expect(views).toEqual([2])
+    await undoLast(['players|nba', 'views|nba'])
+    expect(board).toEqual([1])
   })
 
   it('keeps at most a hundred steps', () => {

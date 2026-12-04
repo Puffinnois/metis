@@ -34,6 +34,8 @@ export interface NavLocation {
   exploreTab?: ExploreTab
   /** The leaderboard's board, its sort and filters, on the Players and Teams boards. */
   board?: LeaderboardBoard
+  /** The saved view that board stood for (T1915), so Back returns to it, with its "Edited". */
+  view?: number | null
   /** Where it was scrolled to: the page itself (`main`) and any panel that keeps its own. */
   scroll?: Record<string, number>
   /** What it shows, in words ("Points leaders", "Shai Gilgeous-Alexander"), for the trail and the list. */

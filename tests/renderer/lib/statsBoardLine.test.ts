@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   boardChange,
+  boardChangeKey,
   countWords,
+  inSentence,
+  scopeChangeKey,
   removalToast,
   sameBoard,
   scopeChange,
@@ -103,6 +106,59 @@ describe('a board changed since its view was opened', () => {
       { filters: [{ metric: 'pts', op: 'atLeast', value: 10 }] }
     ]
     for (const c of changes) expect(sameBoard(board, { ...board, ...c })).toBe(false)
+  })
+})
+
+describe('a label in a sentence', () => {
+  it('lowers a common word, and keeps a name', () => {
+    expect(inSentence('Whole season')).toBe('whole season')
+    expect(inSentence('Last 10 games')).toBe('last 10 games')
+    expect(inSentence('Clutch')).toBe('clutch')
+    expect(inSentence('Jan 5 – Feb 1')).toBe('Jan 5 – Feb 1')
+    expect(inSentence('Jan 5 – 9')).toBe('Jan 5 – 9')
+    expect(inSentence('NCAA tournament')).toBe('NCAA tournament')
+    expect(inSentence('NBA Cup final')).toBe('NBA Cup final')
+    expect(inSentence("Commissioner's Cup final")).toBe("Commissioner's Cup final")
+    expect(
+      scopeChange(scope, {
+        ...scope,
+        range: { kind: 'dates', from: '2026-01-05', to: '2026-02-01' }
+      })
+    ).toMatch(/^the range Jan 5/)
+  })
+})
+
+describe('the setting a change is to, so a value typed is one step', () => {
+  const f: StatsFilter = { metric: 'pts', op: 'atLeast', value: 1 }
+  it('names one condition, added or typed in, and nothing else', () => {
+    expect(boardChangeKey(board, { ...board, filters: [f] })).toBe('filter:0')
+    const one = { ...board, filters: [f] }
+    expect(boardChangeKey(one, { ...board, filters: [{ ...f, value: 12 }] })).toBe('filter:0')
+    expect(boardChangeKey(one, { ...board, filters: [{ ...f, op: 'atMost' }] })).toBe('filter:0')
+    expect(boardChangeKey(one, { ...one, mode: 'raw' })).toBeUndefined()
+    expect(boardChangeKey(one, { ...board, filters: [] })).toBeUndefined()
+    expect(
+      boardChangeKey(one, { ...board, filters: [{ attribute: 'age', op: 'atLeast', value: 1 }] })
+    ).toBeUndefined()
+    expect(
+      boardChangeKey(board, { ...board, sort: { by: 'fg3_pct', dir: 'desc' } })
+    ).toBeUndefined()
+  })
+
+  it('names a range’s ends or count, not a season or a kind of range', () => {
+    const dates: StatsScope = {
+      ...scope,
+      range: { kind: 'dates', from: '2026-01-01', to: '2026-02-01' }
+    }
+    expect(
+      scopeChangeKey(dates, { ...dates, range: { ...dates.range, to: '2026-02-02' } as never })
+    ).toBe('range')
+    const last: StatsScope = { ...scope, range: { kind: 'last', n: 10, of: 'appearances' } }
+    expect(
+      scopeChangeKey(last, { ...last, range: { kind: 'last', n: 12, of: 'appearances' } })
+    ).toBe('range')
+    expect(scopeChangeKey(scope, last)).toBeUndefined()
+    expect(scopeChangeKey(scope, { ...scope, season: 2025 })).toBeUndefined()
   })
 })
 

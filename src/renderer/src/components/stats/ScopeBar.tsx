@@ -1,6 +1,6 @@
 import { StatsSelect } from '@/components/stats/controls'
 import { cn } from '@/lib/utils'
-import { moveByArrows, rovingIndex } from '@/lib/roving'
+import { moveByArrows, rovingStops } from '@/lib/roving'
 import {
   LAST_N,
   moveToSeason,
@@ -112,8 +112,9 @@ export function ScopeBar({
           onKeyDown={arrows ? moveByArrows : undefined}
           className="lg-skew flex gap-0.5 rounded-[var(--lg-pill)] border border-line-2 bg-panel-2 p-0.5"
         >
-          {RANGES.map((o, i) => {
+          {RANGES.map((o, i, all) => {
             const on = r.kind === o.value
+            const off = (v: string): boolean => v === 'dates' && !season
             return (
               <button
                 key={o.value}
@@ -122,14 +123,12 @@ export function ScopeBar({
                 aria-checked={on}
                 tabIndex={
                   arrows
-                    ? rovingIndex(
-                        on,
-                        i === 0,
-                        RANGES.some((x) => x.value === r.kind)
-                      )
+                    ? rovingStops(
+                        all.map((x) => ({ chosen: r.kind === x.value, disabled: off(x.value) }))
+                      )[i]
                     : undefined
                 }
-                disabled={o.value === 'dates' && !season}
+                disabled={off(o.value)}
                 onClick={() => !on && pickRange(o.value)}
                 className={cn(
                   'group h-6 cursor-pointer rounded-[var(--lg-pill)] px-3 text-[12px] font-semibold whitespace-nowrap outline-none disabled:cursor-default disabled:opacity-50',

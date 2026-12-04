@@ -3,12 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
-import type { StatsQuery, StatsResult, StatsSeason, StatsView } from '@shared/stats/types'
+import type {
+  LeaderboardBoard,
+  StatsQuery,
+  StatsResult,
+  StatsSeason,
+  StatsView
+} from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 import { slow } from '../../fixtures/timeouts'
 import { createSessionStore, SessionContext } from '@/lib/stats/session'
 import { sessionFromPlace } from '@/lib/places'
 import { resetUndo, TOAST_MS } from '@/lib/undo'
+import { resetViewLinks } from '@/lib/stats/viewLinks'
+import type { StatsFocus } from '@/screens/stats/StatsApp'
+import type { NavLocation } from '@/lib/navHistory'
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -184,7 +193,29 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetUndo()
+  resetViewLinks()
 })
+
+/**
+ * The league's saved views as metis.db keeps them: a save of a name replaces it (its id kept, its time
+ * new), a deletion takes it out. Returns the list as it stands.
+ */
+function viewStore(initial: StatsView[]): () => StatsView[] {
+  let saved = [...initial]
+  let next = 50
+  let tick = 0
+  vi.mocked(api.stats.views).mockImplementation(async () => saved)
+  vi.mocked(api.stats.deleteView).mockImplementation(async (_l, id) => {
+    saved = saved.filter((v) => v.id !== id)
+  })
+  vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => {
+    const was = saved.find((x) => x.name.toLowerCase() === name.toLowerCase())
+    const v = { id: was?.id ?? next++, name, board: b, updatedAt: `t${++tick}` }
+    saved = [...saved.filter((x) => x !== was), v]
+    return v
+  })
+  return () => saved
+}
 
 describe('the home', () => {
   it('shows eight boards, per game, and a leader', async () => {
@@ -516,14 +547,7 @@ describe('a view changed since it was opened (T1915)', () => {
   })
 
   it('saves over it, and a deletion offers Undo, which brings it back', async () => {
-    vi.mocked(api.stats.views).mockResolvedValue([view])
-    vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => ({
-      id: name === 'Rim protectors' ? 1 : 2,
-      name,
-      board: b,
-      updatedAt: 'u'
-    }))
-    vi.mocked(api.stats.deleteView).mockResolvedValue()
+    viewStore([view])
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
     await screen.findByRole('heading', { name: /center leaderboard/ })
@@ -556,18 +580,7 @@ describe('a view changed since it was opened (T1915)', () => {
   })
 
   it('deleting the view on screen leaves the board as it is, unsaved; Undo makes it the view again', async () => {
-    // The store as metis.db holds it: a deletion takes the view out, a save puts it back.
-    let saved: StatsView[] = [view]
-    let next = 5
-    vi.mocked(api.stats.views).mockImplementation(async () => saved)
-    vi.mocked(api.stats.deleteView).mockImplementation(async (_l, id) => {
-      saved = saved.filter((v) => v.id !== id)
-    })
-    vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => {
-      const v = { id: next++, name, board: b, updatedAt: 'u' }
-      saved = [...saved.filter((x) => x.name !== name), v]
-      return v
-    })
+    viewStore([view])
     renderApp()
     fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
     await screen.findByRole('heading', { name: /center leaderboard/ })
@@ -592,6 +605,159 @@ describe('a view changed since it was opened (T1915)', () => {
       )
     )
     expect(screen.getByTitle('The view “Rim protectors”')).toBeTruthy()
+  })
+
+  it('reverts what the saved view leaves out: z-scores, shrunk rates, a moment, conditions', async () => {
+    viewStore([view])
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    await inPart('How counted')
+    fireEvent.click(screen.getByRole('button', { name: 'Z-scores' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Shrunk rates' }))
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'How counted' }), { key: 'Escape' })
+    await inPart('When')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Moments of the game' }), {
+      target: { value: 'clutch' }
+    })
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'When' }), { key: 'Escape' })
+    await waitFor(() => expect(lastQuery().scope.split).toBe('clutch'))
+    expect(await screen.findByText('Edited')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }))
+    await waitFor(() => expect(screen.queryByText('Edited')).toBeNull())
+    await waitFor(() => expect(lastQuery().scope.split).toBeUndefined())
+    expect(lastQuery().shrunk).toBeUndefined()
+    expect(screen.getByRole('button', { name: /^How counted: / }).textContent).toBe('qualified')
+  })
+
+  it('will not undo a deletion over a view saved again since under the name', async () => {
+    const saved = viewStore([view])
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Rim protectors' }))
+    await waitFor(() => expect(saved()).toHaveLength(0))
+    // Another board saved under the name since (as from the Teams board: views are the league's).
+    await api.stats.saveView('nba', 'Rim protectors', { ...board, tab: 'G' })
+    vi.mocked(api.stats.saveView).mockClear()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(
+      await within(document.querySelector('[data-undo-live]') as HTMLElement).findByText(
+        /Not undone: “Rim protectors” was saved again since/
+      )
+    ).toBeTruthy()
+    expect(api.stats.saveView).not.toHaveBeenCalled()
+    expect(saved()[0].board.tab).toBe('G')
+  })
+
+  it('the toast’s Undo of a deletion works from another screen', async () => {
+    const saved = viewStore([view])
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Rim protectors' }))
+    await waitFor(() => expect(saved()).toHaveLength(0))
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: 'Glossary' }))
+    await screen.findByRole('heading', { name: 'Glossary' })
+    fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: /Undo/ }))
+    await waitFor(() => expect(saved().map((v) => v.name)).toEqual(['Rim protectors']))
+  })
+
+  it('Back returns to the board with its view, still Edited, and says the view in the history', async () => {
+    viewStore([view])
+    const onLocation = vi.fn()
+    const app = (focus: StatsFocus | null): React.JSX.Element => (
+      <StatsApp
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+        focus={focus}
+        onLocation={onLocation}
+      />
+    )
+    const { rerender } = render(app(null))
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    await waitFor(() =>
+      expect(onLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ screen: 'players', view: 1 })
+      )
+    )
+    // Back to that page of the history, edited: the view is named and says Edited.
+    const location = {
+      league: 'nba',
+      screen: 'players',
+      board: { ...board, mode: 'perGame' },
+      view: 1
+    } as unknown as NavLocation
+    rerender(app({ nonce: 1, location }))
+    await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
+    expect(await screen.findByText('Edited')).toBeTruthy()
+    expect(screen.getByTitle('The view “Rim protectors”')).toBeTruthy()
+  })
+
+  it('a condition removed by its cross gives focus to the next; the panel closes back to a condition', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([])
+    const store = createSessionStore()
+    store.screen = 'players'
+    const filters = [
+      { attribute: 'age', op: 'atLeast', value: 20 },
+      { attribute: 'age', op: 'atMost', value: 35 }
+    ] as LeaderboardBoard['filters']
+    store.sessions.set(
+      'nba',
+      sessionFromPlace({
+        screen: 'players',
+        scope: null,
+        player: null,
+        team: null,
+        game: null,
+        playerTab: 'overview',
+        teamTab: 'overview',
+        exploreTab: 'chart',
+        board: { ...board, filters },
+        view: null
+      })
+    )
+    render(
+      <SessionContext.Provider value={store}>
+        <StatsApp
+          update={{ status: 'idle' }}
+          version="0.1.0"
+          onOpenUpdate={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </SessionContext.Provider>
+    )
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    const chips = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-chip]')]
+    await waitFor(() => expect(chips()).toHaveLength(2))
+    // The chip carries the condition's id again.
+    expect(chips()[0].getAttribute('data-chip')).toBe('age')
+    const second = within(chips()[1]).getAllByRole('button')[0]
+    second.focus()
+    fireEvent.click(second)
+    const panel = await screen.findByRole('dialog', { name: 'Filters' })
+    fireEvent.keyDown(panel, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filters' })).toBeNull())
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(chips()[1]).getAllByRole('button')[0])
+    )
+    fireEvent.click(within(chips()[0]).getByRole('button', { name: /^Remove / }))
+    await waitFor(() => expect(chips()).toHaveLength(1))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(chips()[0]).getAllByRole('button')[0])
+    )
+    fireEvent.click(within(chips()[0]).getByRole('button', { name: /^Remove / }))
+    await waitFor(() => expect(chips()).toHaveLength(0))
+    await waitFor(() =>
+      expect((document.activeElement as HTMLElement).dataset.part).toBe('filters')
+    )
   })
 
   it('a kept place whose view is gone reopens the board as kept, unsaved, with no error', async () => {
@@ -648,20 +814,47 @@ describe('Ctrl+Z and the toast (T1915)', () => {
     expect(vi.mocked(api.stats.query).mock.calls.length).toBe(calls)
   })
 
-  it('does not undo the board under an open panel', async () => {
+  it('undoes the board from inside its own panels, and not under Settings', async () => {
     await openBoard()
     fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
       target: { value: 'raw' }
     })
     await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    // A part's panel is the board's: Ctrl+Z there undoes the board.
     await inPart('How counted')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Z-scores' }), { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'How counted' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'raw' }
+    })
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    // A dialog that is not the board's (a stand-in for Settings): the board underneath is left alone.
+    const other = document.createElement('div')
+    other.setAttribute('role', 'dialog')
+    document.body.append(other)
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
     await new Promise((r) => setTimeout(r, 50))
     expect(lastQuery().transform).toBe('raw')
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'How counted' }), { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    other.remove()
+  })
+
+  it('held down, takes back one step, not the whole stack', async () => {
+    await openBoard()
+    for (const mode of ['raw', 'per36']) {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+        target: { value: mode }
+      })
+      await waitFor(() => expect(lastQuery().transform).toBe(mode))
+      await new Promise((r) => setTimeout(r, 1100))
+    }
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
-    await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, repeat: true })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true, repeat: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(lastQuery().transform).toBe('raw')
   })
 
   it('is announced in a live region always there, and stays while the pointer holds it', async () => {

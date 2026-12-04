@@ -58,6 +58,8 @@ export function Part({
           collisionPadding={12}
           aria-label={label}
           data-part-panel={id}
+          // Part of the board: Ctrl+Z inside it undoes the board (D59).
+          data-board-panel=""
           // The keyboard starts on the choice shown (the category, the position), so the next is a
           // Tab or two away, not the whole list.
           onOpenAutoFocus={(e) => {
@@ -140,22 +142,26 @@ export function SelectPart<V extends string | number>({
 
 /** A condition in the line: its words open the Filters panel, its cross removes it. */
 export function ConditionPart({
+  id,
   text,
   off,
   title,
   onOpen,
   onRemove
 }: {
+  /** The condition's id (`conditionId`), as its chip always carried. */
+  id: string
   text: string
   /** Unfinished, or on an attribute the league lacks: dashed, as the chips always were. */
   off: boolean
   title: string
-  onOpen: () => void
+  /** Handed the words' button, for focus to go back to when the panel closes. */
+  onOpen: (from: HTMLElement) => void
   onRemove: () => void
 }): React.JSX.Element {
   return (
     <span
-      data-chip=""
+      data-chip={id}
       title={title}
       className={cn(
         'inline-flex h-[26px] max-w-full min-w-0 items-center gap-1 rounded-[7px] pr-1 pl-[9px] text-[13px] font-medium',
@@ -166,7 +172,7 @@ export function ConditionPart({
     >
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(e) => onOpen(e.currentTarget)}
         aria-label={`Edit ${text}`}
         className="min-w-0 cursor-pointer truncate rounded-[3px] outline-none focus-visible:outline-2 focus-visible:outline-[var(--cobalt)]"
       >
