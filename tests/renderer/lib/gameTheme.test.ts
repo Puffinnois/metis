@@ -48,4 +48,11 @@ describe('a game’s sides in their colours (T1907)', () => {
     expect(['away-neutral', 'unresolved']).toContain(t.rule)
     expect(t.note).not.toBeNull()
   })
+
+  it('says the colours are missing, not too close, when neither team has its own', () => {
+    const none = { code: 'DUKE', colours: { primary: null, alternate: null } }
+    const t = gameSideThemes({ ...none, code: 'FLA' }, none, 'ncaam', false, 'vivid')
+    expect(t.rule).toBe('away-neutral')
+    expect(t.note).toBe('No team colours loaded yet: DUKE in grey')
+  })
 })

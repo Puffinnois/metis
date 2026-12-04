@@ -39,6 +39,9 @@ export function gameSideThemes(
   const theme = dark ? 'dark' : 'light'
   const h = teamTheme(g.home, league, theme, intensity).vars
   const a = teamTheme(g.away, league, theme, intensity).vars
+  // Two teams without colours of their own are both in the league's, so they always "clash": say
+  // the colours are missing (a file built before them), not that they are too close.
+  const neither = !home.colours.primary && !away.colours.primary
   return {
     home: h,
     away: a,
@@ -46,7 +49,9 @@ export function gameSideThemes(
     shared: { '--h-team': h['--team'], '--a-team': a['--team'] },
     note:
       g.rule === 'away-neutral'
-        ? `Colours too close: ${away.code} in grey`
+        ? neither
+          ? `No team colours loaded yet: ${away.code} in grey`
+          : `Colours too close: ${away.code} in grey`
         : g.rule === 'unresolved'
           ? 'Colours too close to tell apart: read the names'
           : null,

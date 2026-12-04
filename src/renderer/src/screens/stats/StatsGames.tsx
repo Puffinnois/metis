@@ -321,7 +321,7 @@ function RailItem({
       className={cn(
         'flex items-center justify-between gap-2 font-mono text-[12.5px] leading-none tabular-nums',
         won && 'font-semibold',
-        lost && 'text-fg-3'
+        lost && 'text-fg-2'
       )}
     >
       <span className="flex min-w-0 items-center gap-2">
