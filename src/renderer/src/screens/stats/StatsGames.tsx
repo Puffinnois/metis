@@ -524,6 +524,8 @@ function GameBody({
             <Box
               key={i}
               side={s}
+              season={game.season}
+              seasonType={game.type}
               vars={sideVars(i)}
               onOpenPlayer={onOpenPlayer}
               onOpenTeam={onOpenTeam}
@@ -1056,11 +1058,17 @@ const BOX_COLUMNS = `minmax(190px,1.6fr) ${BOX_HEAD.map((h) =>
 
 function Box({
   side,
+  season,
+  seasonType,
   vars,
   onOpenPlayer,
   onOpenTeam
 }: {
   side: BoxSide
+  /** The game's season: a name's card reads it (T1913). */
+  season: number
+  /** The game's season type: a playoff box score's names read the playoffs. */
+  seasonType: string
   /** The side's team tokens, for its head bar. */
   vars: Record<string, string>
   onOpenPlayer: (id: string) => void
@@ -1111,7 +1119,13 @@ function Box({
     ]
   })
   return (
-    <section className="flex flex-col gap-2" aria-label={`${side.code} box score`}>
+    <section
+      className="flex flex-col gap-2"
+      aria-label={`${side.code} box score`}
+      // The game's season and season type, which a name's card reads (T1913).
+      data-season={season}
+      data-season-type={seasonType}
+    >
       <div
         style={vars as React.CSSProperties}
         data-box-head=""

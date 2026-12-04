@@ -1,3 +1,4 @@
+import { OVERLAYS } from '@/lib/overlays'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { DevTools } from '@/components/dev/DevTools'
@@ -17,11 +18,6 @@ import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
 import type { ShellHistory } from '@/components/stats/StatsNav'
 import { leagueOf } from '@shared/leagues'
 import type { NoteContext } from '@shared/devNotes'
-
-// What sits over the page while it is open: the history's gestures leave it alone.
-// Only one that is open counts: the dev notes panel stays a dialog while collapsed, and is not one.
-const OVERLAYS =
-  '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"], [role="listbox"]'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
 
