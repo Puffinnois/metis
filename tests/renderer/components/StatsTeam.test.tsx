@@ -335,6 +335,24 @@ describe('the team dashboard', () => {
     expect(ratingsReads).toHaveLength(1)
   })
 
+  it('draws a dash for the record of a team with no games played in scope, and says so', async () => {
+    vi.mocked(api.stats.games).mockImplementation((_league, season) =>
+      Promise.resolve((GAMES[season] ?? []).filter((g) => !g.played))
+    )
+    await openTeams()
+    expect(await screen.findByText('No games in this scope')).toBeTruthy()
+    expect(screen.getByTitle('Record').textContent).toBe('—')
+    expect(screen.queryByText('0-0')).toBeNull()
+  })
+
+  it('ends the summary’s wait and says so when the season’s games fail to load', async () => {
+    vi.mocked(api.stats.games).mockRejectedValue(new Error('The games could not be read.'))
+    await openTeams()
+    const glance = await screen.findByRole('region', { name: 'At a glance' })
+    expect(await within(glance).findByText(/could not be read/)).toBeTruthy()
+    expect(glance.getAttribute('aria-busy')).toBe('false')
+  })
+
   it('follows a relocated franchise across seasons, under each season’s name', async () => {
     await openTeams()
     const history = within(await screen.findByRole('table', { name: 'Season by season' }))

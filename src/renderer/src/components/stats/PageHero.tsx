@@ -116,6 +116,7 @@ export function PageHero({
     <header
       ref={band}
       data-page-hero=""
+      data-align={align}
       className={cn('page-hero px-8', align === 'end' ? 'pt-[22px]' : 'pt-7 pb-[26px]')}
     >
       {ghost && (
@@ -148,6 +149,7 @@ export function PageHero({
       >
         {media}
         <div
+          data-hero-text=""
           className={cn(
             'flex min-w-0 flex-[1_1_340px] flex-col gap-1.5',
             align === 'end' && 'pb-[22px]'
@@ -172,7 +174,11 @@ export function PageHero({
           </div>
           {sub && <div className="text-[13px] leading-[1.4] text-fg-2">{sub}</div>}
         </div>
-        {aside && <div className={cn(align === 'end' && 'pb-[22px]')}>{aside}</div>}
+        {aside && (
+          <div data-hero-aside="" className={cn(align === 'end' && 'pb-[22px]')}>
+            {aside}
+          </div>
+        )}
       </div>
     </header>
   )
@@ -220,6 +226,7 @@ export function HeroNumber({
   return (
     <div className="flex flex-col items-start gap-[3px]" title={title || undefined}>
       <span
+        data-hero-figure={size}
         className={cn(
           'lg-display leading-[0.9] tabular-nums',
           size === 'xl' ? 'text-[84px] max-[1199px]:text-[64px]' : 'text-[50px]'
@@ -265,7 +272,7 @@ export function PlayerPortrait({
       <PictureOver
         src={src}
         fallback={
-          <span className="relative mb-6">
+          <span data-portrait-fallback="" className="relative mb-6">
             <PlayerHeadshot league={league} playerId={null} name={name} size={132} color={color} />
           </span>
         }
@@ -283,13 +290,16 @@ export function GlanceStrip({
   title,
   note,
   lines,
-  error
+  error,
+  slots = 6
 }: {
   title: string
   note?: string
-  /** Null while the read is out: the strip keeps the height it had, so the tabs do not jump. */
+  /** Null while the read is out: the strip keeps its height, so the tabs do not jump. */
   lines: StatLine[] | null
   error?: string | null
+  /** How many lines the strip holds: their room is kept from the first paint. */
+  slots?: number
 }): React.JSX.Element {
   // The height the strip last had with its lines, watched rather than read during render.
   const box = useRef<HTMLElement | null>(null)
@@ -327,10 +337,23 @@ export function GlanceStrip({
           </div>
           <BelowSampleNote lines={lines} className="mt-3" />
         </>
-      ) : null}
+      ) : held ? null : (
+        // The first read: blank lines of the strip's own shape, so the first paint has its height.
+        <div
+          aria-hidden="true"
+          className="invisible grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5"
+        >
+          {Array.from({ length: slots }, (_, i) => (
+            <GlanceLine key={i} line={SLOT} />
+          ))}
+        </div>
+      )}
     </section>
   )
 }
+
+/** A stand-in line, never seen: it only takes a line's room while the strip's read is out. */
+const SLOT = { metric: 'slot', label: 'Slot', value: '0', percentile: 50, rank: '1st' } as StatLine
 
 function GlanceLine({ line }: { line: StatLine }): React.JSX.Element {
   const label = (

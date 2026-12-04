@@ -948,14 +948,16 @@ function Header({
         title={info.name}
         star={<FavouriteStar kind="player" id={info.id} name={info.name} size="lg" />}
         sub={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
-            <span>{playerFacts(info).join(' · ')}</span>
-            {/* The way to the career strip, once the read finds a link: last on the line, cut, whole
-                on hover, where there is too little room. */}
+          <span data-facts-line="" className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <span data-facts="" title={playerFacts(info).join(' · ')}>
+              {playerFacts(info).join(' · ')}
+            </span>
+            {/* The way to the career strip, once the read finds a link: last on the line. It wraps
+                rather than cut, since the other league's team is its point; in the compact band of a
+                short window (pages.css) it keeps to the facts' line, cut, whole on hover. */}
             {hint && (
-              <span className="flex min-w-0 items-baseline gap-2">
+              <span data-hint="" className="flex min-w-0 items-baseline gap-2">
                 <span>·</span>
-                {/* Wraps rather than cut: the other league's team is the point of the hint. */}
                 <button
                   type="button"
                   title={`${hint.text}. ${hint.title}`}
@@ -1048,10 +1050,13 @@ function Overview({
   const series = gameSeries(byGame, games, 'pts', 'Points')
   const fmt = (x: number): string => fmtStat(x, { unit: 'number', decimals: 1 })
   return (
-    <div className="flex flex-col gap-7">
+    // Measured on its own width (a container), since the rail takes part of the window. A stat line
+    // needs 442px (StatLines' Line), which the rankings' column has from 860px of page; under that the
+    // two columns stack.
+    <div className="@container flex flex-col gap-7">
       {played && (
         <>
-          <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start gap-8">
+          <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start gap-8 @max-[860px]:grid-cols-1">
             {rankings ? <StatSection section={rankings} /> : <span />}
             <section className="flex flex-col gap-2.5">
               <SectionHead title="Points by game" note={rangeLabel(scope)} />

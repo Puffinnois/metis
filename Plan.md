@@ -531,7 +531,8 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
   - the rail's selected row stepping its faint text up a shade.
 - **Metrics shown**, Denver and Dončić 2024-25, before → after: every tab's lines kept or joined by the strip's six, every table's columns unchanged. Team: Overview 20 → 20, Results and strength 35 → 35. Player: Overview 19 → 19, Impact 39 → 44.
 - **The review (PR 183).**
-  - The player's tabs at y 660 at 1280x720, from 894.
+  - At 1280x720 the tab bar ends at y 583 or above on a player's page (926 before), with a compact band at windows 760px high and under.
+  - The Overviews stack their two columns where a stat line no longer fits: no sideways scroll at 960.
   - The team's band names only the head coach; the staff line is in the Overview.
   - The headline percentiles and the team's margin keep green or red, on a chip of the page's panel.
   - A team with no games in scope says so. A player with no games takes the league's colours.

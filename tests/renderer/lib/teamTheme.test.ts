@@ -351,6 +351,58 @@ describe('the accent as a page draws it (T1906)', () => {
   })
 })
 
+describe('the accent as drawn under a league style (T1906)', () => {
+  // With league styles on, the page's accent leans toward the league's text colour, not the theme's.
+  const SELECTORS: Record<LeagueId, Record<'light' | 'grey' | 'dark', string>> = {
+    nba: {
+      light: ":root[data-league='nba']:not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark[data-league='nba']:not([data-league-styles='off'])"
+    },
+    wnba: {
+      light: ":root[data-league='wnba']:not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark[data-league='wnba']:not([data-league-styles='off'])"
+    },
+    ncaam: {
+      light:
+        ":root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])"
+    },
+    ncaaw: {
+      light:
+        ":root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])"
+    }
+  }
+  const lab = (css: string): ReturnType<typeof hexLab> => {
+    if (css.startsWith('#')) return hexLab(css.slice(1))
+    const [L, C, h] = css
+      .replace(/^oklch\(|\)$/g, '')
+      .split(/\s+/)
+      .map(Number)
+    return oklchLab([L, C, h])
+  }
+
+  it.each(LEAGUE_IDS)('%s: the ink on the accent reads at 4.5:1 in the three themes', (l) => {
+    const failures: string[] = []
+    for (const theme of ['light', 'grey', 'dark'] as const) {
+      const fg = block(SELECTORS[l][theme])['--lg-fg']
+      expect(fg, `${l} ${theme} --lg-fg`).toBeTruthy()
+      for (const [primary, alternate] of real[l]) {
+        const { vars } = teamTheme({ primary, alternate }, l, theme, 'vivid')
+        const drawn = mixLab(hexLab(vars['--team-ink'].slice(1)), lab(fg), PAGE_INK_SHARE)
+        const on = vars['--on-team-ink'] === 'white' ? hexLab('ffffff') : oklchLab(NEAR_BLACK)
+        const ratio = contrast(drawn, on)
+        if (ratio < TEXT_MIN) failures.push(`${primary}/${alternate} ${theme} ${ratio.toFixed(2)}`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
+})
+
 describe('two teams on one screen', () => {
   it('keeps both sides’ colours when they are far apart', () => {
     const g = gameColours(

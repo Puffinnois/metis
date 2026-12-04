@@ -178,3 +178,72 @@
 .page-tone-chip.text-bad {
   color: var(--bad);
 }
+
+/*
+ * A short window (760px high and under, a laptop at 1280x720): the band and the strip draw compact, so
+ * the tabs stay in view with the trail under the nav. Less padding, a smaller portrait and figures,
+ * and the player's facts and hint kept to one line, each whole on hover.
+ */
+@media (max-height: 760px) {
+  .page-hero {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .page-hero[data-align='end'] {
+    padding-top: 10px;
+    padding-bottom: 0;
+  }
+  .page-hero[data-align='end'] [data-hero-text],
+  .page-hero[data-align='end'] [data-hero-aside] {
+    padding-bottom: 12px;
+  }
+  .page-hero h1 {
+    font-size: 40px;
+  }
+  .page-hero [data-hero-figure='lg'] {
+    font-size: 38px;
+  }
+  .page-hero [data-hero-figure='record'],
+  .page-hero [data-hero-figure='xl'] {
+    font-size: 60px;
+  }
+  .page-hero [data-picture='portrait'] {
+    width: 172px;
+    height: 126px;
+  }
+  .page-hero [data-picture='portrait'] img {
+    width: 172px;
+    height: 122px;
+  }
+  .page-hero [data-portrait-fallback] {
+    margin-bottom: 6px;
+    transform: scale(0.8);
+    transform-origin: bottom center;
+  }
+  .page-hero [data-facts-line] {
+    flex-wrap: nowrap;
+  }
+  .page-hero [data-facts] {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-hero [data-hint] {
+    flex: 1 1 8em;
+    min-width: 6em;
+  }
+  .page-hero [data-hint] button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-glance] {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+  [data-glance] > :first-child {
+    margin-bottom: 8px;
+  }
+}

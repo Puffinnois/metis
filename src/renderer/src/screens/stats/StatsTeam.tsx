@@ -214,7 +214,8 @@ export function StatsTeam({
         onCompare={onCompare && (() => onCompare([{ entity: 'team', id: team }]))}
         colours={colours}
       />
-      {/* Held at its height while the games or the ratings are read, so the tabs stay put. */}
+      {/* Held at its height while the games or the ratings are read, so the tabs stay put; a
+          failed read of the games ends the wait and says so. */}
       {(anyPlayed || !games) && (
         <GlanceStrip
           title="At a glance"
@@ -225,7 +226,7 @@ export function StatsTeam({
             .filter(Boolean)
             .join(' · ')}
           lines={views?.[0]?.lines ?? null}
-          error={ratings.error}
+          error={ratings.error ?? gamesError}
         />
       )}
       <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />
@@ -382,9 +383,11 @@ function Header({
           <div className="flex flex-col items-end gap-1" data-record="">
             <span
               title="Record"
+              data-hero-figure="record"
               className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
             >
-              {rec?.record ?? '—'}
+              {/* No games in scope: a dash, not "0-0", over the line that says so. */}
+              {rec && line?.margin ? rec.record : '—'}
             </span>
             {line && (
               <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -468,7 +471,7 @@ function Overview({
   const { value: staff } = useCoaches(team, scope.season, data.version)
   const coaches = coachLines(staff)
   return (
-    <div className="flex flex-col gap-7">
+    <div className="@container flex flex-col gap-7">
       {staff && (coaches.head || coaches.assistants) && (
         <p data-staff="" className="m-0 -mb-2 max-w-[960px] text-[12.5px] leading-[1.5] text-fg-2">
           <span className="lg-display mr-2 text-[13px] text-fg">Staff</span>
@@ -477,7 +480,9 @@ function Overview({
         </p>
       )}
       {anyPlayed && (
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-9">
+        // A stat line needs 442px (StatLines' Line), which the narrower right column has from 1000px of
+        // page; under that the two columns stack, rather than the ratings run past the window.
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-9 @max-[1000px]:grid-cols-1">
           <section className="flex flex-col gap-2.5">
             <SectionHead title="Who scores" note="Per game · share of the team’s points" />
             {scorers.result ? (

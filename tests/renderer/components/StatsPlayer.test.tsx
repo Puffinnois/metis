@@ -329,26 +329,59 @@ describe('the career strip (T1304.3)', () => {
 })
 
 describe('the player dashboard', () => {
-  it('wears the colours of the team their row names: a traded player’s last team (D56)', async () => {
+  it('wears the colours of a traded player’s last team in the season (D56)', async () => {
+    const BOS = { primary: '007a33', alternate: 'ba9653' }
     const LAL = { primary: '552583', alternate: 'fdb927' }
     vi.mocked(api.stats.seasons).mockResolvedValue(
       SEASONS.map((x) => ({
         ...x,
-        teams: x.teams.map((t) => (t.code === 'LAL' ? { ...t, ...LAL } : t))
+        teams: x.teams.map((t) =>
+          t.code === 'LAL' ? { ...t, ...LAL } : t.code === 'BOS' ? { ...t, ...BOS } : t
+        )
       }))
     )
-    // Listed with Boston now; their row in scope names the Lakers, their last team that season.
+    // Two teams in the season: Boston in the first game, the Lakers in the second. The season's row
+    // names the last, as the engine's does (the team of their latest game in scope).
     vi.mocked(api.stats.query).mockImplementation((_league, q) => {
       const a = answer(q)
-      return Promise.resolve({ ...a, rows: a.rows.map((r) => ({ ...r, team: 'LAL' })) })
+      return Promise.resolve({
+        ...a,
+        rows: a.rows.map((r) => ({ ...r, team: r.group.game === 'g1' ? 'BOS' : 'LAL' }))
+      })
     })
     await openDashboard()
     const root = (): string =>
       (document.querySelector('[data-team-page]') as HTMLElement).style.getPropertyValue('--team')
-    const tokens = (['light', 'grey', 'dark'] as const).flatMap((theme) =>
-      INTENSITIES.map((i) => teamTheme(LAL, 'nba', theme, i).vars['--team'])
-    )
-    await waitFor(() => expect(tokens).toContain(root()))
+    const tokens = (pair: typeof BOS): string[] =>
+      (['light', 'grey', 'dark'] as const).flatMap((theme) =>
+        INTENSITIES.map((i) => teamTheme(pair, 'nba', theme, i).vars['--team'])
+      )
+    await waitFor(() => expect(tokens(LAL)).toContain(root()))
+    expect(tokens(BOS)).not.toContain(root())
+    // The game log reads both teams' games.
+    fireEvent.click(screen.getByRole('tab', { name: 'Game log' }))
+    expect(await screen.findByRole('table', { name: /game log/i })).toBeTruthy()
+  })
+
+  it('keeps the summary above another tab from the one read of the Overview', async () => {
+    await openDashboard()
+    expect(await screen.findByRole('region', { name: 'At a glance' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Game log' }))
+    await screen.findByRole('table', { name: /game log/i })
+    const glance = screen.getByRole('region', { name: 'At a glance' })
+    expect(within(glance).getByText('Points')).toBeTruthy()
+    // The position's pool, ungrouped and not narrowed to the player: read once for the page.
+    const reads = vi
+      .mocked(api.stats.query)
+      .mock.calls.filter(
+        ([, q]) =>
+          q.entity === 'player' &&
+          !q.groupBy &&
+          !q.scope.players &&
+          q.metrics.includes('ts_pct') &&
+          q.metrics.includes('usg_pct')
+      )
+    expect(reads).toHaveLength(1)
   })
 
   it('opens on the league’s leader, with the rail, the header and every tab', async () => {
