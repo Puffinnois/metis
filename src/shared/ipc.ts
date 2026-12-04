@@ -96,6 +96,8 @@ export interface Api {
   places: {
     initial(): KeptPlaces
     keep(league: LeagueId, place: unknown): Promise<void>
+    /** The same, synchronously, for a page about to go (`pagehide`); false when it failed. */
+    keepNow(league: LeagueId, place: unknown): boolean
   }
   /** The developer tools; only the mode itself works when it is off. */
   dev: {
@@ -359,5 +361,6 @@ export const IPC = {
   appearanceInitial: 'appearance:initial',
   appearanceSet: 'appearance:set',
   placesInitial: 'places:initial',
-  placesKeep: 'places:keep'
+  placesKeep: 'places:keep',
+  placesKeepNow: 'places:keep-now'
 } as const

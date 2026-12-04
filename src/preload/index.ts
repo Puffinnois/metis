@@ -47,7 +47,8 @@ const api: Api = {
   },
   places: {
     initial: () => startingPlaces,
-    keep: (league, place) => ipcRenderer.invoke(IPC.placesKeep, league, place)
+    keep: (league, place) => ipcRenderer.invoke(IPC.placesKeep, league, place),
+    keepNow: (league, place) => ipcRenderer.sendSync(IPC.placesKeepNow, league, place) === true
   },
   dev: {
     mode: () => ipcRenderer.invoke(IPC.devMode),

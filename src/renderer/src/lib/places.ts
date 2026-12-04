@@ -1,6 +1,7 @@
+import { categoryOfTab } from '@/lib/stats/categoryPage'
 import type { ExploreTab } from '@/lib/stats/explore'
-import type { PlayerTab } from '@/lib/stats/player'
-import type { StatsScope } from '@/lib/stats/scope'
+import { PLAYER_DASH_TABS, playerTabOf, type PlayerTab } from '@/lib/stats/player'
+import { seasonTypes, type StatsScope } from '@/lib/stats/scope'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import {
   createSessionStore,
@@ -8,10 +9,11 @@ import {
   type LeagueSession,
   type SessionStore
 } from '@/lib/stats/session'
-import type { TeamTab } from '@/lib/stats/team'
+import { TEAM_DASH_TABS, teamTabOf, type TeamTab } from '@/lib/stats/team'
 import { LEAGUE_IDS, type LeagueId } from '@shared/leagues'
 import type { KeptPlaces } from '@shared/places'
-import type { LeaderboardBoard, StatsSeason } from '@shared/stats/types'
+import { CATEGORY_IDS } from '@shared/stats/categories'
+import { GAME_TYPES, type LeaderboardBoard, type StatsSeason } from '@shared/stats/types'
 
 /**
  * Where a league was left (D59, T1914), kept in `metis.db` and restored at the next launch: the screen,
@@ -37,16 +39,40 @@ export const KEEP_AFTER_MS = 800
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams', 'data'])
 const RANGES = new Set(['season', 'dates', 'last'])
+// The season types a scope can ask for: every game type but the preseason, and every game counted.
+const SEASON_TYPES = new Set<string>([...GAME_TYPES.filter((t) => t !== 'preseason'), 'counted'])
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const CATEGORIES = new Set<string>(CATEGORY_IDS)
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
+
+/**
+ * A dashboard's tab as the page reads it: one of its own, an old id read as its category, or a
+ * category the catalogue has; anything else is the Overview, so a page never opens on a blank tab.
+ */
+function readTab<T extends string>(v: unknown, own: readonly { id: T }[], of: (s: string) => T): T {
+  const asked = str(v)
+  if (asked === null) return 'overview' as T
+  const tab = of(asked)
+  if (own.some((t) => t.id === tab)) return tab
+  const category = categoryOfTab(tab)
+  return category !== null && CATEGORIES.has(category) ? tab : ('overview' as T)
+}
 
 function readScope(v: unknown): StatsScope | null {
   if (!v || typeof v !== 'object') return null
   const s = v as Record<string, unknown>
   const range = s.range as Record<string, unknown> | undefined
-  if (!Number.isInteger(s.season) || typeof s.seasonType !== 'string') return null
+  if (!Number.isInteger(s.season) || !SEASON_TYPES.has(s.seasonType as string)) return null
   if (!range || typeof range !== 'object' || !RANGES.has(range.kind as string)) return null
-  if (range.kind === 'dates' && (typeof range.from !== 'string' || typeof range.to !== 'string'))
+  if (
+    range.kind === 'dates' &&
+    !(
+      DAY.test(String(range.from)) &&
+      DAY.test(String(range.to)) &&
+      String(range.from) <= String(range.to)
+    )
+  )
     return null
   if (range.kind === 'last' && (!Number.isInteger(range.n) || typeof range.of !== 'string'))
     return null
@@ -75,8 +101,8 @@ export function readPlace(raw: unknown): KeptPlace | null {
     player: str(p.player),
     team: str(p.team),
     game: str(p.game),
-    playerTab: (str(p.playerTab) ?? 'overview') as PlayerTab,
-    teamTab: (str(p.teamTab) ?? 'overview') as TeamTab,
+    playerTab: readTab(p.playerTab, PLAYER_DASH_TABS, playerTabOf),
+    teamTab: readTab(p.teamTab, TEAM_DASH_TABS, teamTabOf),
     exploreTab: (['chart', 'compare', 'trends'].includes(p.exploreTab as string)
       ? p.exploreTab
       : 'chart') as ExploreTab,
@@ -111,6 +137,9 @@ export function storeAtLaunch(places: KeptPlaces, start: LeagueId): SessionStore
     if (!place) continue
     store.sessions.set(league, sessionFromPlace(place))
     store.restored.add(league)
+    // Each league opens on its own screen the first time it is shown (D59), not on the screen of
+    // the league left: the shell takes it from here once, then the screen is the app's again.
+    store.keptScreen.set(league, place.screen)
     if (league === start) store.screen = place.screen
   }
   return store
@@ -128,6 +157,9 @@ export function placeHolds(
 ): boolean {
   const season = place.scope ? seasons.find((s) => s.season === place.scope?.season) : null
   if (place.scope && !season) return false
+  // A season type the season no longer has (its playoffs not held, say) is no page to show either.
+  if (place.scope && !seasonTypes(season ?? undefined).includes(place.scope.seasonType))
+    return false
   if (place.screen === 'player' && playerGone) return false
   if (place.screen === 'team' && place.team !== null) {
     const held = season ?? [...seasons].sort((a, b) => b.season - a.season)[0]

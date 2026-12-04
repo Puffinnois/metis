@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
+import { focusHistoryButton } from '@/lib/historyFocus'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import type { LeagueId } from '@shared/leagues'
 
@@ -50,6 +51,7 @@ export function HistoryButtons({
   forwardTo = null
 }: HistoryControls): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const labelId = useId()
   const back = useRef<HTMLButtonElement>(null)
   const forward = useRef<HTMLButtonElement>(null)
   const press = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -75,6 +77,7 @@ export function HistoryButtons({
           type="button"
           aria-label="Back"
           aria-haspopup="menu"
+          aria-expanded={open}
           title={
             backTo
               ? `Back to ${backTo} (Alt+Left). Right-click or hold for the last pages.`
@@ -86,7 +89,9 @@ export function HistoryButtons({
               held.current = false
               return
             }
+            const keyboard = document.activeElement === back.current
             onBack()
+            if (keyboard) focusHistoryButton()
           }}
           onContextMenu={(e) => {
             e.preventDefault()
@@ -123,13 +128,17 @@ export function HistoryButtons({
               // is greyed out, so the keyboard keeps its place in the nav. Looked at a frame later,
               // when the page chosen has been opened.
               e.preventDefault()
-              requestAnimationFrame(() =>
-                (back.current?.disabled ? forward.current : back.current)?.focus()
-              )
+              back.current?.focus()
+              focusHistoryButton()
             }}
+            // Named by its own heading: the trigger it hangs from is a bare anchor with no name.
+            aria-labelledby={labelId}
             className="z-50 flex w-[340px] max-w-[calc(100vw-24px)] flex-col rounded-[var(--lg-radius)] bg-panel py-1 text-[12.5px] text-fg shadow-[0_0_0_1px_var(--line),0_10px_28px_var(--shadow-c)]"
           >
-            <DropdownMenu.Label className="px-3 pt-1.5 pb-1 text-[11px] font-medium text-fg-3">
+            <DropdownMenu.Label
+              id={labelId}
+              className="px-3 pt-1.5 pb-1 text-[11px] font-medium text-fg-3"
+            >
               Back to
             </DropdownMenu.Label>
             {list.map((item) => (
@@ -157,7 +166,11 @@ export function HistoryButtons({
         aria-label="Forward"
         title={forwardTo ? `Forward to ${forwardTo} (Alt+Right)` : 'Forward (Alt+Right)'}
         disabled={!canGoForward}
-        onClick={onForward}
+        onClick={() => {
+          const keyboard = document.activeElement === forward.current
+          onForward()
+          if (keyboard) focusHistoryButton()
+        }}
         className={buttonClass}
       >
         <ArrowRight className="size-4" />

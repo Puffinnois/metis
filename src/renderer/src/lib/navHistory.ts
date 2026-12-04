@@ -117,6 +117,22 @@ export function shown(h: NavHistory, location: NavLocation, via: Via): NavHistor
   return { entries, index: entries.length - 1 }
 }
 
+/**
+ * The page on screen gives way to another in its place, not after it: a league started where it was
+ * left whose place could not be shown, and opened on its home instead. Back never offers the page
+ * that could not be shown.
+ */
+export function replaced(h: NavHistory, location: NavLocation): NavHistory {
+  const current = h.entries[h.index]
+  if (!current) return shown(h, location, 'page')
+  const entry: NavEntry = { ...location, via: current.via }
+  delete entry.season
+  delete entry.scroll
+  const entries = h.entries.slice()
+  entries[h.index] = entry
+  return { entries, index: h.index }
+}
+
 /** The page on screen was scrolled; kept with it, for Back and Forward to come back to. */
 export function scrolled(h: NavHistory, scroll: Record<string, number>): NavHistory {
   const current = h.entries[h.index]
@@ -158,14 +174,22 @@ export interface History {
   history: NavHistory
   canGoBack: boolean
   canGoForward: boolean
-  /** Called with every page shown; it was reached the way `via` last said, else from a page. */
-  report: (location: NavLocation) => void
+  /**
+   * Called with every page shown; it was reached the way `via` last said, else from a page. With
+   * `replace`, a new page takes the place of the one on screen (`replaced`).
+   */
+  report: (location: NavLocation, replace?: boolean) => void
   /** The next page is reached from the nav (a screen's name, the league menu), or from a page. */
   via: (how: Via) => void
   /** The page on screen was scrolled. */
   scroll: (scroll: Record<string, number>) => void
   /** Back, Forward or a page from the list: the page to open, as it was left; null where none. */
   go: (index: number) => NavEntry | null
+  /**
+   * Back (-1) or Forward (+1) from the page on screen as the history has it now, not as last
+   * rendered: two presses within one render go back twice.
+   */
+  step: (by: number) => NavEntry | null
 }
 
 export function useHistory(): History {
@@ -179,10 +203,10 @@ export function useHistory(): History {
   }, [])
 
   const report = useCallback(
-    (location: NavLocation) => {
+    (location: NavLocation, replace = false) => {
       const h = live.current
       const fresh = isNewPage(h, location)
-      put(shown(h, location, pending.current))
+      put(replace && fresh ? replaced(h, location) : shown(h, location, pending.current))
       // Said for the next new page only; a report of the page on screen leaves it said.
       if (fresh) pending.current = 'page'
     },
@@ -204,6 +228,7 @@ export function useHistory(): History {
     },
     [put]
   )
+  const step = useCallback((by: number) => go(live.current.index + by), [go])
 
   return {
     history,
@@ -212,13 +237,17 @@ export function useHistory(): History {
     report,
     via,
     scroll,
-    go
+    go,
+    step
   }
 }
 
 const typing = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement &&
-  (t.isContentEditable || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')
+  (t.isContentEditable ||
+    t.tagName === 'INPUT' ||
+    t.tagName === 'TEXTAREA' ||
+    t.tagName === 'SELECT')
 
 /**
  * Alt+← and the mouse's back button go back; Alt+→ and its forward button go forward. Not while

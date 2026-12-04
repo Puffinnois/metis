@@ -11,6 +11,7 @@ import {
   historyGesture,
   LIST_LIMIT,
   moved,
+  replaced,
   scrolled,
   shown,
   useHistory,
@@ -92,6 +93,38 @@ describe('the history model (T1914)', () => {
     h = shown(h, waiting, 'page')
     h = shown(h, { ...waiting, team: 'DET' }, 'page')
     expect(h.entries.map((e) => e.team)).toEqual([null, 'DET'])
+  })
+
+  it('does not take a dashboard getting its default in the other league as the same page', () => {
+    const waiting: NavLocation = { league: 'nba', screen: 'team', team: null, player: null }
+    const h = walk(waiting, { ...waiting, league: 'wnba', team: '14' })
+    expect(h.entries.map((e) => [e.league, e.team])).toEqual([
+      ['nba', null],
+      ['wnba', '14']
+    ])
+  })
+
+  it('goes back to Games with no game chosen and leaves the pages ahead in place', () => {
+    // Games from the nav (its default game), a game chosen in the rail, a player from the box score.
+    const games = (game: string | null): NavLocation => ({ ...page('games'), game })
+    let h = walk(games(null), games('G1'), player('1'))
+    h = moved(h, 1)!
+    h = shown(h, games('G1'), 'page')
+    h = moved(h, 0)!
+    // The shell shows Games with no game again and says so outright.
+    h = shown(h, games(null), 'page')
+    expect(h.index).toBe(0)
+    expect(h.entries.map((e) => e.player?.id ?? e.game)).toEqual([null, 'G1', '1'])
+    expect(canForward(h)).toBe(true)
+  })
+
+  it('puts a page in the place of the one on screen, keeping how that one was reached', () => {
+    let h = shown(EMPTY_HISTORY, page('home'), 'nav')
+    h = shown(h, player('1'), 'nav')
+    h = replaced(h, page('standings'))
+    expect(screens(h)).toEqual(['home', 'standings'])
+    expect(h.entries[1].via).toBe('nav')
+    expect(replaced(EMPTY_HISTORY, page('home')).entries).toHaveLength(1)
   })
 
   it('takes the same screen in the other league as another page, with its own league', () => {
@@ -197,6 +230,29 @@ describe('the history hook', () => {
     expect(result.current.history.entries.map((e) => e.via)).toEqual(['page', 'nav', 'page'])
   })
 
+  it('goes back twice for two presses before a render', () => {
+    const { result } = renderHook(() => useHistory())
+    act(() => {
+      for (const p of [page('home'), page('players'), player('1')]) result.current.report(p)
+    })
+    act(() => {
+      result.current.step(-1)
+      result.current.step(-1)
+    })
+    expect(result.current.history.index).toBe(0)
+    act(() => {
+      expect(result.current.step(-1)).toBeNull()
+    })
+  })
+
+  it('takes a page in place of the one on screen when told to', () => {
+    const { result } = renderHook(() => useHistory())
+    act(() => result.current.report(page('home')))
+    act(() => result.current.report(player('1')))
+    act(() => result.current.report(page('standings'), true))
+    expect(screens(result.current.history)).toEqual(['home', 'standings'])
+  })
+
   it('keeps a scroll without a render', () => {
     const { result } = renderHook(() => useHistory())
     act(() => result.current.report(page('players')))
@@ -235,6 +291,7 @@ describe('the history gestures', () => {
     expect(historyGesture(key('ArrowLeft', { altKey: false }))).toBeNull()
     expect(historyGesture(key('ArrowLeft', { ctrlKey: true }))).toBeNull()
     expect(historyGesture(key('ArrowRight', {}, document.createElement('input')))).toBeNull()
+    expect(historyGesture(key('ArrowLeft', {}, document.createElement('select')))).toBeNull()
     expect(historyGesture(key('ArrowUp'))).toBeNull()
   })
 })

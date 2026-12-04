@@ -6,7 +6,10 @@ import { StatsApp } from '@/screens/stats/StatsApp'
 import { setLeague, TURN_ON, useLeague } from '@/lib/stats/league'
 import { LEAGUES } from '@shared/leagues'
 import type { LeagueDownload, LeagueDownloads } from '@shared/stats/types'
-import { createSessionStore, SessionContext } from '@/lib/stats/session'
+import { createSessionStore, SessionContext, type SessionStore } from '@/lib/stats/session'
+import { sessionFromPlace, type KeptPlace } from '@/lib/places'
+import type { StatsFocus } from '@/screens/stats/StatsApp'
+import type { NavLocation } from '@/lib/navHistory'
 import { useState } from 'react'
 
 vi.mock('@/lib/api', () => ({
@@ -17,7 +20,12 @@ vi.mock('@/lib/api', () => ({
       downloads: vi.fn().mockResolvedValue({ decided: true, leagues: [], freeBytes: null })
     },
     stats: { status: vi.fn(), data: vi.fn(), onChanged: vi.fn(() => () => {}) },
-    dev: { mode: vi.fn().mockResolvedValue(false), onModeChanged: vi.fn(() => () => {}) }
+    dev: { mode: vi.fn().mockResolvedValue(false), onModeChanged: vi.fn(() => () => {}) },
+    places: {
+      initial: vi.fn(() => ({})),
+      keep: vi.fn(async () => undefined),
+      keepNow: vi.fn(() => true)
+    }
   }
 }))
 
@@ -272,6 +280,214 @@ describe('the league menu', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'League: WNBA' }), { key: 'Enter' })
     expect(screen.getByRole('menuitemradio', { name: /^WNBA/ }).textContent).toMatch(
       /No tables yet$/
+    )
+  })
+})
+
+describe('going back to a page as it was left (T1914)', () => {
+  const S = { season: 2016, seasonType: 'regular', range: { kind: 'season' } } as const
+  const at = (location: Partial<NavLocation>, nonce: number): StatsFocus => ({
+    location: { league: 'nba', screen: 'home', team: null, player: null, ...location },
+    nonce
+  })
+  function FocusedApp({
+    focus,
+    onLocation,
+    store
+  }: {
+    focus: StatsFocus | null
+    onLocation: (l: NavLocation, replace?: boolean) => void
+    store?: SessionStore
+  }): React.JSX.Element {
+    const app = (
+      <StatsApp
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+        focus={focus}
+        onLocation={onLocation}
+      />
+    )
+    return store ? <SessionContext.Provider value={store}>{app}</SessionContext.Provider> : app
+  }
+
+  it('restores the scope, the tab and the board of a page of the history', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    const onLocation = vi.fn()
+    const { rerender } = render(<FocusedApp focus={null} onLocation={onLocation} />)
+    rerender(
+      <FocusedApp
+        focus={at({ screen: 'explore', exploreTab: 'trends', scope: S }, 1)}
+        onLocation={onLocation}
+      />
+    )
+    await waitFor(() =>
+      expect(onLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ screen: 'explore', exploreTab: 'trends', scope: S })
+      )
+    )
+    const board = {
+      entity: 'player',
+      tab: 'ALL',
+      columns: ['pts'],
+      mode: 'perGame',
+      sort: { by: 'pts', dir: 'desc' }
+    } as unknown as NavLocation['board']
+    rerender(<FocusedApp focus={at({ screen: 'players', board }, 2)} onLocation={onLocation} />)
+    await waitFor(() =>
+      expect(onLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ screen: 'players', board })
+      )
+    )
+  })
+
+  it('goes back to Games with no game chosen as that page, not the game chosen since', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    const onLocation = vi.fn()
+    const { rerender } = render(<FocusedApp focus={null} onLocation={onLocation} />)
+    rerender(<FocusedApp focus={at({ screen: 'games', game: 'G1' }, 1)} onLocation={onLocation} />)
+    await waitFor(() =>
+      expect(onLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ screen: 'games', game: 'G1' })
+      )
+    )
+    rerender(<FocusedApp focus={at({ screen: 'games', game: null }, 2)} onLocation={onLocation} />)
+    await waitFor(() =>
+      expect(onLocation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ screen: 'games', game: null })
+      )
+    )
+  })
+
+  it('scrolls a page of the history back to where it was left, once, and a new page to its top', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    const tall = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight')
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get: () => 2000
+    })
+    onTestFinished(() => {
+      if (tall) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', tall)
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight
+    })
+    const onLocation = vi.fn()
+    const { rerender } = render(<FocusedApp focus={null} onLocation={onLocation} />)
+    const main = document.querySelector('main')!
+    rerender(
+      <FocusedApp
+        focus={at({ screen: 'standings', scroll: { main: 300 } }, 1)}
+        onLocation={onLocation}
+      />
+    )
+    await waitFor(() => expect(main.scrollTop).toBe(300))
+    // The same page again from the history, left at its top this time: the old offset is used up.
+    rerender(
+      <FocusedApp focus={at({ screen: 'standings', scroll: {} }, 2)} onLocation={onLocation} />
+    )
+    await waitFor(() => expect(main.scrollTop).toBe(0))
+    main.scrollTop = 500
+    fireEvent.click(screen.getByRole('button', { name: 'Games' }))
+    await waitFor(() => expect(main.scrollTop).toBe(0))
+  })
+})
+
+describe('keeping where the league was left (D59)', () => {
+  const place = (screen: KeptPlace['screen']): KeptPlace => ({
+    screen,
+    scope: null,
+    player: null,
+    team: null,
+    game: null,
+    playerTab: 'overview',
+    teamTab: 'overview',
+    exploreTab: 'chart',
+    board: null
+  })
+  const restoredStore = (league: 'nba' | 'wnba', screen: KeptPlace['screen']): SessionStore => {
+    const store = createSessionStore()
+    store.sessions.set(league, sessionFromPlace(place(screen)))
+    store.restored.add(league)
+    store.keptScreen.set(league, screen)
+    return store
+  }
+
+  it('writes a moment after the last change, and at once when the shell or the page goes', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Games' }))
+    vi.mocked(api.places.keep).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Standings' }))
+    expect(api.places.keep).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(api.places.keep).toHaveBeenLastCalledWith(
+        'nba',
+        expect.objectContaining({ screen: 'standings' })
+      )
+    )
+    expect(api.places.keep).toHaveBeenCalledTimes(1)
+    // A change, then the window closing within the wait: written before the page goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Teams' }))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(api.places.keepNow).toHaveBeenLastCalledWith(
+      'nba',
+      expect.objectContaining({ screen: 'team' })
+    )
+    // A change, then the shell going (a league switch) within the wait.
+    vi.mocked(api.places.keep).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Glossary' }))
+    cleanup()
+    await waitFor(() =>
+      expect(api.places.keep).toHaveBeenLastCalledWith(
+        'nba',
+        expect.objectContaining({ screen: 'glossary' })
+      )
+    )
+  })
+
+  it('opens each league on its own kept screen the first time it is shown', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    const store = restoredStore('wnba', 'standings')
+    store.screen = 'home'
+    setLeague('wnba')
+    render(
+      <SessionContext.Provider value={store}>
+        <StatsApp
+          update={{ status: 'idle' }}
+          version="0.1.0"
+          onOpenUpdate={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </SessionContext.Provider>
+    )
+    expect(await screen.findByRole('heading', { name: 'Standings' })).toBeTruthy()
+    await waitFor(() => expect(store.keptScreen.has('wnba')).toBe(false))
+  })
+
+  it('leaves a kept place as it was while the league’s data cannot be read', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue(EMPTY)
+    vi.mocked(api.places.keep).mockClear()
+    const store = restoredStore('nba', 'standings')
+    render(
+      <SessionContext.Provider value={store}>
+        <StatsApp
+          update={{ status: 'idle' }}
+          version="0.1.0"
+          onOpenUpdate={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </SessionContext.Provider>
+    )
+    expect(await screen.findByRole('heading', { name: 'Standings' })).toBeTruthy()
+    await new Promise((r) => setTimeout(r, 1000))
+    expect(api.places.keep).not.toHaveBeenCalled()
+    // The reader's own change is kept as ever.
+    fireEvent.click(screen.getByRole('button', { name: 'Games' }))
+    await waitFor(() =>
+      expect(api.places.keep).toHaveBeenLastCalledWith(
+        'nba',
+        expect.objectContaining({ screen: 'games' })
+      )
     )
   })
 })

@@ -32,9 +32,10 @@ const kept: KeptPlace = {
   exploreTab: 'compare',
   board: board as unknown as KeptPlace['board']
 }
+const types = [{ type: 'regular', games: 1230 }]
 const seasons = [
-  { season: 2025, teams: [{ id: '2', code: 'BOS', name: 'Boston Celtics' }] },
-  { season: 2026, teams: [{ id: '2', code: 'BOS', name: 'Boston Celtics' }] }
+  { season: 2025, types, teams: [{ id: '2', code: 'BOS', name: 'Boston Celtics' }] },
+  { season: 2026, types, teams: [{ id: '2', code: 'BOS', name: 'Boston Celtics' }] }
 ] as unknown as StatsSeason[]
 
 describe('a place as metis.db gives it back (D59, T1914)', () => {
@@ -75,12 +76,31 @@ describe('a place as metis.db gives it back (D59, T1914)', () => {
       readPlace({ screen: 'home', scope: { ...scope, range: { kind: 'last', n: 'ten' } } })?.scope
     ).toBeNull()
   })
+
+  it('takes a season type, dates or a tab the screens do not know as that part’s default', () => {
+    const at = (patch: Record<string, unknown>): ReturnType<typeof readPlace> =>
+      readPlace({ ...JSON.parse(JSON.stringify(kept)), ...patch })
+    expect(at({ scope: { ...scope, seasonType: 'friendly' } })?.scope).toBeNull()
+    expect(at({ scope: { ...scope, seasonType: 'preseason' } })?.scope).toBeNull()
+    expect(at({ scope: { ...scope, seasonType: 'counted' } })?.scope?.seasonType).toBe('counted')
+    const range = (from: string, to: string): Record<string, unknown> => ({
+      scope: { ...scope, range: { kind: 'dates', from, to } }
+    })
+    expect(at(range('2026-1-1', '2026-02-01'))?.scope).toBeNull()
+    expect(at(range('2026-03-01', '2026-02-01'))?.scope).toBeNull()
+    expect(at(range('2026-01-01', '2026-01-01'))?.scope).not.toBeNull()
+    expect(at({ teamTab: 'foo' })?.teamTab).toBe('overview')
+    expect(at({ teamTab: 'schedule' })?.teamTab).toBe('schedule')
+    expect(at({ playerTab: 'cat:nothing-like-it' })?.playerTab).toBe('overview')
+    expect(at({ playerTab: 'cat:scoring' })?.playerTab).toBe('cat:scoring')
+  })
 })
 
 describe('the sessions at launch', () => {
-  it('starts each league with a place there, and the league on screen on its screen', () => {
+  it('starts each league with a place there, each on its own screen', () => {
     const store = storeAtLaunch({ nba: kept, wnba: { ...kept, screen: 'standings' } }, 'nba')
     expect(store.screen).toBe('player')
+    expect(Object.fromEntries(store.keptScreen)).toEqual({ nba: 'player', wnba: 'standings' })
     expect([...store.restored].sort()).toEqual(['nba', 'wnba'])
     expect(store.sessions.get('nba')).toEqual(sessionFromPlace(kept))
     expect(store.sessions.get('nba')).toMatchObject({
@@ -120,6 +140,12 @@ describe('whether a restored place can still be shown', () => {
     expect(placeHolds({ ...kept, scope: { ...kept.scope!, season: 2019 } }, seasons, false)).toBe(
       false
     )
+  })
+
+  it('goes home for a season type the season no longer has', () => {
+    expect(
+      placeHolds({ ...kept, scope: { ...kept.scope!, seasonType: 'playoffs' } }, seasons, false)
+    ).toBe(false)
   })
 
   it('goes home for a player no longer in the data, on the player page only', () => {

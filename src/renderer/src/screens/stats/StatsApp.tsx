@@ -78,8 +78,8 @@ interface StatsAppProps {
   onOpenUpdate: () => void
   onToggleTheme: () => void
   focus?: StatsFocus | null
-  /** Every page shown, for the history. */
-  onLocation?: (location: NavLocation) => void
+  /** Every page shown, for the history; `replace` when it takes the place of the one before. */
+  onLocation?: (location: NavLocation, replace?: boolean) => void
   /** Back, Forward, Back's list and the trail (T1914). */
   history?: ShellHistory
   /** A screen opened from the nav: the next page is reached from the nav, so it has no trail. */
@@ -112,6 +112,9 @@ function emptyScreenNote(status: StatsStatus | null, league: League): string {
   return `No stats yet: ${league.name} data has not been loaded.`
 }
 
+// Keys that are held, not pressed: one alone (a held Alt repeating) is no reader's key.
+const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
+
 /** The app's shell: the nav, the status of the stats database, and the screen. */
 export function StatsApp({
   update,
@@ -136,8 +139,14 @@ export function StatsApp({
   const [own] = useState(createSessionStore)
   const store = outer ?? own
   const [kept] = useState(() => sessionOf(store, league) ?? freshSession())
-  // The screen is the app's: a switch keeps it.
-  const [screen, setScreen] = useState<StatsScreen>(store.screen)
+  // The screen is the app's: a switch keeps it. A league started where it was left opens on its own
+  // kept screen the first time it is shown (D59).
+  const [screen, setScreen] = useState<StatsScreen>(
+    () => store.keptScreen.get(league) ?? store.screen
+  )
+  useEffect(() => {
+    store.keptScreen.delete(league)
+  }, [store, league])
   const [focused, setFocused] = useState<number | null>(null)
   // The player dashboard: the player chosen this session, else the league's leading scorer.
   const [player, setPlayer] = useState<string | null>(kept.player)
@@ -157,15 +166,16 @@ export function StatsApp({
   // seasons are read, so the type it falls back to is that season's own.
   const [askedSeason, setAskedSeason] = useState<number | null>(null)
   const [askedScope, setAskedScope] = useState<StatsScope | null>(null)
-  // Where a page of the history was scrolled to, applied once it is drawn again.
-  const restoreScroll = useRef<Record<string, number> | null>(null)
   const [open, setOpen] = useState<LeaderboardOpen | null>(kept.open)
   if (focus && focus.nonce !== focused && focus.location.league === league) {
     setFocused(focus.nonce)
     setScreen(focus.location.screen)
     if (focus.location.player) setPlayer(focus.location.player.id)
     if (focus.location.team) setTeam(focus.location.team)
-    if (focus.location.game) setGames({ date: null, game: focus.location.game })
+    // Games with no game chosen is a page of its own (its default game): going back to it shows that
+    // again, rather than the game chosen since, which would be another page and break the history.
+    if (focus.location.screen === 'games' && (focus.location.game ?? null) !== games.game)
+      setGames({ date: null, game: focus.location.game ?? null })
     if (focus.location.season !== undefined) setAskedSeason(focus.location.season)
     if (focus.location.playerTab) setPlayerTab(focus.location.playerTab)
     // A page of the history: as it was left, its scope, tabs and board included (T1914).
@@ -178,10 +188,6 @@ export function StatsApp({
   useEffect(() => {
     if (focus && focus.nonce === focused) onFocused?.()
   }, [focus, focused, onFocused])
-  // Noted before the page's own layout effect below, which runs after this one in the same commit.
-  useLayoutEffect(() => {
-    if (focus && focus.nonce === focused) restoreScroll.current = focus.location.scroll ?? {}
-  }, [focus, focused])
   const [chosen, setChosen] = useState<StatsScope | null>(kept.chosen)
   if (askedScope !== null) {
     setAskedScope(null)
@@ -352,24 +358,31 @@ export function StatsApp({
   // A league started where it was left (D59) is checked once its seasons are read, in render, so a
   // place that no longer holds is never painted.
   const [restoring, setRestoring] = useState(() => store.restored.has(league))
+  // A fallback to the home takes the restored page's place in the history (counted, so each is used once).
+  const [fellBack, setFellBack] = useState(0)
+  const reportedFallback = useRef(0)
   const main = useRef<HTMLElement | null>(null)
   const settling = useRef(false)
   const shownPage = useRef<string | null>(null)
+  const appliedFocus = useRef<number | null>(null)
   useLayoutEffect(() => {
-    // A place restored at launch goes to the history once it is known to hold: a fallback never
-    // leaves the page that could not be shown behind it.
-    if (restoring) return
-    onLocation?.({
+    const replace = fellBack !== reportedFallback.current
+    reportedFallback.current = fellBack
+    const location: NavLocation = {
       ...locationOf(league, screen, {
         player: locationPlayer,
         team: locationTeam,
         game: locationGame
       }),
+      // Said outright, so Games with no game chosen stays that page in the history.
+      game: locationGame,
       scope: JSON.parse(scopeKey) as StatsScope,
       ...(JSON.parse(tabKey) as Partial<NavLocation>),
       ...(boardKey === null ? {} : { board: JSON.parse(boardKey) as LeaderboardBoard }),
       title
-    })
+    }
+    if (replace) onLocation?.(location, true)
+    else onLocation?.(location)
   }, [
     league,
     screen,
@@ -381,26 +394,38 @@ export function StatsApp({
     boardKey,
     title,
     onLocation,
-    restoring
+    fellBack
   ])
 
-  // Another page: it opens at its top, or where it was left when it comes from the history. The
-  // scrolls the change itself causes (a shorter page clamping) are not the reader's, so not kept.
+  // Another page opens at its top, in every panel that keeps its own scroll; a page of the history
+  // (Back, Forward, the list) where it was left, even when it is the same page as the one on screen.
+  // The scrolls the change itself causes (a shorter page clamping) are not the reader's, so not kept.
   useLayoutEffect(() => {
-    if (shownPage.current === pageKey) return
+    const asked = focus !== null && focus.nonce === focused && appliedFocus.current !== focused
+    if (asked) appliedFocus.current = focused
+    const wanted = asked ? (focus.location.scroll ?? null) : null
+    const changed = shownPage.current !== pageKey
     shownPage.current = pageKey
+    if (!changed && !asked) return
     const el = main.current
     if (!el) return
     settling.current = true
-    const wanted = restoreScroll.current
-    restoreScroll.current = null
+    const panels = (): HTMLElement[] => [
+      el,
+      ...el.querySelectorAll<HTMLElement>('[data-keep-scroll]')
+    ]
     if (!wanted || Object.keys(wanted).length === 0) {
-      el.scrollTop = 0
+      for (const panel of panels()) panel.scrollTop = 0
       requestAnimationFrame(() => requestAnimationFrame(() => (settling.current = false)))
       return
     }
+    for (const panel of panels()) {
+      const name = panel === el ? 'main' : (panel.dataset.keepScroll ?? '')
+      if (!(name in wanted)) panel.scrollTop = 0
+    }
     // The page's rows arrive with its reads: try each frame until each panel is tall enough to be
-    // scrolled there, for at most two seconds, and stop if the reader scrolls first.
+    // scrolled there, for at most two seconds, and stop if the reader scrolls first. A key held down
+    // alone (the Alt of Alt+Left, repeating) is no scroll of the reader's.
     const left = new Map(Object.entries(wanted))
     const until = performance.now() + 2000
     let frame = 0
@@ -409,7 +434,10 @@ export function StatsApp({
       settling.current = false
       el.removeEventListener('wheel', stop)
       el.removeEventListener('pointerdown', stop)
-      window.removeEventListener('keydown', stop)
+      window.removeEventListener('keydown', onKey)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (!MODIFIER_KEYS.has(e.key)) stop()
     }
     const step = (): void => {
       for (const [name, top] of [...left]) {
@@ -425,10 +453,10 @@ export function StatsApp({
     }
     el.addEventListener('wheel', stop, { passive: true })
     el.addEventListener('pointerdown', stop)
-    window.addEventListener('keydown', stop)
+    window.addEventListener('keydown', onKey)
     step()
     return stop
-  }, [pageKey])
+  }, [pageKey, focus, focused])
 
   // The reader's scrolling, kept with the page: the page itself and any panel marked to keep its own.
   useEffect(() => {
@@ -448,6 +476,8 @@ export function StatsApp({
 
   // Where the league was left, kept in metis.db for the next launch (D59): written a moment after the
   // last change, never on a scroll, and never waited on; a write that fails is logged, nothing shown.
+  // A change still waiting is written at once when the shell goes (a league switch) or the page does
+  // (the window closing), so the last change before either is kept.
   const place: KeptPlace = {
     screen,
     scope: chosen,
@@ -460,43 +490,69 @@ export function StatsApp({
     board: lastBoard === null ? null : (JSON.parse(lastBoard) as LeaderboardBoard)
   }
   const placeKey = JSON.stringify(place)
+  // The place as restored, while it could not be checked (the league's data unreadable for now): kept
+  // as it was in metis.db until the reader changes something, so a passing error never overwrites it.
+  const [untouched, setUntouched] = useState<string | null>(null)
+  const waiting = useRef<{ league: LeagueId; place: KeptPlace } | null>(null)
+  const flush = useCallback((now: boolean) => {
+    const w = waiting.current
+    if (!w) return
+    waiting.current = null
+    if (now) {
+      if (!api.places.keepNow(w.league, w.place))
+        console.warn('places: where the league was left was not kept')
+      return
+    }
+    void Promise.resolve()
+      .then(() => api.places.keep(w.league, w.place))
+      .catch((err: unknown) => console.warn('places: where the league was left was not kept', err))
+  }, [])
   useEffect(() => {
     if (!restoring) store.restored.delete(league)
   }, [restoring, store, league])
   useEffect(() => {
     // A restored place is written only once it is known to hold, so a fallback is what is kept.
-    if (restoring) return
-    const timer = setTimeout(() => {
-      void Promise.resolve()
-        .then(() => api.places.keep(league, JSON.parse(placeKey) as KeptPlace))
-        .catch((err: unknown) =>
-          console.warn('places: where the league was left was not kept', err)
-        )
-    }, KEEP_AFTER_MS)
+    if (restoring || placeKey === untouched) return
+    waiting.current = { league, place: JSON.parse(placeKey) as KeptPlace }
+    const timer = setTimeout(() => flush(false), KEEP_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [league, placeKey, restoring])
+  }, [league, placeKey, restoring, untouched, flush])
+  useEffect(() => {
+    const onHide = (): void => flush(true)
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      flush(false)
+    }
+  }, [flush])
 
   // A league started where it was left: once its seasons are read, a place that can no longer be shown
-  // (its season no longer held, its team or player gone) gives way to the league's home, no error.
+  // (its season or season type no longer held, its team or player gone) gives way to the league's
+  // home, no error. Only a settled answer falls back: an error or a file being replaced leaves the
+  // place on screen as it was, and kept as it was.
   const restoredPlayer = usePlayerInfo(
     restoring && screen === 'player' ? player : null,
     data.version
   )
-  // Settled once the seasons are read, or once it is known there are none to read (no tables built,
-  // the file unreadable): then nothing kept can be shown, and the league opens on its home.
-  const seasonsRead =
-    (data.version !== null && data.seasons.length > 0) ||
-    (data.status !== null && data.version === null) ||
-    data.error !== null
-  if (restoring && seasonsRead && !restoredPlayer.loading) {
+  const answered = data.version !== null && data.seasons.length > 0 && !restoredPlayer.loading
+  const unreadable = data.error !== null || (data.status !== null && data.version === null)
+  if (restoring && answered) {
     setRestoring(false)
-    const gone = screen === 'player' && player !== null && restoredPlayer.value === null
+    const gone =
+      screen === 'player' &&
+      player !== null &&
+      restoredPlayer.error === null &&
+      restoredPlayer.value === null
     if (!placeHolds({ screen, scope: chosen, team }, data.seasons, gone)) {
       setChosen(null)
       setScreen('home')
+      setFellBack((n) => n + 1)
     }
     // A board kept by another build is read as this one reads a saved view's.
     setOpen((o) => (o ? { ...o, board: normalizeBoard(o.board, data.byId) } : o))
+  } else if (restoring && unreadable) {
+    setRestoring(false)
+    setUntouched(placeKey)
   }
 
   useNoteScreen(screen)
@@ -593,7 +649,7 @@ export function StatsApp({
             onOpenPage={onOpenPage}
           />
           <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
-            {history?.from && <Trail from={history.from} />}
+            {!restoring && history?.from && <Trail from={history.from} />}
             {unavailable || error ? (
               <div className="py-20 text-center text-[13px] text-bad">
                 {error ?? 'The stats database could not be opened on this computer.'}

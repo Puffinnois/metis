@@ -17,6 +17,9 @@ import type { ShellHistory } from '@/components/stats/StatsNav'
 import { leagueOf } from '@shared/leagues'
 import type { NoteContext } from '@shared/devNotes'
 
+// What sits over the page while it is open: the history's gestures leave it alone.
+const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
 
 export default function App(): React.JSX.Element {
@@ -64,7 +67,7 @@ export default function App(): React.JSX.Element {
   )
 
   const history = useHistory()
-  const { go, via, report, scroll } = history
+  const { go, step, via, report, scroll } = history
   // A switch made by a page or the history is a move; one made from the league menu is the nav's,
   // so its page has no trail. Noted as the league changes, before the new shell reports its page.
   const [seen, setSeen] = useState({ league: league.id, moving: false })
@@ -93,14 +96,21 @@ export default function App(): React.JSX.Element {
     },
     [go, openPage]
   )
-  const at = history.history.index
-  const goBack = useCallback(() => goToEntry(at - 1), [goToEntry, at])
-  const goForward = useCallback(() => goToEntry(at + 1), [goToEntry, at])
+  // From the history as it is now, so two presses before a render go back twice.
+  const goBack = useCallback(() => {
+    const to = step(-1)
+    if (to) openPage(to)
+  }, [step, openPage])
+  const goForward = useCallback(() => {
+    const to = step(1)
+    if (to) openPage(to)
+  }, [step, openPage])
 
   useEffect(() => {
     const onGesture = (e: KeyboardEvent | MouseEvent): void => {
       const which = historyGesture(e)
-      if (!which) return
+      // Not behind a dialog (Settings), a menu (Back's list, the league menu) or an open list.
+      if (!which || document.querySelector(OVERLAYS)) return
       e.preventDefault()
       if (which === 'back') goBack()
       else goForward()

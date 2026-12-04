@@ -119,6 +119,16 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.placesKeep, (_e, league: unknown, place: unknown): void =>
     writePlace(ctx.db, league, place)
   )
+  // The same, answered before the page goes: a change made just before the window closes is kept.
+  ipcMain.on(IPC.placesKeepNow, (e, league: unknown, place: unknown) => {
+    try {
+      writePlace(ctx.db, league, place)
+      e.returnValue = true
+    } catch (err) {
+      console.error('places: where the league was left was not kept', err)
+      e.returnValue = false
+    }
+  })
   // Every stats call names its league first; the renderer holds the current league in one place.
   ipcMain.handle(IPC.statsStatus, (_e, league: LeagueId): Promise<StatsStatus> =>
     readsFor(ctx, league).status()

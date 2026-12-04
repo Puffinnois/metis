@@ -77,6 +77,11 @@ export interface SessionStore {
    * are read, and goes to its home if the place can no longer be shown.
    */
   restored: Set<LeagueId>
+  /**
+   * The screen each of those leagues was left on, taken by its shell the first time the league is shown
+   * this session (D59): a league opens on its own kept screen, not on the one of the league left.
+   */
+  keptScreen: Map<LeagueId, StatsScreen>
   /** Told when a screen's own state changes (the leaderboard's board), so the shell can keep it. */
   listeners: Set<(key: string) => void>
 }
@@ -86,6 +91,7 @@ export const createSessionStore = (): SessionStore => ({
   screen: 'home',
   onScreen: new Map(),
   restored: new Set(),
+  keptScreen: new Map(),
   listeners: new Set()
 })
 
