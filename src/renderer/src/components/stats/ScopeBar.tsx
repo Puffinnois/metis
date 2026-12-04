@@ -1,5 +1,6 @@
 import { StatsSelect } from '@/components/stats/controls'
 import { cn } from '@/lib/utils'
+import { moveByArrows, rovingIndex } from '@/lib/roving'
 import {
   LAST_N,
   moveToSeason,
@@ -45,6 +46,7 @@ export function ScopeBar({
   labelled = false,
   seasonOnly = false,
   withSeason = true,
+  arrows = false,
   onChange
 }: {
   scope: StatsScope
@@ -57,6 +59,8 @@ export function ScopeBar({
   seasonOnly?: boolean
   /** The season's own select; off where the season is a control of its own (the board's line). */
   withSeason?: boolean
+  /** One Tab stop for the range, the arrows choosing (the full leaderboard's When part). */
+  arrows?: boolean
   onChange: (scope: StatsScope) => void
 }): React.JSX.Element {
   const season = seasonOf(seasons, scope.season)
@@ -105,9 +109,10 @@ export function ScopeBar({
         <div
           role="radiogroup"
           aria-label="Range"
+          onKeyDown={arrows ? moveByArrows : undefined}
           className="lg-skew flex gap-0.5 rounded-[var(--lg-pill)] border border-line-2 bg-panel-2 p-0.5"
         >
-          {RANGES.map((o) => {
+          {RANGES.map((o, i) => {
             const on = r.kind === o.value
             return (
               <button
@@ -115,6 +120,15 @@ export function ScopeBar({
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={
+                  arrows
+                    ? rovingIndex(
+                        on,
+                        i === 0,
+                        RANGES.some((x) => x.value === r.kind)
+                      )
+                    : undefined
+                }
                 disabled={o.value === 'dates' && !season}
                 onClick={() => !on && pickRange(o.value)}
                 className={cn(

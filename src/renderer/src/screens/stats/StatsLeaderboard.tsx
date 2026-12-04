@@ -48,7 +48,7 @@ import {
   tabOf,
   tabsOf
 } from '@/lib/stats/leaderboard'
-import { moveToSeason, rangeLabel, scopeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
+import { moveToSeason, rangeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
 import { momentsIn } from '@/lib/stats/splits'
 import { useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { TeamChooser } from '@/components/stats/TeamChooser'
@@ -456,19 +456,224 @@ export function StatsLeaderboard({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5 px-8 pt-[22px] pb-4">
-      <header className="flex items-end justify-between gap-6">
-        <div className="flex min-w-0 flex-col gap-[7px]">
-          <h1 className="m-0 truncate text-[26px] leading-[1.1] font-semibold tracking-[-0.025em] first-letter:uppercase">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3.5">
+        <header className="order-1 flex min-w-0 grow basis-0 flex-col gap-[7px]">
+          <h1
+            title={title}
+            className="m-0 truncate text-[26px] leading-[1.1] font-semibold tracking-[-0.025em] first-letter:uppercase"
+          >
             {title}
           </h1>
-          <div className="text-[13px] text-fg-3">
-            {scopeLabel(scope, entity)} · {qualifyNote}
-            {board.shrunk ? ' · Shrunk rates (S) rank every row' : ''}
-            {board.zScores ? ' · Z-scores' : ''} · Shading is percentile within{' '}
-            {entity === 'player' ? 'position' : 'the league'}
+          {/* What the line does not say (T1915): the qualifying rule in full, what shrinking does
+              and the shading. Contained, so its length never widens the header past its title. */}
+          <div className="text-[13px] text-fg-3 [contain:inline-size]">
+            {qualifyNote}
+            {board.shrunk ? ' · Shrunk rates (S) rank every row' : ''} · Shading is percentile
+            within {entity === 'player' ? 'position' : 'the league'}
+          </div>
+        </header>
+
+        {/* The board as one line (D59): when, who, in what, how counted, where. */}
+        <div
+          className="order-3 flex min-w-0 basis-full items-start justify-between gap-4"
+          data-board-line=""
+        >
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-2">
+            <SelectPart
+              id="season"
+              title="Season"
+              value={scope.season}
+              options={data.seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
+              onChange={(s) => changeScope(moveToSeason(scope, s, data.seasons))}
+            />
+            <Part id="when" label="When" words={whenWords(scope, board)} width={470}>
+              <ScopeBar
+                scope={scope}
+                seasons={data.seasons}
+                entity={entity}
+                labelled
+                withSeason={false}
+                arrows
+                onChange={changeScope}
+              />
+              <PartGroup label="Moments of the game">
+                <StatsSelect
+                  title="Moments of the game"
+                  value={board.split ?? ''}
+                  options={momentsIn()}
+                  onChange={(split) => update({ split: split || null })}
+                  className="w-[200px]"
+                />
+              </PartGroup>
+            </Part>
+            <Joiner>·</Joiner>
+            <Part id="who" label="Who" words={who} width={entity === 'player' ? 330 : 280}>
+              {sides && (
+                <PartGroup label={entity === 'player' ? 'Position' : 'Team or opponents'}>
+                  <Segmented
+                    label={entity === 'player' ? 'Position' : 'Team or opponents'}
+                    value={tab.id}
+                    options={tabsOf(entity).map((t) => ({ value: t.id, label: sideLabel(t.id) }))}
+                    onChange={pickTab}
+                    arrows
+                  />
+                </PartGroup>
+              )}
+              <PartGroup label="Only">
+                <div>
+                  <CheckToggle
+                    on={board.favourites ?? false}
+                    onChange={(on) => update({ favourites: on })}
+                    title="Only your favourites, each at its rank on the whole board"
+                  >
+                    Favourites
+                  </CheckToggle>
+                </div>
+              </PartGroup>
+            </Part>
+            {entity === 'player' && (
+              <>
+                <Joiner>on</Joiner>
+                <TeamChooser
+                  title="Team"
+                  value={board.team ?? ''}
+                  choices={[ALL_TEAMS, ...teamChoices(teams)]}
+                  // A team with none that season still narrows the board: it is named, never "All teams".
+                  label={
+                    board.team ? teamIn(data.seasons, scope.season, board.team).code : undefined
+                  }
+                  onChange={(t) => update({ team: t || null })}
+                  className="h-[26px] gap-[5px] rounded-[7px] border-0 px-[9px] text-[13px] font-medium shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
+                />
+              </>
+            )}
+            <Joiner>in</Joiner>
+            <Part
+              id="what"
+              label="What"
+              words={whatWords(
+                categories.find((c) => c.id === category)?.label ?? 'Overview',
+                view?.label ?? null,
+                custom
+              )}
+              width={540}
+            >
+              <PartGroup label="Category">
+                <CategoryTabs
+                  categories={categories}
+                  value={category}
+                  onChange={pickCategory}
+                  arrows
+                />
+              </PartGroup>
+              {category && presets.length === 0 && (
+                <div className="text-[12.5px] text-fg-3" data-view-empty="">
+                  No {tab.id === 'defense' ? "opponents'" : "team's own"} metrics in{' '}
+                  {categories.find((c) => c.id === category)?.label}.
+                </div>
+              )}
+              {(presets.length > 0 || custom) && (
+                <PartGroup label="Preset">
+                  <ViewChips
+                    views={presets}
+                    active={view?.key ?? null}
+                    parent={parent}
+                    custom={custom}
+                    onPick={pickView}
+                  />
+                </PartGroup>
+              )}
+            </Part>
+            <Joiner>·</Joiner>
+            <SelectPart
+              id="mode"
+              title="Totals or rates"
+              value={board.mode}
+              options={boardModes()}
+              onChange={(mode) => update({ mode })}
+            />
+            <Part
+              id="count"
+              label="How counted"
+              words={countWords(board, tab.qualifier !== undefined && tab.qualifier !== null)}
+              width={300}
+            >
+              <div className="flex flex-col items-start gap-1.5">
+                {tab.qualifier && (
+                  <CheckToggle
+                    on={board.qualifiedOnly}
+                    onChange={(qualifiedOnly) => update({ qualifiedOnly })}
+                    title={leaderboardQualifier()}
+                  >
+                    Qualified only
+                  </CheckToggle>
+                )}
+                <CheckToggle
+                  on={board.shrunk ?? false}
+                  onChange={(on) => update(shrunkPatch(on))}
+                  title="Each rate with a measured prior pulled toward the league by it, so a small sample can rank. Hover a value for its raw figure."
+                >
+                  Shrunk rates
+                </CheckToggle>
+                <CheckToggle
+                  on={board.zScores ?? false}
+                  onChange={(on) => update({ zScores: on })}
+                  title={Z_SCORE_HELP}
+                >
+                  Z-scores
+                </CheckToggle>
+              </div>
+            </Part>
+            {filters.length > 0 && <Joiner>where</Joiner>}
+            {filters.map((f, i) => {
+              const item = itemOf.get(conditionKey(f))
+              const text = words.filter(f)
+              return (
+                <ConditionPart
+                  key={`${conditionId(f)}-${i}`}
+                  text={text}
+                  off={!isComplete(f) || Boolean(item?.reason)}
+                  title={item?.reason ?? text}
+                  onOpen={() => setFiltersOpen(true)}
+                  onRemove={() => update({ filters: filters.filter((_, j) => j !== i) })}
+                />
+              )
+            })}
+            {/* T1701's Filters panel (D51), opened from "+ Condition" or a condition's words. */}
+            <FiltersControl
+              items={filterItems}
+              filters={filters}
+              byId={data.byId}
+              mode={board.mode}
+              seasons={query?.scope.seasons ?? []}
+              onChange={(next) => update({ filters: next })}
+              align="start"
+              open={filtersOpen}
+              onOpenChange={setFiltersOpen}
+              trigger={<AddCondition count={finished} />}
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <label className="flex h-7 w-[150px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
+              <Search className="size-3.5 shrink-0" />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setLimit(PAGE)
+                }}
+                placeholder={entity === 'player' ? 'Player' : 'Team'}
+                aria-label="Search"
+                className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
+              />
+            </label>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        {/* After the line in the focus order (D59): the line is what the reader changes most; the
+            header's buttons sit beside the title by CSS order, never wrapping under it. They leave the
+            title 436 px (the scoring board's title whole at 1280): the view's name gives way first, then
+            the title, each whole on hover. */}
+        <div className="order-2 flex max-w-[calc(100%-460px)] min-w-0 shrink-0 items-center gap-3">
           {savedView && (
             <ViewState
               name={savedView.name}
@@ -501,191 +706,6 @@ export function StatsLeaderboard({
             </StatsButton>
             <ViewsMenu views={views} onOpen={openView} onSave={saveAs} onDelete={deleteView} />
           </div>
-        </div>
-      </header>
-
-      {/* The board as one line (D59): who, in what, when, how counted, where. */}
-      <div className="flex items-start justify-between gap-4" data-board-line="">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-2">
-          <Part id="who" label="Who" words={who} width={entity === 'player' ? 330 : 280}>
-            {sides && (
-              <PartGroup label={entity === 'player' ? 'Position' : 'Team or opponents'}>
-                <Segmented
-                  label={entity === 'player' ? 'Position' : 'Team or opponents'}
-                  value={tab.id}
-                  options={tabsOf(entity).map((t) => ({ value: t.id, label: sideLabel(t.id) }))}
-                  onChange={pickTab}
-                />
-              </PartGroup>
-            )}
-            <PartGroup label="Only">
-              <div>
-                <CheckToggle
-                  on={board.favourites ?? false}
-                  onChange={(on) => update({ favourites: on })}
-                  title="Only your favourites, each at its rank on the whole board"
-                >
-                  Favourites
-                </CheckToggle>
-              </div>
-            </PartGroup>
-          </Part>
-          {entity === 'player' && (
-            <>
-              <Joiner>on</Joiner>
-              <TeamChooser
-                title="Team"
-                value={board.team ?? ''}
-                choices={[ALL_TEAMS, ...teamChoices(teams)]}
-                // A team with none that season still narrows the board: it is named, never "All teams".
-                label={board.team ? teamIn(data.seasons, scope.season, board.team).code : undefined}
-                onChange={(t) => update({ team: t || null })}
-                className="h-[26px] gap-[5px] rounded-[7px] border-0 px-[9px] text-[13px] font-medium shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
-              />
-            </>
-          )}
-          <Joiner>in</Joiner>
-          <Part
-            id="what"
-            label="What"
-            words={whatWords(
-              categories.find((c) => c.id === category)?.label ?? 'Overview',
-              view?.label ?? null,
-              custom
-            )}
-            width={540}
-          >
-            <PartGroup label="Category">
-              <CategoryTabs categories={categories} value={category} onChange={pickCategory} />
-            </PartGroup>
-            {category && presets.length === 0 && (
-              <div className="text-[12.5px] text-fg-3" data-view-empty="">
-                No {tab.id === 'defense' ? "opponents'" : "team's own"} metrics in{' '}
-                {categories.find((c) => c.id === category)?.label}.
-              </div>
-            )}
-            {(presets.length > 0 || custom) && (
-              <PartGroup label="Preset">
-                <ViewChips
-                  views={presets}
-                  active={view?.key ?? null}
-                  parent={parent}
-                  custom={custom}
-                  onPick={pickView}
-                />
-              </PartGroup>
-            )}
-          </Part>
-          <Joiner>·</Joiner>
-          <SelectPart
-            id="season"
-            title="Season"
-            value={scope.season}
-            options={data.seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
-            onChange={(s) => changeScope(moveToSeason(scope, s, data.seasons))}
-          />
-          <Part id="when" label="When" words={whenWords(scope, board)} width={470}>
-            <ScopeBar
-              scope={scope}
-              seasons={data.seasons}
-              entity={entity}
-              labelled
-              withSeason={false}
-              onChange={changeScope}
-            />
-            <PartGroup label="Moments of the game">
-              <StatsSelect
-                title="Moments of the game"
-                value={board.split ?? ''}
-                options={momentsIn()}
-                onChange={(split) => update({ split: split || null })}
-                className="w-[200px]"
-              />
-            </PartGroup>
-          </Part>
-          <Joiner>·</Joiner>
-          <SelectPart
-            id="mode"
-            title="Totals or rates"
-            value={board.mode}
-            options={boardModes()}
-            onChange={(mode) => update({ mode })}
-          />
-          <Part
-            id="count"
-            label="How counted"
-            words={countWords(board, tab.qualifier !== undefined && tab.qualifier !== null)}
-            width={300}
-          >
-            <div className="flex flex-col items-start gap-1.5">
-              {tab.qualifier && (
-                <CheckToggle
-                  on={board.qualifiedOnly}
-                  onChange={(qualifiedOnly) => update({ qualifiedOnly })}
-                  title={leaderboardQualifier()}
-                >
-                  Qualified only
-                </CheckToggle>
-              )}
-              <CheckToggle
-                on={board.shrunk ?? false}
-                onChange={(on) => update(shrunkPatch(on))}
-                title="Each rate with a measured prior pulled toward the league by it, so a small sample can rank. Hover a value for its raw figure."
-              >
-                Shrunk rates
-              </CheckToggle>
-              <CheckToggle
-                on={board.zScores ?? false}
-                onChange={(on) => update({ zScores: on })}
-                title={Z_SCORE_HELP}
-              >
-                Z-scores
-              </CheckToggle>
-            </div>
-          </Part>
-          {filters.length > 0 && <Joiner>where</Joiner>}
-          {filters.map((f, i) => {
-            const item = itemOf.get(conditionKey(f))
-            const text = words.filter(f)
-            return (
-              <ConditionPart
-                key={`${conditionId(f)}-${i}`}
-                text={text}
-                off={!isComplete(f) || Boolean(item?.reason)}
-                title={item?.reason ?? text}
-                onOpen={() => setFiltersOpen(true)}
-                onRemove={() => update({ filters: filters.filter((_, j) => j !== i) })}
-              />
-            )
-          })}
-          {/* T1701's Filters panel (D51), opened from "+ Condition" or a condition's words. */}
-          <FiltersControl
-            items={filterItems}
-            filters={filters}
-            byId={data.byId}
-            mode={board.mode}
-            seasons={query?.scope.seasons ?? []}
-            onChange={(next) => update({ filters: next })}
-            align="start"
-            open={filtersOpen}
-            onOpenChange={setFiltersOpen}
-            trigger={<AddCondition count={finished} />}
-          />
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <label className="flex h-7 w-[150px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
-            <Search className="size-3.5 shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setLimit(PAGE)
-              }}
-              placeholder={entity === 'player' ? 'Player' : 'Team'}
-              aria-label="Search"
-              className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
-            />
-          </label>
         </div>
       </div>
 

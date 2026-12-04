@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
-import type { StatsQuery, StatsResult, StatsSeason } from '@shared/stats/types'
+import type { StatsQuery, StatsResult, StatsSeason, StatsView } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 import { slow } from '../../fixtures/timeouts'
+import { createSessionStore, SessionContext } from '@/lib/stats/session'
+import { sessionFromPlace } from '@/lib/places'
+import { resetUndo, TOAST_MS } from '@/lib/undo'
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -178,7 +181,10 @@ beforeEach(() => {
   }))
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetUndo()
+})
 
 describe('the home', () => {
   it('shows eight boards, per game, and a leader', async () => {
@@ -547,6 +553,138 @@ describe('a view changed since it was opened (T1915)', () => {
       )
     )
     expect(await screen.findByText(/Undone: deleting “Rim protectors”/)).toBeTruthy()
+  })
+
+  it('deleting the view on screen leaves the board as it is, unsaved; Undo makes it the view again', async () => {
+    // The store as metis.db holds it: a deletion takes the view out, a save puts it back.
+    let saved: StatsView[] = [view]
+    let next = 5
+    vi.mocked(api.stats.views).mockImplementation(async () => saved)
+    vi.mocked(api.stats.deleteView).mockImplementation(async (_l, id) => {
+      saved = saved.filter((v) => v.id !== id)
+    })
+    vi.mocked(api.stats.saveView).mockImplementation(async (_l, name, b) => {
+      const v = { id: next++, name, board: b, updatedAt: 'u' }
+      saved = [...saved.filter((x) => x.name !== name), v]
+      return v
+    })
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rim protectors' }))
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    expect(document.querySelector('[data-view-state]')?.getAttribute('data-view-state')).toBe(
+      'saved'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Rim protectors' }))
+    // No view named, no "Edited" against nothing; the board stays as it was.
+    await waitFor(() => expect(document.querySelector('[data-view-state]')).toBeNull())
+    expect(screen.queryByText('Edited')).toBeNull()
+    expect(screen.getByRole('heading', { name: /center leaderboard/ })).toBeTruthy()
+    expect(lastQuery().transform).toBe('per36')
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    // Undo in the toast is a button, in the Tab order (Ctrl+Z takes the same step).
+    const undo = within(screen.getByRole('status')).getByRole('button', { name: /Undo/ })
+    expect(undo.tabIndex).toBe(0)
+    fireEvent.click(undo)
+    await waitFor(() =>
+      expect(document.querySelector('[data-view-state]')?.getAttribute('data-view-state')).toBe(
+        'saved'
+      )
+    )
+    expect(screen.getByTitle('The view “Rim protectors”')).toBeTruthy()
+  })
+
+  it('a kept place whose view is gone reopens the board as kept, unsaved, with no error', async () => {
+    vi.mocked(api.stats.views).mockResolvedValue([])
+    const store = createSessionStore()
+    store.screen = 'players'
+    store.sessions.set(
+      'nba',
+      sessionFromPlace({
+        screen: 'players',
+        scope: null,
+        player: null,
+        team: null,
+        game: null,
+        playerTab: 'overview',
+        teamTab: 'overview',
+        exploreTab: 'chart',
+        board,
+        view: 99
+      })
+    )
+    render(
+      <SessionContext.Provider value={store}>
+        <StatsApp
+          update={{ status: 'idle' }}
+          version="0.1.0"
+          onOpenUpdate={() => {}}
+          onToggleTheme={() => {}}
+        />
+      </SessionContext.Provider>
+    )
+    await screen.findByRole('heading', { name: /center leaderboard/ })
+    await waitFor(() => expect(lastQuery().transform).toBe('per36'))
+    expect(document.querySelector('[data-view-state]')).toBeNull()
+    expect(screen.queryByText('Edited')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Ctrl+Z and the toast (T1915)', () => {
+  const openBoard = async (): Promise<void> => {
+    renderApp()
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the full Assists board' }))
+    await screen.findByRole('heading', { name: /player playmaking leaderboard/ })
+  }
+  const live = (): HTMLElement => document.querySelector('[data-undo-live]') as HTMLElement
+
+  it('with nothing to undo does nothing and shows nothing', async () => {
+    await openBoard()
+    const calls = vi.mocked(api.stats.query).mock.calls.length
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(live().textContent).toBe('')
+    expect(vi.mocked(api.stats.query).mock.calls.length).toBe(calls)
+  })
+
+  it('does not undo the board under an open panel', async () => {
+    await openBoard()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Totals or rates' }), {
+      target: { value: 'raw' }
+    })
+    await waitFor(() => expect(lastQuery().transform).toBe('raw'))
+    await inPart('How counted')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(lastQuery().transform).toBe('raw')
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'How counted' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(lastQuery().transform).toBe('perGame'))
+  })
+
+  it('is announced in a live region always there, and stays while the pointer holds it', async () => {
+    await openBoard()
+    expect(live().getAttribute('aria-live')).toBe('polite')
+    fireEvent.click(await screen.findByRole('button', { name: /^Who: / }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Centers' }))
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(await within(live()).findByText(/Undone: the position Centers/)).toBeTruthy()
+    // Gone after TOAST_MS, unless the pointer or focus holds it.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.mouseEnter(live().querySelector('[data-undo-toast]')!)
+      vi.advanceTimersByTime(TOAST_MS + 100)
+      expect(live().textContent).toMatch(/Undone/)
+      fireEvent.mouseLeave(live().querySelector('[data-undo-toast]')!)
+      vi.advanceTimersByTime(TOAST_MS + 100)
+      await waitFor(() => expect(live().textContent).toBe(''))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
