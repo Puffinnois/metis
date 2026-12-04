@@ -191,8 +191,25 @@ export function appliesTo(info: MetricInfo, tab: TabDef): boolean {
   return info.entity === tab.entity && info.tier !== 'stored' && !GAMES.has(info.id)
 }
 
+/**
+ * `pickable`'s answers by catalogue, then by what they depend on (the tab's entity and sides): the
+ * board's tabs ask it for every category on every render, and each answer sorted the whole catalogue
+ * (T1909). A new catalogue (a rebuild, another league) is a new key, and the old one is let go.
+ */
+const picked = new WeakMap<readonly MetricInfo[], Map<string, MetricInfo[]>>()
+
 /** What the column picker offers on a tab: the tab's own end first for teams, then by family and label. */
 export function pickable(catalogue: readonly MetricInfo[], tab: TabDef): MetricInfo[] {
+  let byTab = picked.get(catalogue)
+  if (!byTab) picked.set(catalogue, (byTab = new Map()))
+  const key = `${tab.entity}|${tab.sides?.join(',') ?? ''}`
+  let list = byTab.get(key)
+  if (!list) byTab.set(key, (list = pickableOf(catalogue, tab)))
+  // A copy: a caller may sort or splice what it is given.
+  return list.slice()
+}
+
+function pickableOf(catalogue: readonly MetricInfo[], tab: TabDef): MetricInfo[] {
   const own = (m: MetricInfo): number =>
     tab.sides && m.side && !tab.sides.includes(m.side) ? 1 : 0
   // A metric the league on screen does not have is not offered, so no preset or sort lands on an empty
@@ -452,9 +469,14 @@ export function rankWithinTab(result: StatsResult, tab: TabDef): StatsResult {
       const v = ranked(r, c.id)
       if (v === null) continue
       const k = key(r.position, c.id)
-      pools.set(k, [...(pools.get(k) ?? []), v])
+      const pool = pools.get(k)
+      if (pool) pool.push(v)
+      else pools.set(k, [v])
     }
   }
+  // Each pool sorted once, so a value's place is two binary searches, not a pass over the pool for
+  // every cell: a 500-row rail drew in 40 ms the old way (T1909).
+  for (const pool of pools.values()) pool.sort((a, b) => a - b)
   const lower = new Map(result.columns.map((c) => [c.id, c.direction === 'lower']))
   return {
     ...result,
@@ -466,14 +488,40 @@ export function rankWithinTab(result: StatsResult, tab: TabDef): StatsResult {
           const pool = pools.get(key(r.position, id))
           if (x === null || !pool) return [id, { ...v, percentile: null, rank: null }]
           const down = lower.get(id) ?? false
-          const worse = pool.filter((y) => (down ? y > x : y < x)).length
-          const better = pool.filter((y) => (down ? y < x : y > x)).length
+          const below = firstAtLeast(pool, x)
+          const above = pool.length - firstAbove(pool, x)
+          const worse = down ? above : below
+          const better = down ? below : above
           const percentile = pool.length > 1 ? (100 * worse) / (pool.length - 1) : 0
           return [id, { ...v, percentile, rank: better + 1 }]
         })
       )
     }))
   }
+}
+
+/** In an ascending array, the index of the first value not below `x`: how many are below it. */
+function firstAtLeast(sorted: readonly number[], x: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (sorted[mid] < x) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/** In an ascending array, the index of the first value above `x`. */
+function firstAbove(sorted: readonly number[], x: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (sorted[mid] <= x) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 /** "Doncic" finds "Luka Dončić". */

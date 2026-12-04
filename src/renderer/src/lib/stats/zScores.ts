@@ -26,7 +26,9 @@ export function zScored(result: StatsResult): StatsResult {
     for (const [id, v] of Object.entries(r.values)) {
       if (v.percentile === null || v.value === null || v.z) continue
       const k = key(r.position, id)
-      pools.set(k, [...(pools.get(k) ?? []), v.value])
+      const pool = pools.get(k)
+      if (pool) pool.push(v.value)
+      else pools.set(k, [v.value])
     }
   }
   const stats = new Map<string, { mean: number; sd: number; n: number }>()
