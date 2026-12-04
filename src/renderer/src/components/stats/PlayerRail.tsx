@@ -328,6 +328,7 @@ export function PlayerRail({
                 ref={on ? selectedRef : undefined}
                 type="button"
                 aria-current={on ? 'true' : undefined}
+                data-link={rest['data-link']}
                 onPointerMove={rest.onPointerMove}
                 onPointerLeave={rest.onPointerLeave}
                 onPointerDown={(e) => {

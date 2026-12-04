@@ -2,8 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import {
+  linkData,
   linkRest,
   onLinkRest,
+  parseLinkData,
   REST_MS,
   useLinkRest,
   type LinkRest,
@@ -127,5 +129,17 @@ describe('the pointer resting on a link (T1909)', () => {
     vi.advanceTimersByTime(REST_MS)
     unmount()
     expect(heard.map((r) => r.phase)).toEqual(['rest', 'leave'])
+  })
+
+  it('marks the link with its target, in a form read back', () => {
+    render(<Link target={luka} />)
+    expect(screen.getByRole('button').getAttribute('data-link')).toBe('player:3945274:nba')
+    expect(parseLinkData(linkData(luka))).toEqual(luka)
+    expect(parseLinkData('game:401:wnba')).toEqual({ kind: 'game', id: '401', league: 'wnba' })
+    for (const bad of [null, '', 'player:1', 'coach:1:nba', 'player::nba', 'a:b:c:d'])
+      expect(parseLinkData(bad)).toBeNull()
+    cleanup()
+    render(<Link target={null} />)
+    expect(screen.getByRole('button').hasAttribute('data-link')).toBe(false)
   })
 })

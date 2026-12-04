@@ -134,10 +134,11 @@ export function LeaderTable({
   const nameLink = (
     id: string,
     open: () => void
-  ): React.ButtonHTMLAttributes<HTMLButtonElement> => {
+  ): React.ButtonHTMLAttributes<HTMLButtonElement> & { 'data-link'?: string } => {
     const rest = linkRest({ kind: board.entity, id, league: league ?? screenLeague })
     const press = onPress<HTMLButtonElement>(open, { stop: true })
     return {
+      'data-link': rest['data-link'],
       onPointerMove: rest.onPointerMove,
       onPointerLeave: rest.onPointerLeave,
       onPointerDown: (e) => {

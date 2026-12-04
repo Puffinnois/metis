@@ -22,6 +22,23 @@ export interface LinkTarget {
   league: LeagueId
 }
 
+const KINDS = new Set<LinkTarget['kind']>(['player', 'team', 'game'])
+
+/**
+ * A target in the stable string form a link's element carries as `data-link`: `kind:id:league`. The
+ * peek finds the link a focused row holds by it (T1913). Ids hold no colon.
+ */
+export const linkData = (t: LinkTarget): string => `${t.kind}:${t.id}:${t.league}`
+
+/** `linkData` read back; null for anything not in its form. */
+export function parseLinkData(text: string | null | undefined): LinkTarget | null {
+  const parts = text?.split(':') ?? []
+  if (parts.length !== 3 || !parts[1] || !parts[2]) return null
+  const [kind, id, league] = parts
+  if (!KINDS.has(kind as LinkTarget['kind'])) return null
+  return { kind: kind as LinkTarget['kind'], id, league: league as LeagueId }
+}
+
 /** How long the pointer stays on a link before it counts as resting there. */
 export const REST_MS = 150
 
@@ -108,6 +125,8 @@ if (typeof window !== 'undefined') {
 
 /** The handlers to spread on a link's element. */
 export interface LinkRestProps {
+  /** The target as `linkData` writes it; absent on a link that opens nothing. */
+  'data-link'?: string
   onPointerMove: (e: React.PointerEvent<HTMLElement>) => void
   onPointerLeave: (e: React.PointerEvent<HTMLElement>) => void
   onPointerDown: () => void
@@ -128,6 +147,7 @@ export function linkRest(target: LinkTarget | null): LinkRestProps {
   if (!target) return NONE
   const key = keyOf(target)
   return {
+    'data-link': linkData(target),
     onPointerMove: (e) => {
       // Touch has no resting pointer; a synthetic move (rows scrolled under a still pointer) has no
       // movement. Either way it is not the reader's own move.
