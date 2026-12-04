@@ -61,7 +61,10 @@ export function applyToRoot(
   root: HTMLElement = document.documentElement
 ): void {
   root.classList.toggle('dark', a.theme === 'dark')
+  // Only what changed is written: an attribute set on the root, even to the value it holds, can make
+  // the browser restyle the whole page, and at the start the preload has already set every one (T1909).
   for (const [name, value] of Object.entries(rootAttributes(a))) {
+    if (root.getAttribute(name) === value) continue
     if (value === null) root.removeAttribute(name)
     else root.setAttribute(name, value)
   }

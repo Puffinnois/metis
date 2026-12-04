@@ -99,6 +99,21 @@ describe('the appearance as applied (D58)', () => {
     expect(root.getAttribute('data-theme')).toBe('grey')
   })
 
+  it('writes only the marks that change, so the start does not restyle the page again (T1909)', () => {
+    const root = document.createElement('html')
+    const shown = resolveAppearance(chosen({ theme: 'dark', motion: 'reduced' }), light)
+    applyToRoot(shown, root)
+    const set = vi.spyOn(root, 'setAttribute')
+    const removed = vi.spyOn(root, 'removeAttribute')
+    applyToRoot(shown, root)
+    expect(set).not.toHaveBeenCalled()
+    expect(removed).not.toHaveBeenCalled()
+    applyToRoot(resolveAppearance(chosen({ theme: 'dark' }), light), root)
+    expect(set).not.toHaveBeenCalled()
+    expect(removed).toHaveBeenCalledWith('data-motion')
+    expect(root.getAttribute('data-theme')).toBe('dark')
+  })
+
   it('toggles from the theme as shown through Light, Grey and Dark, choosing it outright', () => {
     expect(toggledTheme(NOTHING_CHOSEN, darkReduced)).toBe('grey')
     expect(toggledTheme(chosen({ theme: 'light' }), light)).toBe('grey')

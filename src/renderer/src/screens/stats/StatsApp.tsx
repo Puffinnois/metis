@@ -430,9 +430,13 @@ export function StatsApp({
     const asked = focus !== null && focus.nonce === focused && appliedFocus.current !== focused
     if (asked) appliedFocus.current = focused
     const wanted = asked ? (focus.location.scroll ?? null) : null
+    const first = shownPage.current === null
     const changed = shownPage.current !== pageKey
     shownPage.current = pageKey
     if (!changed && !asked) return
+    // The first page shown opens at its top already: writing a scroll position would force the
+    // browser to lay the page out before its first paint, for nothing (T1909).
+    if (first && (!wanted || Object.keys(wanted).length === 0)) return
     const el = main.current
     if (!el) return
     // A restore still trying belongs to the page before: this page supersedes it.
