@@ -1,11 +1,23 @@
-import { useContext, useEffect, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState
+} from 'react'
 import { boardForMetric } from '@/lib/stats/categoryViews'
-import { StatsNav } from '@/components/stats/StatsNav'
+import { StatsNav, type ShellHistory } from '@/components/stats/StatsNav'
+import { Trail } from '@/components/stats/Trail'
 import { api } from '@/lib/api'
 import { TURN_ON, useLeague } from '@/lib/stats/league'
 import { useNoteScreen } from '@/lib/dev/noteContext'
 import { errorMessage } from '@/lib/format'
 import type { NavLocation } from '@/lib/navHistory'
+import { pageTitle } from '@/lib/pageLabel'
+import { PageTitleContext } from '@/lib/pageTitle'
+import { KEEP_AFTER_MS, placeHolds, type KeptPlace } from '@/lib/places'
 import type { BoardDef } from '@/lib/stats/boards'
 import type { ChartState } from '@/lib/stats/chart'
 import { compareWith, type CompareState } from '@/lib/stats/compare'
@@ -26,13 +38,14 @@ import {
   freshSession,
   keepSession,
   locationOf,
+  onScreenKey,
   SessionContext,
   sessionOf,
   showScreen
 } from '@/lib/stats/session'
-import { defaultTeam, defaultTeamQuery, type TeamTab } from '@/lib/stats/team'
+import { defaultTeam, defaultTeamQuery, teamIn, type TeamTab } from '@/lib/stats/team'
 import { trendsFor, type TrendsState } from '@/lib/stats/trends'
-import { useStatsData, useStatsQuery } from '@/lib/stats/useStats'
+import { usePlayerInfo, useStatsData, useStatsQuery } from '@/lib/stats/useStats'
 import { downloadOf, leagueHolds, useLeagueDownloads } from '@/lib/stats/downloads'
 import { StatsData } from '@/screens/stats/StatsData'
 import { FirstRunLeagues } from '@/components/stats/FirstRunLeagues'
@@ -50,8 +63,9 @@ import type { League, LeagueId } from '@shared/leagues'
 import type { UpdateState } from '@shared/types'
 
 /**
- * A page to open: Back, or a dev note's "Go there"; a new nonce opens it again. Its league is the one
- * on screen by the time it opens: Back to a page of the other league switches to it first.
+ * A page to open: Back, Forward, a page from Back's list, or a dev note's "Go there"; a new nonce opens
+ * it again. Its league is the one on screen by the time it opens: a page of the other league switches
+ * to it first. A page from the history comes with how it was left (its scope, tabs, board, scroll).
  */
 export interface StatsFocus {
   location: NavLocation
@@ -64,10 +78,14 @@ interface StatsAppProps {
   onOpenUpdate: () => void
   onToggleTheme: () => void
   focus?: StatsFocus | null
-  /** Every page shown, for Back. */
-  onLocation?: (location: NavLocation) => void
-  canGoBack?: boolean
-  onBack?: () => void
+  /** Every page shown, for the history; `replace` when it takes the place of the one before. */
+  onLocation?: (location: NavLocation, replace?: boolean) => void
+  /** Back, Forward, Back's list and the trail (T1914). */
+  history?: ShellHistory
+  /** A screen opened from the nav: the next page is reached from the nav, so it has no trail. */
+  onNavVia?: () => void
+  /** The page on screen was scrolled, for Back and Forward to come back to. */
+  onScrolled?: (scroll: Record<string, number>) => void
   /** The focus is open: the shell is built again for each league and must not open it twice. */
   onFocused?: () => void
   /** A page of any league, switching to it first: a career strip's row of the other league. */
@@ -94,6 +112,9 @@ function emptyScreenNote(status: StatsStatus | null, league: League): string {
   return `No stats yet: ${league.name} data has not been loaded.`
 }
 
+// Keys that are held, not pressed: one alone (a held Alt repeating) is no reader's key.
+const MODIFIER_KEYS = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
+
 /** The app's shell: the nav, the status of the stats database, and the screen. */
 export function StatsApp({
   update,
@@ -102,8 +123,9 @@ export function StatsApp({
   onToggleTheme,
   focus = null,
   onLocation,
-  canGoBack = false,
-  onBack,
+  history,
+  onNavVia,
+  onScrolled,
   onFocused,
   onOpenPage
 }: StatsAppProps): React.JSX.Element {
@@ -117,8 +139,14 @@ export function StatsApp({
   const [own] = useState(createSessionStore)
   const store = outer ?? own
   const [kept] = useState(() => sessionOf(store, league) ?? freshSession())
-  // The screen is the app's: a switch keeps it.
-  const [screen, setScreen] = useState<StatsScreen>(store.screen)
+  // The screen is the app's: a switch keeps it. A league started where it was left opens on its own
+  // kept screen the first time it is shown (D59).
+  const [screen, setScreen] = useState<StatsScreen>(
+    () => store.keptScreen.get(league) ?? store.screen
+  )
+  useEffect(() => {
+    store.keptScreen.delete(league)
+  }, [store, league])
   const [focused, setFocused] = useState<number | null>(null)
   // The player dashboard: the player chosen this session, else the league's leading scorer.
   const [player, setPlayer] = useState<string | null>(kept.player)
@@ -138,16 +166,28 @@ export function StatsApp({
   // seasons are read, so the type it falls back to is that season's own.
   const [askedSeason, setAskedSeason] = useState<number | null>(null)
   const [askedScope, setAskedScope] = useState<StatsScope | null>(null)
+  const [open, setOpen] = useState<LeaderboardOpen | null>(kept.open)
   if (focus && focus.nonce !== focused && focus.location.league === league) {
     setFocused(focus.nonce)
     setScreen(focus.location.screen)
     if (focus.location.player) setPlayer(focus.location.player.id)
     if (focus.location.team) setTeam(focus.location.team)
-    if (focus.location.game) setGames({ date: null, game: focus.location.game })
+    // Games with no game chosen is a page of its own (its default game): going back to it shows that
+    // again, rather than the game chosen since, which would be another page and break the history.
+    // Only the game changes: the day, the favourites filter and the officials stay as they are, and a
+    // game named is shown on its own day.
+    if (focus.location.screen === 'games' && (focus.location.game ?? null) !== games.game) {
+      const game = focus.location.game ?? null
+      setGames({ ...games, game, ...(game === null ? {} : { date: null }) })
+    }
     if (focus.location.season !== undefined) setAskedSeason(focus.location.season)
     if (focus.location.playerTab) setPlayerTab(focus.location.playerTab)
-    // Back to a page left by a move to another season or league: the scope it was left in.
+    // A page of the history: as it was left, its scope, tabs and board included (T1914).
     if (focus.location.scope) setAskedScope(focus.location.scope)
+    if (focus.location.teamTab) setTeamTab(focus.location.teamTab)
+    if (focus.location.exploreTab) setExploreTab(focus.location.exploreTab)
+    const board = focus.location.board
+    if (board) setOpen((o) => ({ board, selected: null, nonce: (o?.nonce ?? 0) + 1 }))
   }
   useEffect(() => {
     if (focus && focus.nonce === focused) onFocused?.()
@@ -169,7 +209,6 @@ export function StatsApp({
     setDataLeague(other)
     setScreen('data')
   }
-  const [open, setOpen] = useState<LeaderboardOpen | null>(kept.open)
   const [views, setViews] = useState<StatsView[]>([])
   const [viewsError, setViewsError] = useState<string | null>(null)
 
@@ -253,19 +292,322 @@ export function StatsApp({
   const locationPlayer = screen === 'player' ? shownPlayer : null
   const locationTeam = screen === 'team' ? shownTeam : null
   const locationGame = screen === 'games' ? games.game : null
-  // The scope goes with each page, so a page left by a move to another season or league can be shown
-  // again as it was; a change of scope alone is no new page (`lib/navHistory.ts`).
-  const scopeKey = JSON.stringify(scope)
+
+  // The leaderboard keeps its board itself, by screen; the shell hears when it changes, so the history
+  // and the kept place hold the board as it is on screen, its sort and filters included.
+  const [, boardChanged] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
-    onLocation?.({
+    const heard = (key: string): void => {
+      if (key.endsWith('|board')) boardChanged()
+    }
+    store.listeners.add(heard)
+    return () => {
+      store.listeners.delete(heard)
+    }
+  }, [store])
+  const boardEntity = screen === 'players' ? 'player' : screen === 'teams' ? 'team' : null
+  const ownBoard = boardEntity
+    ? (store.onScreen.get(onScreenKey(screen, league, 'board')) as
+        { nonce: number | null; board: LeaderboardBoard } | null | undefined)
+    : null
+  const openedBoard = open && open.board.entity === boardEntity ? open : null
+  // As the leaderboard picks it: its own while it is the one opened, else the one opened.
+  const boardOnScreen = boardEntity
+    ? ownBoard && ownBoard.nonce === (openedBoard?.nonce ?? null)
+      ? ownBoard.board
+      : (openedBoard?.board ?? null)
+    : null
+  const boardKey = boardOnScreen ? JSON.stringify(boardOnScreen) : null
+  // The last board seen, whichever screen is on show: the place keeps it (D59).
+  const [lastBoard, setLastBoard] = useState<string | null>(
+    kept.open ? JSON.stringify(kept.open.board) : null
+  )
+  if (boardKey !== null && boardKey !== lastBoard) setLastBoard(boardKey)
+
+  // What each page shows, in words, for the trail and Back's list; a player's and a game's from the page.
+  const [titles, setTitles] = useState<Record<string, string>>({})
+  const putTitle = useCallback((subject: string, title: string | null) => {
+    if (title !== null) setTitles((t) => (t[subject] === title ? t : { ...t, [subject]: title }))
+  }, [])
+  const title = pageTitle(
+    {
+      screen,
+      board: boardOnScreen ?? undefined,
+      exploreTab,
+      player: locationPlayer === null ? null : { id: locationPlayer, position: null },
+      team: locationTeam,
+      game: locationGame
+    },
+    {
+      byId: data.byId,
+      teamName: (id) => (data.seasons.length ? teamIn(data.seasons, scope.season, id).name : null),
+      titles
+    }
+  )
+
+  // The page goes to the history with how it is shown: its scope, tab and board. A change of any of
+  // those alone is no new page (`lib/navHistory.ts`). Reported before paint, so a page's place in
+  // the history is set before anything on it can be scrolled.
+  const scopeKey = JSON.stringify(scope)
+  const tabOnScreen =
+    screen === 'player'
+      ? { playerTab }
+      : screen === 'team'
+        ? { teamTab }
+        : screen === 'explore'
+          ? { exploreTab }
+          : {}
+  const tabKey = JSON.stringify(tabOnScreen)
+  const pageKey = JSON.stringify([league, screen, locationPlayer, locationTeam, locationGame])
+  // A league started where it was left (D59) is checked once its seasons are read, in render, so a
+  // place that no longer holds is never painted.
+  const [restoring, setRestoring] = useState(() => store.restored.has(league))
+  // A fallback to the home takes the restored page's place in the history (counted, so each is used once).
+  const [fellBack, setFellBack] = useState(0)
+  const reportedFallback = useRef(0)
+  const main = useRef<HTMLElement | null>(null)
+  const settling = useRef(false)
+  const shownPage = useRef<string | null>(null)
+  const appliedFocus = useRef<number | null>(null)
+  const restoreRun = useRef<(() => void) | null>(null)
+  const settleFrame = useRef(0)
+  useLayoutEffect(() => {
+    const replace = fellBack !== reportedFallback.current
+    reportedFallback.current = fellBack
+    const location: NavLocation = {
       ...locationOf(league, screen, {
         player: locationPlayer,
         team: locationTeam,
         game: locationGame
       }),
-      scope: JSON.parse(scopeKey) as StatsScope
-    })
-  }, [league, screen, locationPlayer, locationTeam, locationGame, scopeKey, onLocation])
+      // Said outright, so Games with no game chosen stays that page in the history.
+      game: locationGame,
+      scope: JSON.parse(scopeKey) as StatsScope,
+      ...(JSON.parse(tabKey) as Partial<NavLocation>),
+      ...(boardKey === null ? {} : { board: JSON.parse(boardKey) as LeaderboardBoard }),
+      title
+    }
+    if (replace) onLocation?.(location, true)
+    else onLocation?.(location)
+  }, [
+    league,
+    screen,
+    locationPlayer,
+    locationTeam,
+    locationGame,
+    scopeKey,
+    tabKey,
+    boardKey,
+    title,
+    onLocation,
+    fellBack
+  ])
+
+  // Another page opens at its top, in every panel that keeps its own scroll; a page of the history
+  // (Back, Forward, the list) where it was left, even when it is the same page as the one on screen.
+  // The scrolls the change itself causes (a shorter page clamping) are not the reader's, so not kept.
+  useLayoutEffect(() => {
+    const asked = focus !== null && focus.nonce === focused && appliedFocus.current !== focused
+    if (asked) appliedFocus.current = focused
+    const wanted = asked ? (focus.location.scroll ?? null) : null
+    const changed = shownPage.current !== pageKey
+    shownPage.current = pageKey
+    if (!changed && !asked) return
+    const el = main.current
+    if (!el) return
+    // A restore still trying belongs to the page before: this page supersedes it.
+    restoreRun.current?.()
+    restoreRun.current = null
+    // So does a page opened at its top a moment ago, still waiting to end its settling: left to run,
+    // it would start keeping scrolls in the middle of this one's restore.
+    cancelAnimationFrame(settleFrame.current)
+    settling.current = true
+    const panels = (): HTMLElement[] => [
+      el,
+      ...el.querySelectorAll<HTMLElement>('[data-keep-scroll]')
+    ]
+    if (!wanted || Object.keys(wanted).length === 0) {
+      for (const panel of panels()) panel.scrollTop = 0
+      settleFrame.current = requestAnimationFrame(() => {
+        settleFrame.current = requestAnimationFrame(() => (settling.current = false))
+      })
+      return
+    }
+    for (const panel of panels()) {
+      const name = panel === el ? 'main' : (panel.dataset.keepScroll ?? '')
+      if (!(name in wanted)) panel.scrollTop = 0
+    }
+    // The page's rows arrive with its reads: try each frame until each panel is tall enough to be
+    // scrolled there, for at most two seconds, and stop if the reader scrolls first. Meanwhile each
+    // panel goes as near as it can, so a page now shorter than it was ends at its nearest point (the
+    // top, when it has nothing to scroll), never at the offset of the page before. A key held down
+    // alone (the Alt of Alt+Left, repeating) is no scroll of the reader's.
+    const left = new Map(Object.entries(wanted))
+    const until = performance.now() + 2000
+    let frame = 0
+    const stop = (): void => {
+      cancelAnimationFrame(frame)
+      settling.current = false
+      el.removeEventListener('wheel', stop)
+      el.removeEventListener('pointerdown', stop)
+      window.removeEventListener('keydown', onKey)
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (!MODIFIER_KEYS.has(e.key)) stop()
+    }
+    const step = (): void => {
+      for (const [name, top] of [...left]) {
+        const target =
+          name === 'main' ? el : el.querySelector<HTMLElement>(`[data-keep-scroll="${name}"]`)
+        if (!target) continue
+        const room = Math.max(0, target.scrollHeight - target.clientHeight)
+        target.scrollTop = Math.min(top, room)
+        if (room >= top) left.delete(name)
+      }
+      if (left.size === 0 || performance.now() > until) return stop()
+      frame = requestAnimationFrame(step)
+    }
+    el.addEventListener('wheel', stop, { passive: true })
+    el.addEventListener('pointerdown', stop)
+    window.addEventListener('keydown', onKey)
+    // Kept outside the effect's cleanup: the focus clearing a moment later re-runs this effect, and
+    // must not cancel the restore it started.
+    restoreRun.current = stop
+    step()
+  }, [pageKey, focus, focused])
+  useEffect(
+    () => () => {
+      restoreRun.current?.()
+      cancelAnimationFrame(settleFrame.current)
+    },
+    []
+  )
+
+  // The reader's scrolling, kept with the page: the page itself and any panel marked to keep its own.
+  useEffect(() => {
+    const el = main.current
+    if (!el || !onScrolled) return
+    const onScroll = (e: Event): void => {
+      if (settling.current) return
+      const t = e.target
+      if (t === el) onScrolled({ main: el.scrollTop })
+      else if (t instanceof HTMLElement && t.dataset.keepScroll) {
+        onScrolled({ [t.dataset.keepScroll]: t.scrollTop })
+      }
+    }
+    el.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => el.removeEventListener('scroll', onScroll, { capture: true })
+  }, [onScrolled])
+
+  // Where the league was left, kept in metis.db for the next launch (D59): written a moment after the
+  // last change, never on a scroll, and never waited on; a write that fails is logged, nothing shown.
+  // A change still waiting is written at once when the shell goes (a league switch) or the page does
+  // (the window closing), so the last change before either is kept.
+  const place: KeptPlace = {
+    screen,
+    scope: chosen,
+    player,
+    team,
+    game: games.game,
+    playerTab,
+    teamTab,
+    exploreTab,
+    board: lastBoard === null ? null : (JSON.parse(lastBoard) as LeaderboardBoard)
+  }
+  const placeKey = JSON.stringify(place)
+  // The place as restored, while it could not be checked (the league's data unreadable for now): kept
+  // as it was in metis.db until the reader changes something, so a passing error never overwrites it.
+  const [untouched, setUntouched] = useState<string | null>(null)
+  const waiting = useRef<{ league: LeagueId; place: KeptPlace } | null>(null)
+  const flush = useCallback((now: boolean) => {
+    const w = waiting.current
+    if (!w) return
+    waiting.current = null
+    if (now) {
+      if (!api.places.keepNow(w.league, w.place))
+        console.warn('places: where the league was left was not kept')
+      return
+    }
+    void Promise.resolve()
+      .then(() => api.places.keep(w.league, w.place))
+      .catch((err: unknown) => console.warn('places: where the league was left was not kept', err))
+  }, [])
+  useEffect(() => {
+    if (!restoring) store.restored.delete(league)
+  }, [restoring, store, league])
+  useEffect(() => {
+    // A restored place is written only once it is known to hold, so a fallback is what is kept.
+    if (restoring || placeKey === untouched) return
+    waiting.current = { league, place: JSON.parse(placeKey) as KeptPlace }
+    const timer = setTimeout(() => flush(false), KEEP_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [league, placeKey, restoring, untouched, flush])
+  useEffect(() => {
+    const onHide = (): void => flush(true)
+    window.addEventListener('pagehide', onHide)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      flush(false)
+    }
+  }, [flush])
+
+  // A league started where it was left: once its seasons are read, a place that can no longer be shown
+  // (its season or season type no longer held, its team or player gone) gives way to the league's
+  // home, no error. Only a settled answer is judged: while the league's data cannot be read (an
+  // error, a file being replaced or built) the place stays on screen, and kept as it was, until it
+  // can. What is judged is the place restored, never one the reader has moved to since (a screen
+  // clicked while it loads, a page opened in another season): a move ends the restore, and the
+  // reader's own place is kept from then on.
+  const [restoredPlace] = useState(() =>
+    restoring
+      ? { screen, scope: kept.chosen, team: kept.team, player: kept.player, board: kept.open }
+      : null
+  )
+  const restoredPlayer = usePlayerInfo(
+    restoring && restoredPlace?.screen === 'player' ? restoredPlace.player : null,
+    data.version
+  )
+  // The catalogue comes with the seasons: read, the seasons are an answer, even an empty one.
+  const seasonsRead = data.version !== null && data.byId.size > 0
+  if (restoring && restoredPlace) {
+    const moved =
+      screen !== restoredPlace.screen ||
+      team !== restoredPlace.team ||
+      player !== restoredPlace.player ||
+      askedSeason !== null ||
+      askedScope !== null ||
+      (chosen !== null && JSON.stringify(chosen) !== JSON.stringify(restoredPlace.scope))
+    if (moved) {
+      setRestoring(false)
+    } else if (seasonsRead && data.seasons.length === 0) {
+      // A file built with no season in it: nothing to show the place in. The home, and the place
+      // left in metis.db as it was for a later launch with seasons.
+      setRestoring(false)
+      setChosen(null)
+      setScreen('home')
+      setFellBack((n) => n + 1)
+      setUntouched(JSON.stringify({ ...place, screen: 'home', scope: null }))
+    } else if (seasonsRead && !restoredPlayer.loading) {
+      setRestoring(false)
+      const gone =
+        restoredPlace.screen === 'player' &&
+        restoredPlace.player !== null &&
+        restoredPlayer.error === null &&
+        restoredPlayer.value === null
+      if (!placeHolds(restoredPlace, data.seasons, gone)) {
+        setChosen(null)
+        setScreen('home')
+        setFellBack((n) => n + 1)
+      }
+    }
+  }
+  // A board kept by another build is read as this one reads a saved view's, once the catalogue is
+  // read, whether the restore was judged or the reader moved first.
+  const [boardRead, setBoardRead] = useState(() => restoredPlace?.board == null)
+  if (!boardRead && data.byId.size > 0) {
+    setBoardRead(true)
+    setOpen((o) => (o ? { ...o, board: normalizeBoard(o.board, data.byId) } : o))
+  }
 
   useNoteScreen(screen)
 
@@ -342,143 +684,149 @@ export function StatsApp({
   const teamBoard = screen === 'teams'
   return (
     <SessionContext.Provider value={store}>
-      <div className="flex h-full flex-col bg-paper text-fg">
-        <FirstRunLeagues />
-        <StatsNav
-          current={screen}
-          onNavigate={setScreen}
-          canGoBack={canGoBack}
-          onBack={onBack}
-          status={data.status}
-          update={update}
-          version={version}
-          onOpenUpdate={onOpenUpdate}
-          onToggleTheme={onToggleTheme}
-          onOpenPage={onOpenPage}
-        />
-        <main className="flex min-h-0 flex-1 flex-col overflow-auto">
-          {unavailable || error ? (
-            <div className="py-20 text-center text-[13px] text-bad">
-              {error ?? 'The stats database could not be opened on this computer.'}
-            </div>
-          ) : screen === 'data' ? (
-            // Every league's data, where a league is turned on: it opens whatever the league holds.
-            <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
-          ) : noData !== null ? (
-            empty
-          ) : !ready ? (
-            empty
-          ) : screen === 'home' ? (
-            <StatsHome
-              data={data}
-              scope={scope}
-              onScope={setChosen}
-              views={views}
-              onOpenBoard={openFromHome}
-              onOpenView={openView}
-            />
-          ) : screen === 'player' ? (
-            shownPlayer !== null ? (
-              <StatsPlayer
+      <PageTitleContext.Provider value={putTitle}>
+        <div className="flex h-full flex-col bg-paper text-fg">
+          <FirstRunLeagues />
+          <StatsNav
+            current={screen}
+            onNavigate={(to) => {
+              // The screen already on show is no new page, so says nothing of how the next is reached.
+              if (to !== screen) onNavVia?.()
+              setScreen(to)
+            }}
+            history={history}
+            status={data.status}
+            update={update}
+            version={version}
+            onOpenUpdate={onOpenUpdate}
+            onToggleTheme={onToggleTheme}
+            onOpenPage={onOpenPage}
+          />
+          <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
+            {!restoring && history?.from && <Trail from={history.from} />}
+            {unavailable || error ? (
+              <div className="py-20 text-center text-[13px] text-bad">
+                {error ?? 'The stats database could not be opened on this computer.'}
+              </div>
+            ) : screen === 'data' ? (
+              // Every league's data, where a league is turned on: it opens whatever the league holds.
+              <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
+            ) : noData !== null ? (
+              empty
+            ) : !ready ? (
+              empty
+            ) : screen === 'home' ? (
+              <StatsHome
                 data={data}
                 scope={scope}
                 onScope={setChosen}
-                player={shownPlayer}
-                onPlayer={setPlayer}
-                tab={playerTab}
-                onTab={setPlayerTab}
+                views={views}
+                onOpenBoard={openFromHome}
+                onOpenView={openView}
+              />
+            ) : screen === 'player' ? (
+              shownPlayer !== null ? (
+                <StatsPlayer
+                  data={data}
+                  scope={scope}
+                  onScope={setChosen}
+                  player={shownPlayer}
+                  onPlayer={setPlayer}
+                  tab={playerTab}
+                  onTab={setPlayerTab}
+                  onOpenTeam={openTeam}
+                  onOpenGame={openGame}
+                  onOpenLeaderboard={() => setScreen('players')}
+                  onCompare={openCompare}
+                  onTrend={(metric) => openTrends({ entity: 'player', id: shownPlayer }, metric)}
+                  onOpenData={openData}
+                  onOpenPage={onOpenPage}
+                />
+              ) : (
+                <div className="py-20 text-center text-[13px] text-fg-3">
+                  {leaders.error ?? (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
+                </div>
+              )
+            ) : screen === 'team' ? (
+              shownTeam !== null ? (
+                <StatsTeam
+                  data={data}
+                  scope={scope}
+                  onScope={setChosen}
+                  team={shownTeam}
+                  onTeam={setTeam}
+                  tab={teamTab}
+                  onTab={setTeamTab}
+                  onOpenLeaderboard={() => setScreen('teams')}
+                  onOpenPlayer={openPlayer}
+                  onOpenGame={openGame}
+                  onCompare={openCompare}
+                  onTrend={(metric) => openTrends({ entity: 'team', id: shownTeam }, metric)}
+                />
+              ) : (
+                <div className="py-20 text-center text-[13px] text-fg-3">
+                  {bestTeam.error ?? 'Loading…'}
+                </div>
+              )
+            ) : screen === 'games' ? (
+              <StatsGames
+                data={data}
+                scope={scope}
+                onScope={setChosen}
+                state={games}
+                onState={setGames}
                 onOpenTeam={openTeam}
-                onOpenGame={openGame}
-                onOpenLeaderboard={() => setScreen('players')}
-                onCompare={openCompare}
-                onTrend={(metric) => openTrends({ entity: 'player', id: shownPlayer }, metric)}
-                onOpenData={openData}
-                onOpenPage={onOpenPage}
+                onOpenPlayer={openPlayer}
               />
-            ) : (
-              <div className="py-20 text-center text-[13px] text-fg-3">
-                {leaders.error ?? (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
-              </div>
-            )
-          ) : screen === 'team' ? (
-            shownTeam !== null ? (
-              <StatsTeam
+            ) : screen === 'favourites' ? (
+              <StatsFavourites
+                league={league}
+                through={data.status?.through?.date ?? null}
+                onOpenPage={onOpenPage}
+                onOpenData={openData}
+              />
+            ) : screen === 'standings' ? (
+              <StatsStandings data={data} scope={scope} onScope={setChosen} onOpenTeam={openTeam} />
+            ) : playerBoard || teamBoard ? (
+              <StatsLeaderboard
+                key={playerBoard ? 'player' : 'team'}
+                entity={playerBoard ? 'player' : 'team'}
                 data={data}
                 scope={scope}
                 onScope={setChosen}
-                team={shownTeam}
-                onTeam={setTeam}
-                tab={teamTab}
-                onTab={setTeamTab}
-                onOpenLeaderboard={() => setScreen('teams')}
-                onOpenPlayer={openPlayer}
-                onOpenGame={openGame}
-                onCompare={openCompare}
-                onTrend={(metric) => openTrends({ entity: 'team', id: shownTeam }, metric)}
+                open={open}
+                views={views}
+                onSaveView={saveView}
+                onDeleteView={deleteView}
+                onOpenView={openView}
+                onOpenRow={playerBoard ? openPlayer : openTeam}
               />
+            ) : screen === 'explore' ? (
+              <StatsExplore
+                data={data}
+                scope={scope}
+                onScope={setChosen}
+                tab={exploreTab}
+                onTab={setExploreTab}
+                chart={chart}
+                onChart={setChart}
+                compare={compare}
+                onCompare={setCompare}
+                trends={trends}
+                onTrends={setTrends}
+                trendsFallback={lastShown}
+                openCompare={openCompare}
+                onOpenPlayer={openPlayer}
+                onOpenTeam={openTeam}
+              />
+            ) : screen === 'glossary' ? (
+              <StatsGlossary catalogue={data.catalogue} />
             ) : (
-              <div className="py-20 text-center text-[13px] text-fg-3">
-                {bestTeam.error ?? 'Loading…'}
-              </div>
-            )
-          ) : screen === 'games' ? (
-            <StatsGames
-              data={data}
-              scope={scope}
-              onScope={setChosen}
-              state={games}
-              onState={setGames}
-              onOpenTeam={openTeam}
-              onOpenPlayer={openPlayer}
-            />
-          ) : screen === 'favourites' ? (
-            <StatsFavourites
-              league={league}
-              through={data.status?.through?.date ?? null}
-              onOpenPage={onOpenPage}
-              onOpenData={openData}
-            />
-          ) : screen === 'standings' ? (
-            <StatsStandings data={data} scope={scope} onScope={setChosen} onOpenTeam={openTeam} />
-          ) : playerBoard || teamBoard ? (
-            <StatsLeaderboard
-              key={playerBoard ? 'player' : 'team'}
-              entity={playerBoard ? 'player' : 'team'}
-              data={data}
-              scope={scope}
-              onScope={setChosen}
-              open={open}
-              views={views}
-              onSaveView={saveView}
-              onDeleteView={deleteView}
-              onOpenView={openView}
-              onOpenRow={playerBoard ? openPlayer : openTeam}
-            />
-          ) : screen === 'explore' ? (
-            <StatsExplore
-              data={data}
-              scope={scope}
-              onScope={setChosen}
-              tab={exploreTab}
-              onTab={setExploreTab}
-              chart={chart}
-              onChart={setChart}
-              compare={compare}
-              onCompare={setCompare}
-              trends={trends}
-              onTrends={setTrends}
-              trendsFallback={lastShown}
-              openCompare={openCompare}
-              onOpenPlayer={openPlayer}
-              onOpenTeam={openTeam}
-            />
-          ) : screen === 'glossary' ? (
-            <StatsGlossary catalogue={data.catalogue} />
-          ) : (
-            empty
-          )}
-        </main>
-      </div>
+              empty
+            )}
+          </main>
+        </div>
+      </PageTitleContext.Provider>
     </SessionContext.Provider>
   )
 }
