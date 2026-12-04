@@ -19,6 +19,8 @@ import {
 } from './scope'
 import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
 import { belowSample } from './pageTheme'
+// Step 2 of T1913: T1909's `@/lib/linkRest`.
+import type { LinkTarget } from './linkRestStandIn'
 
 /**
  * The peek (T1913, D59): a card on a player's or a team's name with the season line in the scope on
@@ -27,17 +29,42 @@ import { belowSample } from './pageTheme'
  * new statistic: every figure here is on the page the card opens.
  */
 
-/** What a name carries to its card. */
+/** A card's subject, from the link it opens on (`peekTargetOf`). */
 export interface PeekTarget {
   entity: 'player' | 'team'
   id: string
+  /** The link's text, shown until the reads give the name. */
   name: string
   /** The season the name belongs to where it is not the screen's (a box score's game). */
   season?: number
 }
 
-/** The pointer must rest this long on a name, still, for its card to open: passing over opens nothing. */
-export const REST_MS = 300
+/**
+ * The card a link stands for: a player's or a team's of the league on screen (a game has none, nor a
+ * link into another league). Its season is the nearest `data-season` around it (a box score's game),
+ * else the screen's; its name is the link's text until the reads give it.
+ */
+export function peekTargetOf(
+  link: LinkTarget,
+  element: HTMLElement,
+  league: string
+): PeekTarget | null {
+  if (link.kind === 'game' || link.league !== league) return null
+  const season = Number(element.closest<HTMLElement>('[data-season]')?.dataset.season)
+  return {
+    entity: link.kind,
+    id: link.id,
+    name: element.textContent?.trim() ?? '',
+    ...(Number.isFinite(season) && season > 0 ? { season } : {})
+  }
+}
+
+/**
+ * The card opens this long after the link's own rest (T1909's `REST_MS`, 150 ms): 300 ms in all from
+ * the pointer settling on a name, the canvas card's figure. The page is read ahead at the link's rest,
+ * so by the time the card opens its reads are in.
+ */
+export const CARD_AFTER_REST_MS = 150
 /** The time to travel from the name into its card (or back) before leaving closes it. */
 export const LEAVE_MS = 180
 

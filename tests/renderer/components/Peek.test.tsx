@@ -2,14 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { api } from '@/lib/api'
-import { PeekKeys, PeekName, PeekProvider, type PeekActions } from '@/components/stats/Peek'
+import { PeekKeys, PeekProvider, type PeekActions } from '@/components/stats/Peek'
+import { RestingName } from '@/components/stats/PeekStandIn'
+import { peekTargetOf } from '@/lib/stats/peek'
+import type { LinkTarget } from '@/lib/stats/linkRestStandIn'
 import { OVERVIEW_SECTION } from '@/lib/stats/player'
 import type { StatsQuery, StatsResult, StatsSeason } from '@shared/stats/types'
 import type { StatsData } from '@/lib/stats/useStats'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
 vi.mock('@/lib/api', () => ({
-  api: { stats: { query: vi.fn(), games: vi.fn() } }
+  api: { stats: { query: vi.fn(), games: vi.fn(), player: vi.fn() } }
 }))
 
 const CATALOGUE = catalogueFixture()
@@ -82,36 +85,39 @@ function actions(over: Partial<PeekActions> = {}): PeekActions {
   }
 }
 
-const TARGET = { entity: 'player' as const, id: '203999', name: 'Nikola Jokić' }
+const JOKIC: LinkTarget = { kind: 'player', id: '203999', league: 'nba' }
+const MURRAY: LinkTarget = { kind: 'player', id: '2', league: 'nba' }
 
 function draw(
   a: PeekActions = actions(),
-  onRow = vi.fn()
-): { row: HTMLElement; name: HTMLElement; onRow: typeof onRow } {
+  onRow = vi.fn(),
+  second: LinkTarget = MURRAY
+): { row: HTMLElement; name: HTMLElement; other: HTMLElement; onRow: typeof onRow } {
   render(
     <PeekProvider actions={a}>
       <PeekKeys>
-        <div role="table">
+        <div role="table" data-season="2025">
           <button type="button" role="row" onClick={onRow}>
-            <PeekName target={TARGET}>Nikola Jokić</PeekName>
+            <RestingName target={JOKIC}>Nikola Jokić</RestingName>
           </button>
           <button type="button" role="row">
-            Next row
+            <RestingName target={second}>Jamal Murray</RestingName>
           </button>
         </div>
       </PeekKeys>
     </PeekProvider>
   )
-  const row = screen.getAllByRole('row')[0]
-  const name = row.querySelector<HTMLElement>('[data-peek]') as HTMLElement
-  return { row, name, onRow }
+  const [row, next] = screen.getAllByRole('row')
+  const name = row.querySelector<HTMLElement>('[data-link]') as HTMLElement
+  const other = next.querySelector<HTMLElement>('[data-link]') as HTMLElement
+  return { row, name, other, onRow }
 }
 
 const card = (): HTMLElement | null => document.querySelector('[data-peek-card]')
 
-/** A real move of the pointer over an element: the window hears it first, as in the app. */
-function moveOver(el: HTMLElement, x: number, y: number): void {
-  fireEvent.pointerMove(el, { clientX: x, clientY: y, pointerType: 'mouse' })
+/** The reader's own move onto a link. */
+function moveOver(el: HTMLElement): void {
+  fireEvent.pointerMove(el, { clientX: 10, clientY: 10, movementX: 2, pointerType: 'mouse' })
 }
 
 beforeEach(() => {
@@ -125,6 +131,10 @@ beforeEach(() => {
   )
   vi.mocked(api.stats.query).mockImplementation(async (_l, q) => answer(q))
   vi.mocked(api.stats.games).mockResolvedValue([])
+  // The player's name as the league writes it, as the player page reads it.
+  vi.mocked(api.stats.player).mockImplementation(
+    async (_l, id) => ({ id, name: id === '2' ? 'Jamal Murray' : 'Nikola Jokić' }) as never
+  )
 })
 
 afterEach(() => {
@@ -174,10 +184,10 @@ describe('the peek opens on Space and never steals the focus', () => {
 })
 
 describe('the peek opens on a rest, not a pass', () => {
-  it('opens once the pointer rests on the name', () => {
+  it('opens 300 ms after the pointer settles on the name: the link’s rest, then the card’s own', () => {
     vi.useFakeTimers()
     const { name } = draw()
-    moveOver(name, 10, 10)
+    moveOver(name)
     act(() => vi.advanceTimersByTime(299))
     expect(card()).toBeNull()
     act(() => vi.advanceTimersByTime(2))
@@ -187,7 +197,7 @@ describe('the peek opens on a rest, not a pass', () => {
   it('opens nothing when the pointer passes over the name', () => {
     vi.useFakeTimers()
     const { name } = draw()
-    moveOver(name, 10, 10)
+    moveOver(name)
     act(() => vi.advanceTimersByTime(120))
     fireEvent.pointerLeave(name)
     act(() => vi.advanceTimersByTime(600))
@@ -197,7 +207,7 @@ describe('the peek opens on a rest, not a pass', () => {
   it('opens nothing from J, K or the arrows, even under a resting pointer', () => {
     vi.useFakeTimers()
     const { name, row } = draw()
-    moveOver(name, 10, 10)
+    moveOver(name)
     fireEvent.keyDown(row, { key: 'j' })
     act(() => vi.advanceTimersByTime(600))
     expect(card()).toBeNull()
@@ -206,14 +216,42 @@ describe('the peek opens on a rest, not a pass', () => {
     expect(card()).toBeNull()
   })
 
-  it('opens nothing for a list moved under a still pointer', () => {
+  it('lets a second name replace the card, never two', () => {
+    vi.useFakeTimers()
+    const { name, other } = draw()
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()?.getAttribute('aria-label')).toBe('Nikola Jokić, 2024-25')
+    fireEvent.pointerLeave(name)
+    moveOver(other)
+    act(() => vi.advanceTimersByTime(300))
+    expect(document.querySelectorAll('[data-peek-card]')).toHaveLength(1)
+    expect(card()?.getAttribute('aria-label')).toBe('Jamal Murray, 2024-25')
+  })
+
+  it('closes, without an error, when its name leaves the page', async () => {
     vi.useFakeTimers()
     const { name } = draw()
-    moveOver(name, 10, 10)
-    fireEvent.pointerLeave(name)
+    moveOver(name)
+    act(() => vi.advanceTimersByTime(300))
+    expect(card()).not.toBeNull()
+    // The observer hears the removal in a microtask.
+    await act(async () => {
+      name.closest('[role=row]')?.remove()
+      await Promise.resolve()
+    })
+    expect(card()).toBeNull()
+  })
+
+  it('opens no card for a game, nor for a link into another league', () => {
+    vi.useFakeTimers()
+    const { other } = draw(actions(), vi.fn(), { kind: 'game', id: 'g1', league: 'nba' })
+    moveOver(other)
     act(() => vi.advanceTimersByTime(600))
-    // The row arrives under the pointer by a scroll: the event comes with no move.
-    moveOver(name, 10, 10)
+    expect(card()).toBeNull()
+    cleanup()
+    const drawn = draw(actions(), vi.fn(), { kind: 'player', id: '9', league: 'wnba' })
+    moveOver(drawn.other)
     act(() => vi.advanceTimersByTime(600))
     expect(card()).toBeNull()
   })
@@ -221,7 +259,7 @@ describe('the peek opens on a rest, not a pass', () => {
   it('closes on leaving, unless the pointer goes into the card', () => {
     vi.useFakeTimers()
     const { name } = draw()
-    moveOver(name, 10, 10)
+    moveOver(name)
     act(() => vi.advanceTimersByTime(300))
     fireEvent.pointerLeave(name)
     fireEvent.pointerEnter(card()!)
@@ -256,5 +294,24 @@ describe('the card’s actions', () => {
     fireEvent.click(screen.getByRole('button', { name: /In Compare/ }))
     expect(a.openCompare).toHaveBeenCalledWith({ entity: 'player', id: '203999' })
     expect(a.addCompare).not.toHaveBeenCalled()
+  })
+})
+
+describe('peekTargetOf', () => {
+  it('takes the season from the nearest data-season and the name from the link', () => {
+    const box = document.createElement('section')
+    box.dataset.season = '2019'
+    const link = document.createElement('span')
+    link.textContent = ' Nikola Jokić '
+    box.append(link)
+    expect(peekTargetOf(JOKIC, link, 'nba')).toEqual({
+      entity: 'player',
+      id: '203999',
+      name: 'Nikola Jokić',
+      season: 2019
+    })
+    expect(peekTargetOf(JOKIC, document.createElement('span'), 'nba')?.season).toBeUndefined()
+    expect(peekTargetOf({ ...JOKIC, kind: 'game' }, link, 'nba')).toBeNull()
+    expect(peekTargetOf(JOKIC, link, 'wnba')).toBeNull()
   })
 })

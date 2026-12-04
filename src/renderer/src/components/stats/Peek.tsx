@@ -8,6 +8,7 @@ import { TeamPage } from '@/components/stats/PageHero'
 import { EmptyTrack, GlanceBar } from '@/components/stats/StatLines'
 import { belowSample, pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import {
+  CARD_AFTER_REST_MS,
   LEAVE_MS,
   peekKey,
   peekLineQuery,
@@ -15,32 +16,36 @@ import {
   peekScope,
   peekSelfQuery,
   peekSummary,
+  peekTargetOf,
   peekTeamQuery,
   playerBars,
   playerPeek,
-  REST_MS,
   scopeWords,
   teamPeek,
   type PeekTarget,
   type PeekView
 } from '@/lib/stats/peek'
+// Step 2 of T1913: these come from T1909's `@/lib/linkRest`, and the stand-in goes.
+import { linkOf, onLinkRest, REST_MS, type LinkTarget } from '@/lib/stats/linkRestStandIn'
 import { PeekContext, usePeek, type PeekApi } from '@/lib/stats/usePeek'
 import { useLeague } from '@/lib/stats/league'
 import type { StatsScope } from '@/lib/stats/scope'
 import { gamesInScope, OVERVIEW_METRICS, teamGames } from '@/lib/stats/team'
-import { useSeasonGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
+import { usePlayerInfo, useSeasonGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import type { StatLine } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
 import { cn } from '@/lib/utils'
 
 /**
- * The peek (T1913, D59). One provider per stats screen holds the one card; a name asks for it with
- * `usePeek().show(target, anchor)`, the one entry point, which T1909's "the pointer rests on a link"
- * calls once it exists. Until then `PeekName` is the box score's own rest on a name.
+ * The peek (T1913, D59). One provider per stats screen holds the one card. It hears every rest and
+ * leave on a link (`onLinkRest`, T1909's piece) and opens on its own longer rest, counted from the
+ * link's; Space on a focused row opens it through `usePeek().toggle`; `usePeek().show(target,
+ * element)` is the entry point for anything else.
  *
  * A peek never steals: the card opens on a rest or on Space, never from J, K or the arrows; focus stays
  * where it was unless the reader Tabs into the card; Escape closes it and gives focus back; it sits
- * beside its row, never over it, inside the window.
+ * beside its row, never over it, inside the window; a second name replaces it; and it closes when its
+ * name leaves the page (a re-sort, a league switch, a row scrolled out of a virtual list).
  */
 
 export interface PeekActions {
@@ -63,9 +68,6 @@ interface Shown {
   via: 'pointer' | 'key'
 }
 
-/** The names a row holds, for Space to find the one its card is for. */
-const targets = new WeakMap<Element, PeekTarget>()
-
 const same = (a: PeekTarget, b: PeekTarget): boolean =>
   a.entity === b.entity && a.id === b.id && a.season === b.season
 
@@ -81,6 +83,12 @@ function nextFocusable(from: Element, card: Element | null): HTMLElement | null 
   return at >= 0 ? (all[at + 1] ?? null) : null
 }
 
+type Timer = { current: ReturnType<typeof setTimeout> | null }
+const stop = (t: Timer): void => {
+  if (t.current !== null) clearTimeout(t.current)
+  t.current = null
+}
+
 export function PeekProvider({
   actions,
   children
@@ -88,91 +96,113 @@ export function PeekProvider({
   actions: PeekActions
   children: React.ReactNode
 }): React.JSX.Element {
+  const league = useLeague().id
   const [shown, setShown] = useState<Shown | null>(null)
-  const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingFor = useRef<HTMLElement | null>(null)
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const point = useRef<{ x: number; y: number; moved: boolean }>({ x: -1, y: -1, moved: false })
-  const stop = (t: { current: ReturnType<typeof setTimeout> | null }): void => {
-    if (t.current !== null) clearTimeout(t.current)
-    t.current = null
-  }
   const shownRef = useRef<Shown | null>(null)
+  const leagueRef = useRef(league)
+  // When a key last moved through a list: a rest whose wait it fell in is not the reader's pointer.
+  const keyedAt = useRef(-Infinity)
   useEffect(() => {
     shownRef.current = shown
+    leagueRef.current = league
   })
 
-  const api = useMemo<PeekApi>(
-    () => ({
-      show: (target, anchor, via = 'pointer') => {
-        stop(rest)
-        stop(leaving)
-        setShown({ target, anchor, via, origin: document.activeElement })
-      },
-      arm: (target, anchor) => {
-        stop(leaving)
-        stop(rest)
-        const open = shownRef.current
-        if (open && same(open.target, target)) return
-        rest.current = setTimeout(() => {
-          rest.current = null
-          if (anchor.isConnected) {
-            setShown({ target, anchor, via: 'pointer', origin: document.activeElement })
-          }
-        }, REST_MS)
-      },
-      leave: () => {
-        stop(rest)
-        stop(leaving)
-        leaving.current = setTimeout(() => {
-          leaving.current = null
-          // A card opened from the keyboard stays until Escape or the focus leaves its row.
-          setShown((s) => (s?.via === 'pointer' ? null : s))
-        }, LEAVE_MS)
-      },
-      toggle: (target, anchor) => {
-        stop(rest)
-        stop(leaving)
-        setShown((s) =>
-          s && same(s.target, target)
-            ? null
-            : { target, anchor, via: 'key', origin: document.activeElement }
-        )
+  const api = useMemo<PeekApi>(() => {
+    const open = (link: LinkTarget, element: HTMLElement, via: Shown['via']): void => {
+      stop(pending)
+      stop(leaving)
+      const target = peekTargetOf(link, element, leagueRef.current)
+      if (!target || !element.isConnected) return
+      setShown({ target, anchor: element, via, origin: document.activeElement })
+    }
+    return {
+      show: (link, element, via = 'pointer') => open(link, element, via),
+      toggle: (link, element) => {
+        const target = peekTargetOf(link, element, leagueRef.current)
+        const now = shownRef.current
+        if (now && target && same(now.target, target)) {
+          stop(pending)
+          setShown(null)
+        } else open(link, element, 'key')
       },
       close: () => {
-        stop(rest)
+        stop(pending)
         stop(leaving)
         setShown(null)
-      },
-      moved: () => point.current.moved,
-      isOpenFor: (target) => !!shownRef.current && same(shownRef.current.target, target)
-    }),
+      }
+    }
+  }, [])
+
+  // The pointer leaving the name or the card: a short grace to cross from one to the other.
+  const leave = useMemo(
+    () => (): void => {
+      stop(leaving)
+      leaving.current = setTimeout(() => {
+        leaving.current = null
+        // A card opened from the keyboard stays until Escape or the focus leaves its row.
+        setShown((s) => (s?.via === 'pointer' ? null : s))
+      }, LEAVE_MS)
+    },
     []
   )
+  const stay = useMemo(() => (): void => stop(leaving), [])
 
-  // The pointer's real moves, read before any name hears the event: a list scrolled by J, K or the
-  // wheel under a still pointer sends boundary events with no move, and opens nothing.
+  // Every rest on a link: the card opens on its own longer rest, counted from the link's; leaving the
+  // link first opens nothing. By then the page has been read ahead (T1909), so the card reads at once.
+  useEffect(
+    () =>
+      onLinkRest(({ phase, target, element }) => {
+        if (phase === 'rest') {
+          stop(leaving)
+          stop(pending)
+          if (performance.now() - keyedAt.current < REST_MS + 50) return
+          const now = shownRef.current
+          const asked = peekTargetOf(target, element, leagueRef.current)
+          if (!asked || (now && now.anchor === element && same(now.target, asked))) return
+          pendingFor.current = element
+          pending.current = setTimeout(() => {
+            pending.current = null
+            api.show(target, element, 'pointer')
+          }, CARD_AFTER_REST_MS)
+        } else {
+          if (pendingFor.current === element) stop(pending)
+          if (shownRef.current?.anchor === element && shownRef.current.via === 'pointer') leave()
+        }
+      }),
+    [api, leave]
+  )
+
+  // A key that moves through a list cancels a waiting card and shuts one the pointer opened.
   useEffect(() => {
-    const onMove = (e: PointerEvent): void => {
-      const p = point.current
-      p.moved = e.clientX !== p.x || e.clientY !== p.y
-      p.x = e.clientX
-      p.y = e.clientY
-    }
-    // A key that moves through a list cancels a rest and shuts a card the pointer opened.
     const onKey = (e: KeyboardEvent): void => {
       if (peekKey(e) !== 'move') return
-      stop(rest)
+      keyedAt.current = performance.now()
+      stop(pending)
       if (shownRef.current?.via === 'pointer') setShown(null)
     }
-    window.addEventListener('pointermove', onMove, { capture: true })
     window.addEventListener('keydown', onKey, { capture: true })
     return () => {
-      window.removeEventListener('pointermove', onMove, { capture: true })
       window.removeEventListener('keydown', onKey, { capture: true })
-      stop(rest)
+      stop(pending)
       stop(leaving)
     }
   }, [])
+
+  // The name gone from the page under the card (a re-sort, a league switch, a virtual row): it closes.
+  const anchor = shown?.anchor ?? null
+  useEffect(() => {
+    if (!anchor) return
+    const check = (): void => {
+      if (!anchor.isConnected) setShown(null)
+    }
+    const watch = new MutationObserver(check)
+    watch.observe(document.body, { childList: true, subtree: true })
+    check()
+    return () => watch.disconnect()
+  }, [anchor])
 
   return (
     <PeekContext.Provider value={api}>
@@ -183,6 +213,8 @@ export function PeekProvider({
           shown={shown}
           actions={actions}
           api={api}
+          stay={stay}
+          leave={leave}
         />
       )}
     </PeekContext.Provider>
@@ -190,53 +222,18 @@ export function PeekProvider({
 }
 
 /**
- * A name that opens its card when the pointer rests on it, still, for `REST_MS`. The box score's own
- * (step 1 of T1913); T1909's rest on a link takes its place in step 2. Outside a provider it is the
- * name alone.
- */
-export function PeekName({
-  target,
-  children,
-  className
-}: {
-  target: PeekTarget
-  children: React.ReactNode
-  className?: string
-}): React.JSX.Element {
-  const peek = usePeek()
-  const ref = useRef<HTMLSpanElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (el) targets.set(el, target)
-  })
-  return (
-    <span
-      ref={ref}
-      data-peek={`${target.entity}:${target.id}`}
-      className={cn('min-w-0', className)}
-      onPointerMove={(e) => {
-        if (!peek || e.pointerType === 'touch' || !peek.moved() || !ref.current) return
-        peek.arm(target, ref.current)
-      }}
-      onPointerLeave={() => peek?.leave()}
-    >
-      {children}
-    </span>
-  )
-}
-
-/**
- * Space on a focused row inside this area opens the card for the name the row holds (`PeekName`), and
- * keeps the row's own Space (a button's click) from opening the page. Every other key is the row's.
+ * Space on a focused row inside this area opens the card for the link the row is or holds
+ * (`data-link`), and keeps the row's own Space (a button's click) from opening the page. Every other
+ * key is the row's.
  */
 export function PeekKeys({ children }: { children: React.ReactNode }): React.JSX.Element {
   const peek = usePeek()
   const handled = useRef(false)
-  const nameIn = (el: EventTarget | null): HTMLElement | null => {
+  const linkIn = (el: EventTarget | null): HTMLElement | null => {
     if (!(el instanceof HTMLElement) || el.matches('input, textarea, select, [contenteditable]')) {
       return null
     }
-    return el.matches('[data-peek]') ? el : el.querySelector<HTMLElement>('[data-peek]')
+    return el.matches('[data-link]') ? el : el.querySelector<HTMLElement>('[data-link]')
   }
   return (
     <div
@@ -244,13 +241,13 @@ export function PeekKeys({ children }: { children: React.ReactNode }): React.JSX
       onKeyDownCapture={(e) => {
         handled.current = false
         if (!peek || peekKey(e) !== 'toggle') return
-        const name = nameIn(e.target)
-        const target = name ? targets.get(name) : undefined
-        if (!name || !target) return
+        const element = linkIn(e.target)
+        const link = linkOf(element?.dataset.link)
+        if (!element || !link || link.kind === 'game') return
         e.preventDefault()
         e.stopPropagation()
         handled.current = true
-        peek.toggle(target, name)
+        peek.toggle(link, element)
       }}
       onKeyUpCapture={(e) => {
         // A button clicks on Space's release: held back where the press opened the card.
@@ -275,11 +272,15 @@ function anchorRect(anchor: HTMLElement): DOMRect {
 function PeekCard({
   shown,
   actions,
-  api
+  api,
+  stay,
+  leave
 }: {
   shown: Shown
   actions: PeekActions
   api: PeekApi
+  stay: () => void
+  leave: () => void
 }): React.JSX.Element {
   const { target, anchor, origin, via } = shown
   const { data } = actions
@@ -353,8 +354,8 @@ function PeekCard({
           onPointerDownOutside={(e) => {
             if (anchor.contains(e.target as Node)) e.preventDefault()
           }}
-          onPointerEnter={() => via === 'pointer' && api.arm(target, anchor)}
-          onPointerLeave={() => api.leave()}
+          onPointerEnter={stay}
+          onPointerLeave={() => via === 'pointer' && leave()}
           className="z-50 w-[320px] max-w-[calc(100vw-16px)] outline-none"
         >
           {target.entity === 'player' ? (
@@ -397,6 +398,9 @@ function PlayerCard({
   const self = useStatsQuery(peekSelfQuery(target.id, scope), data.version, FRESH)
   const me = self.result?.rows.find((r) => r.id === target.id) ?? null
   const position = me?.position ?? null
+  // The name as the league writes it: the link's text stands in until it is read.
+  const info = usePlayerInfo(target.id, data.version)
+  const name = info.value?.name ?? me?.name ?? target.name
   const pool = useStatsQuery(me ? peekPoolQuery(position, scope) : null, data.version, FRESH)
   const inPool = !!pool.result?.rows.some((r) => r.id === target.id)
   const bars = playerBars(position, data.byId)
@@ -422,12 +426,13 @@ function PlayerCard({
         <PlayerHeadshot
           league={league}
           playerId={target.id}
-          name={target.name}
+          name={name}
           size={44}
           color={colours.primary}
         />
       }
       target={target}
+      name={name}
       words={words}
       view={view}
       actions={actions}
@@ -469,6 +474,7 @@ function TeamCard({
     error: all.error ?? pool.error
   })
   const colours = pairOf(team)
+  const name = team?.name ?? target.name
   return (
     <CardFrame
       colours={colours}
@@ -486,6 +492,7 @@ function TeamCard({
         />
       }
       target={target}
+      name={name}
       words={words}
       view={view}
       actions={actions}
@@ -508,6 +515,7 @@ function CardFrame({
   colours,
   picture,
   target,
+  name,
   words,
   view,
   actions,
@@ -517,6 +525,7 @@ function CardFrame({
   colours: ReturnType<typeof pairOf>
   picture: React.ReactNode
   target: PeekTarget
+  name: string
   words: string
   view: PeekView
   actions: PeekActions
@@ -536,8 +545,8 @@ function CardFrame({
           {picture}
         </div>
         <div className="relative flex min-w-0 flex-col gap-0.5">
-          <span className="lg-display truncate text-[17px] leading-tight" title={target.name}>
-            {target.name}
+          <span className="lg-display truncate text-[17px] leading-tight" title={name}>
+            {name}
           </span>
           <span className="page-hero-sub truncate text-[11.5px] leading-tight">
             {[view.kicker, words].filter(Boolean).join(' · ')}
@@ -586,7 +595,7 @@ function CardFrame({
         {view.note && <p className="m-0 text-[11.5px] leading-snug text-fg-3">{view.note}</p>}
         <div className="flex items-center gap-1.5 pt-0.5">
           <span className="flex size-[30px] items-center justify-center rounded-[7px] shadow-[0_0_0_1px_var(--line)]">
-            <FavouriteStar kind={target.entity} id={target.id} name={target.name} size="sm" />
+            <FavouriteStar kind={target.entity} id={target.id} name={name} size="sm" />
           </span>
           <button
             type="button"
@@ -612,7 +621,7 @@ function CardFrame({
         </div>
         {/* What a screen reader hears when the card opens from the keyboard: the same facts. */}
         <span className="sr-only" role="status">
-          {reading ? '' : peekSummary(target.name, words, view)}
+          {reading ? '' : peekSummary(name, words, view)}
         </span>
       </div>
     </TeamPage>

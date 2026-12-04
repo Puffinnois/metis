@@ -2,7 +2,8 @@ import { GameFlowChart } from '@/components/stats/GameFlowChart'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { RowLogo } from '@/components/stats/RowLogo'
-import { PeekKeys, PeekName } from '@/components/stats/Peek'
+import { PeekKeys } from '@/components/stats/Peek'
+import { RestingName } from '@/components/stats/PeekStandIn'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CheckToggle, StatsSelect } from '@/components/stats/controls'
@@ -1076,11 +1077,11 @@ function Box({
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
         <PlayerHeadshot league={league} playerId={r.id} name={r.name} size={26} />
-        <PeekName target={{ entity: 'player', id: r.id, name: r.name, season }}>
+        <RestingName target={{ kind: 'player', id: r.id, league }}>
           <FavouriteName kind="player" id={r.id}>
             {r.name}
           </FavouriteName>
-        </PeekName>
+        </RestingName>
         {r.position && (
           <span className="shrink-0 font-mono text-[10.5px] font-normal text-fg-3">
             {r.position}
@@ -1111,7 +1112,12 @@ function Box({
   return (
     // Space on a row, or on the team's name, opens the name's card (D59).
     <PeekKeys>
-      <section className="flex flex-col gap-2" aria-label={`${side.code} box score`}>
+      <section
+        className="flex flex-col gap-2"
+        aria-label={`${side.code} box score`}
+        // The game's season, which a name's card reads (T1913).
+        data-season={season}
+      >
         <div
           style={vars as React.CSSProperties}
           data-box-head=""
@@ -1124,11 +1130,11 @@ function Box({
               onClick={() => side.id && onOpenTeam(side.id)}
               className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
             >
-              <PeekName target={{ entity: 'team', id: side.id, name: side.name, season }}>
+              <RestingName target={{ kind: 'team', id: side.id, league }}>
                 <FavouriteName kind="team" id={side.id}>
                   {side.name}
                 </FavouriteName>
-              </PeekName>
+              </RestingName>
             </button>
           ) : (
             <span className="lg-display text-[17px] leading-none">{side.name}</span>
