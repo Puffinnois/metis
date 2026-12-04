@@ -72,11 +72,28 @@ const merge = (results: StatsResult[]): StatsResult | null =>
       }
     : null
 
+/**
+ * Sections read with `keep`, by their key (league, ids, data version, season), so a screen opened
+ * again shows what was read at once and reads nothing (D58: what was read is kept for the way back).
+ * A refresh changes the data version, and so the key. The last few only.
+ */
+const kept = new Map<string, SectionData>()
+const KEEP = 8
+
+/** Empties the kept sections: for tests. */
+export function forgetKeptSections(): void {
+  kept.clear()
+}
+
 export function useFavouritesSection(
   league: LeagueId,
   favourites: readonly Favourite[],
   enabled: boolean,
-  version: number
+  version: number | string | null,
+  /** The season to read; the latest where omitted or not held (the Favourites page reads the latest). */
+  seasonWanted?: number,
+  /** Keep the answer for the next time the same section is asked for (the home's row). */
+  keep = false
 ): SectionData {
   const [held, setHeld] = useState<{ key: string; data: SectionData } | null>(null)
   const players = useMemo(
@@ -87,9 +104,10 @@ export function useFavouritesSection(
     () => favourites.filter((f) => f.kind === 'team').map((f) => f.id),
     [favourites]
   )
-  const key = `${league}|${players.join(',')}|${teams.join(',')}|${version}`
+  const key = `${league}|${players.join(',')}|${teams.join(',')}|${version}|${seasonWanted ?? ''}`
+  const fromKept = keep ? kept.get(key) : undefined
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || fromKept) return
     let alive = true
     const started = performance.now()
     void (async () => {
@@ -99,7 +117,7 @@ export function useFavouritesSection(
           api.stats.seasons(league),
           api.stats.catalogue(league)
         ])
-        const season = seasons[0] ?? null
+        const season = seasons.find((x) => x.season === seasonWanted) ?? seasons[0] ?? null
         if (!season) {
           if (alive)
             setHeld({
@@ -127,23 +145,26 @@ export function useFavouritesSection(
         const playerLogs = gameLines(merge(p), byGame, 'player')
         const teamLogs = gameLines(merge(t), byGame, 'team')
         if (!alive) return
-        setHeld({
-          key,
-          data: {
-            league,
-            status: 'ready',
-            error: null,
-            season,
-            through: status.through?.date ?? null,
-            games,
-            byGame,
-            players: playerLogs,
-            teams: teamLogs,
-            days: favouriteDays(playerLogs, teams, games),
-            known,
-            ms: Math.round(performance.now() - started)
-          }
-        })
+        const data: SectionData = {
+          league,
+          status: 'ready',
+          error: null,
+          season,
+          through: status.through?.date ?? null,
+          games,
+          byGame,
+          players: playerLogs,
+          teams: teamLogs,
+          days: favouriteDays(playerLogs, teams, games),
+          known,
+          ms: Math.round(performance.now() - started)
+        }
+        if (keep) {
+          kept.delete(key)
+          kept.set(key, data)
+          if (kept.size > KEEP) kept.delete(kept.keys().next().value!)
+        }
+        setHeld({ key, data })
       } catch (err) {
         if (alive) {
           setHeld({ key, data: { ...empty(league), status: 'error', error: errorMessage(err) } })
@@ -153,11 +174,11 @@ export function useFavouritesSection(
     return () => {
       alive = false
     }
-    // `key` holds the league, the ids and the version.
+    // `key` holds the league, the ids, the version and the season asked for.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, enabled])
   // A read for other ids or another league shows as loading until it answers.
-  return held && held.key === key ? held.data : empty(league)
+  return held && held.key === key ? held.data : (fromKept ?? empty(league))
 }
 
 /** The top scorer of each favourite team's game on the day, read once the day is known. */

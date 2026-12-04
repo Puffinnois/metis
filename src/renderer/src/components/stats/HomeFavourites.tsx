@@ -1,0 +1,390 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Star } from 'lucide-react'
+import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { useAppearance } from '@/lib/appearance'
+import type { NavLocation } from '@/lib/navHistory'
+import { fitTeamVars, usePageGrounds } from '@/lib/pageGrounds'
+import { useFavourites } from '@/lib/stats/favourites'
+import { gameWords, sectionSeason } from '@/lib/stats/favouritesPage'
+import { useFavouritesSection, type SectionData } from '@/lib/stats/favouritesSection'
+import { pairOf } from '@/lib/stats/gameTheme'
+import { playerCard, teamCard } from '@/lib/stats/homeFavourites'
+import { fmtDate } from '@/lib/stats/ratingHistory'
+import { teamTheme } from '@/lib/teamTheme'
+import { cn } from '@/lib/utils'
+import { resolveAppearance } from '@shared/appearance'
+import type { Favourite } from '@shared/favourites'
+import { leagueOf, type LeagueId } from '@shared/leagues'
+import type { StatsGame } from '@shared/stats/types'
+
+/** The cards the row shows; the rest are one step away on the Favourites page. */
+export const ROW_MAX = 8
+
+const linkClass = 'min-w-0 cursor-pointer truncate text-left hover:underline'
+
+/**
+ * The home's row of the reader's favourites of the league (T1912): each team's last game, record and
+ * next game, each player's last game line, every name and game one step from its page. Its reads start
+ * after the home's first frame and run beside the boards' (each read its own connection in the worker),
+ * so the boards never wait on it; the cards keep their room while they load, so nothing moves.
+ */
+export function HomeFavourites({
+  league,
+  season,
+  version,
+  onOpenPage
+}: {
+  league: LeagueId
+  season: number
+  version: string | null
+  onOpenPage?: (to: NavLocation) => void
+}): React.JSX.Element | null {
+  const { all, ready } = useFavourites()
+  const mine = useMemo(() => {
+    const here = all[league] ?? []
+    return [...here.filter((f) => f.kind === 'team'), ...here.filter((f) => f.kind === 'player')]
+  }, [all, league])
+  // After the first frame, so the boards are painted before the row asks for anything.
+  const [painted, setPainted] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => setPainted(true), 0)
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
+  const shown = mine.slice(0, ROW_MAX)
+  const section = useFavouritesSection(
+    league,
+    shown,
+    painted && shown.length > 0,
+    version,
+    season,
+    true
+  )
+  useEffect(() => {
+    if (section.status === 'ready' && shown.length) performance.mark('home-favourites-ready')
+  }, [section.status, shown.length])
+  if (!ready) return null
+  const name = leagueOf(league).name
+  const open = (to: NavLocation): void => onOpenPage?.(to)
+  if (mine.length === 0) {
+    return (
+      <p
+        data-home-favourites="empty"
+        className="m-0 flex items-center gap-1.5 px-8 pt-4 text-[13px] text-fg-2"
+      >
+        No {name} favourites yet. Star a team with
+        <Star aria-label="the star" className="size-3.5 text-fg-3" strokeWidth={2} />
+        beside its name, on any board or page, to follow it here.
+      </p>
+    )
+  }
+  const latest = section.through !== null && section.season?.season === season
+  return (
+    <section
+      aria-label="Your favourites"
+      data-home-favourites={section.status}
+      className="flex flex-col gap-2.5 px-8 pt-[18px]"
+    >
+      <div className="flex items-baseline gap-3">
+        <h2 className="lg-display m-0 leading-none" style={{ fontSize: 'var(--lg-h2)' }}>
+          Yours
+        </h2>
+        <span className="text-[12px] text-fg-3">
+          {section.status !== 'ready' || !section.season
+            ? 'Last games'
+            : latest
+              ? `Last games · data through ${fmtDate(section.through!)}`
+              : `Last games of ${sectionSeason(league, section.season.season)}`}
+        </span>
+        <button
+          type="button"
+          onClick={() => open({ league, screen: 'favourites', team: null, player: null })}
+          className="ml-auto cursor-pointer text-[12px] font-semibold whitespace-nowrap text-[var(--lg-second-ink)] hover:underline"
+        >
+          {mine.length > ROW_MAX ? `All ${mine.length} favourites →` : 'All favourites →'}
+        </button>
+      </div>
+      {section.status === 'error' ? (
+        <p className="m-0 text-[12.5px] text-bad">
+          Your favourites could not be read: {section.error}
+        </p>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(250px,100%),1fr))] gap-3">
+          {shown.map((f) =>
+            section.status !== 'ready' ? (
+              <Placeholder key={`${f.kind}:${f.id}`} />
+            ) : f.kind === 'team' ? (
+              <TeamCard key={`t:${f.id}`} fav={f} section={section} open={open} />
+            ) : (
+              <PlayerCard key={`p:${f.id}`} fav={f} section={section} open={open} />
+            )
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** The card's room while its reads are under way: the same height, so the boards below do not move. */
+function Placeholder(): React.JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      data-home-fav-placeholder=""
+      className="flex h-[92px] items-center gap-3 rounded-[var(--lg-radius)] border border-line bg-panel px-4"
+    >
+      <div className="size-11 flex-none animate-pulse rounded-full bg-panel-2" />
+      <div className="flex flex-1 flex-col gap-2">
+        <div className="h-2.5 w-2/3 animate-pulse rounded bg-panel-2" />
+        <div className="h-2.5 w-1/2 animate-pulse rounded bg-panel-2" />
+      </div>
+    </div>
+  )
+}
+
+/** A team's colours as the screens draw them (teamTheme), its marks fitted again to this page. */
+function useTeamVars(section: SectionData, teamId: string | null): Record<string, string> {
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const grounds = usePageGrounds()
+  const team = teamId ? section.season?.teams.find((t) => t.id === teamId) : undefined
+  return useMemo(() => {
+    const vars = teamTheme(pairOf(team), section.league, applied.theme, applied.intensity).vars
+    return fitTeamVars(
+      { '--team': vars['--team'], '--team-ink': vars['--team-ink'] },
+      grounds,
+      applied.theme === 'dark'
+    )
+  }, [team, section.league, applied.theme, applied.intensity, grounds])
+}
+
+function Shell({
+  kind,
+  fav,
+  vars,
+  picture,
+  onOpen,
+  children
+}: {
+  kind: 'team' | 'player'
+  fav: Favourite
+  vars: Record<string, string>
+  picture: React.ReactNode
+  onOpen: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <article
+      aria-label={fav.name}
+      data-home-fav={kind}
+      style={vars as React.CSSProperties}
+      className="relative flex h-[92px] items-center gap-3 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel py-2.5 pr-3 pl-4"
+    >
+      {/* The team's colour, as a mark: fitted to 3:1 on the panel. */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 w-1"
+        style={{ background: 'var(--team)' }}
+      />
+      {picture}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <FavouriteStar kind={kind} id={fav.id} name={fav.name} />
+          <button
+            type="button"
+            onClick={onOpen}
+            title={kind === 'player' ? `Open ${fav.name}’s page` : `Open the ${fav.name}`}
+            className={cn(linkClass, 'text-[15px] leading-tight')}
+            style={{
+              fontFamily: 'var(--lg-name-font)',
+              fontWeight: 'var(--lg-name-weight)',
+              textTransform: 'var(--lg-name-case)' as React.CSSProperties['textTransform']
+            }}
+          >
+            {fav.name}
+          </button>
+        </span>
+        {children}
+      </div>
+    </article>
+  )
+}
+
+/** A game as one press: "W 118–104 vs DEN" and its day, opening the game. */
+function GameLink({
+  game,
+  words,
+  open,
+  league
+}: {
+  game: StatsGame
+  words: string
+  open: (to: NavLocation) => void
+  league: LeagueId
+}): React.JSX.Element {
+  const result = words.startsWith('W ') ? 'W' : words.startsWith('L ') ? 'L' : null
+  return (
+    <button
+      type="button"
+      title={`Open this game, ${fmtDate(game.date)}`}
+      data-open-game={game.id}
+      onClick={() =>
+        open({
+          league,
+          screen: 'games',
+          team: null,
+          player: null,
+          game: game.id,
+          season: game.season
+        })
+      }
+      className="inline-flex h-[22px] max-w-full cursor-pointer items-center gap-1 rounded-[var(--lg-pill)] bg-panel-2 px-2 text-[12px] font-semibold whitespace-nowrap hover:bg-hover"
+    >
+      {result && (
+        <span className={cn('font-extrabold', result === 'W' ? 'text-good' : 'text-bad')}>
+          {result}
+        </span>
+      )}
+      <span className="truncate font-mono">{result ? words.slice(2) : words}</span>
+    </button>
+  )
+}
+
+function TeamCard({
+  fav,
+  section,
+  open
+}: {
+  fav: Favourite
+  section: SectionData
+  open: (to: NavLocation) => void
+}): React.JSX.Element {
+  const vars = useTeamVars(section, fav.id)
+  const team = section.season?.teams.find((t) => t.id === fav.id)
+  const c = teamCard(fav.id, section.games, section.through)
+  const label = section.season ? sectionSeason(section.league, section.season.season) : ''
+  return (
+    <Shell
+      kind="team"
+      fav={fav}
+      vars={vars}
+      onOpen={() =>
+        open({
+          league: section.league,
+          screen: 'team',
+          team: fav.id,
+          player: null,
+          season: section.season?.season
+        })
+      }
+      picture={
+        <span className="flex size-11 flex-none items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_var(--line)]">
+          <TeamLogo
+            league={section.league}
+            teamId={fav.id}
+            name={fav.name}
+            code={team?.code ?? null}
+            size={32}
+            decorative
+          />
+        </span>
+      }
+    >
+      {c.last && c.lastWords ? (
+        <span className="flex min-w-0 items-center gap-2">
+          <GameLink game={c.last} words={c.lastWords} open={open} league={section.league} />
+          <span className="text-[12px] whitespace-nowrap text-fg-2" data-record="">
+            {c.record}
+          </span>
+        </span>
+      ) : (
+        <span className="text-[12px] text-fg-2">No game played in {label}</span>
+      )}
+      <span className="truncate text-[12px] text-fg-2" data-next="">
+        {c.nextWords ? `Next: ${c.nextWords}` : 'No next game on the schedule'}
+      </span>
+    </Shell>
+  )
+}
+
+function PlayerCard({
+  fav,
+  section,
+  open
+}: {
+  fav: Favourite
+  section: SectionData
+  open: (to: NavLocation) => void
+}): React.JSX.Element {
+  const c = playerCard(section.players.get(fav.id) ?? [], section.games, section.through)
+  const teamId = c.kind === 'none' ? null : c.team
+  const vars = useTeamVars(section, teamId)
+  const team = teamId ? section.season?.teams.find((t) => t.id === teamId) : undefined
+  const label = section.season ? sectionSeason(section.league, section.season.season) : ''
+  return (
+    <Shell
+      kind="player"
+      fav={fav}
+      vars={vars}
+      onOpen={() =>
+        open({
+          league: section.league,
+          screen: 'player',
+          team: null,
+          player: { id: fav.id, position: null },
+          season: section.season?.season
+        })
+      }
+      picture={
+        <PlayerHeadshot
+          league={section.league}
+          playerId={fav.id}
+          name={fav.name}
+          size={44}
+          badge={
+            teamId ? (
+              <TeamLogo
+                league={section.league}
+                teamId={teamId}
+                name={team?.name ?? ''}
+                code={team?.code ?? null}
+                size={18}
+                tile
+                decorative
+              />
+            ) : undefined
+          }
+        />
+      }
+    >
+      {c.kind === 'none' ? (
+        <span className="text-[12px] text-fg-2">No game in {label}</span>
+      ) : (
+        <>
+          <span className="truncate font-mono text-[12.5px] font-semibold" data-line="">
+            {c.kind === 'played'
+              ? c.line
+              : c.kind === 'nobox'
+                ? 'No box score for this game'
+                : `Did not play${c.reason ? ` · ${c.reason}` : ''}`}
+          </span>
+          <span className="flex min-w-0">
+            <GameLink
+              game={c.game}
+              words={gameWords(c.game, teamId)}
+              open={open}
+              league={section.league}
+            />
+          </span>
+        </>
+      )}
+    </Shell>
+  )
+}
