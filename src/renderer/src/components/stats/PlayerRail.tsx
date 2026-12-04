@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
@@ -23,9 +23,10 @@ import type { BoardMode, MetricInfo, StatsFilter, StatsTeam } from '@shared/stat
 import { onPress } from '@/lib/press'
 import { linkRest } from '@/lib/linkRest'
 import { useLeague } from '@/lib/stats/league'
+import { useVirtualRows } from '@/lib/virtualRows'
 
-/** Rows the rail shows at first, and each "Show more" adds. */
-const PAGE = 25
+/** A ranked row's height: 40 px, its border inside. */
+const ROW_PX = 40
 
 const NO_MORE: MoreRows = { rows: [], hidden: 0 }
 
@@ -63,6 +64,8 @@ const POSITION_LABELS: Record<RailPosition, string> = { ALL: 'All', G: 'G', F: '
  * paired league's linked players who have no page in this league, under their league's name, never
  * ranked among them (T1304.4). The keys reach those rows too: they rest on one and Enter opens it,
  * since opening one changes the season or the league, where a ranked row changes only the player.
+ * Every ranked row is listed, and only those in view are drawn (T1909), with the selected one and the
+ * focused one wherever they are.
  */
 export function PlayerRail({
   position,
@@ -132,19 +135,27 @@ export function PlayerRail({
   const favourites = useFavourites()
   const league = useLeague().id
   const [search, setSearch] = useState('')
-  const [limit, setLimit] = useState(PAGE)
   const shownRows = rows(search)
   // The index and the other league know nothing of the filters, so neither is listed under them.
   const narrowed = filters?.active ?? false
   const found = more && !narrowed ? more.rows(search, new Set(shownRows.map((r) => r.id))) : NO_MORE
   const otherRows = elsewhere && !narrowed ? elsewhere.rows(search) : []
-  // The selected player is listed, however far down they rank.
-  const shown = Math.max(limit, shownRows.findIndex((r) => r.id === selected) + 1)
-  const listed = shownRows.some((r) => r.id === selected)
+  // The selected player is always drawn, however far down they rank, so the keys can scroll to them.
+  const selectedAt = shownRows.findIndex((r) => r.id === selected)
+  const listed = selectedAt >= 0
   const selectedRef = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     if (listed) selectedRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [selected, listed])
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const list = useRef<HTMLDivElement | null>(null)
+  const virtual = useVirtualRows({
+    count: shownRows.length,
+    scroller,
+    list,
+    size: ROW_PX,
+    keep: listed ? [selectedAt] : []
+  })
 
   // Every row the keys reach, in the order shown: the ranked rows (a step selects the player, as it
   // always has), then the unranked and the other league's (a step rests on the row, Enter opens it).
@@ -214,10 +225,7 @@ export function PlayerRail({
               type="button"
               role="radio"
               aria-checked={p === position}
-              onClick={() => {
-                setLimit(PAGE)
-                onPosition(p)
-              }}
+              onClick={() => onPosition(p)}
               className={cn(
                 'h-6 flex-1 cursor-pointer rounded-[5px] font-mono text-[11.5px] leading-none',
                 p === position
@@ -240,7 +248,6 @@ export function PlayerRail({
               }}
               onChange={(e) => {
                 setSearch(e.target.value)
-                setLimit(PAGE)
                 setCursor(null)
                 more?.onWant()
                 elsewhere?.onWant()
@@ -262,7 +269,6 @@ export function PlayerRail({
                 mode={filters.mode}
                 seasons={filters.seasons}
                 onChange={(next) => {
-                  setLimit(PAGE)
                   setCursor(null)
                   filters.onChange(next)
                 }}
@@ -275,10 +281,7 @@ export function PlayerRail({
             title="Team"
             value={team ?? ''}
             choices={[ALL_TEAMS, ...teamChoices(teams)]}
-            onChange={(t) => {
-              setLimit(PAGE)
-              onTeam(t || null)
-            }}
+            onChange={(t) => onTeam(t || null)}
             className="min-w-0 flex-1"
           />
           <StatsSelect
@@ -312,78 +315,84 @@ export function PlayerRail({
         </span>
         <span className="shrink-0">{byId.get(metric)?.short ?? ''}</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
         {error && <div className="px-3.5 py-6 text-[12.5px] text-bad">{error}</div>}
         {loading && !shownRows.length && (
           <div className="py-10 text-center text-[13px] text-fg-3">Loading…</div>
         )}
-        {shownRows.slice(0, shown).map((r) => {
-          const on = r.id === selected
-          // The row's press selects the player and its rest reads their page ahead: both want the press.
-          const rest = linkRest({ kind: 'player', id: r.id, league })
-          const press = onPress<HTMLButtonElement>(() => onSelect(r.id))
-          return (
-            <div key={r.id} className="group/fav relative">
-              <button
-                ref={on ? selectedRef : undefined}
-                type="button"
-                aria-current={on ? 'true' : undefined}
-                data-link={rest['data-link']}
-                onPointerMove={rest.onPointerMove}
-                onPointerLeave={rest.onPointerLeave}
-                onPointerDown={(e) => {
-                  rest.onPointerDown()
-                  press.onPointerDown(e)
-                }}
-                onClick={press.onClick}
-                className={cn(
-                  'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
-                  // The player on show: their team's tint and a 3px edge in its colour, the
-                  // favourite's gold kept just inside it. Its faint text steps up a shade, so it
-                  // keeps 4.5:1 on the tint.
-                  on
-                    ? favourites.isFavourite('player', r.id)
-                      ? 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt)),inset_5px_0_0_var(--fav)]'
-                      : 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt))]'
-                    : cn(favouriteEdge(favourites.isFavourite('player', r.id)), 'hover:bg-hover')
-                )}
-              >
-                <span className="text-right font-mono text-[11.5px] text-fg-3">
-                  {r.rank ?? 'NQ'}
-                </span>
-                <span aria-hidden="true" />
-                <span className="flex min-w-0 flex-col gap-[3px]">
-                  <span className="truncate text-[13px] leading-[1.1] font-medium">{r.name}</span>
-                  <span className="flex items-center gap-[5px] font-mono text-[11px] leading-none text-fg-3">
-                    {r.position && <span className="font-semibold text-fg-2">{r.position}</span>}
-                    {r.team}
-                  </span>
-                </span>
-                <span
-                  title={r.title || undefined}
-                  className={cn(
-                    'min-w-11 rounded-[5px] px-[7px] py-1 text-right font-mono text-[12px] leading-none',
-                    CHIP[r.heat]
-                  )}
-                >
-                  {r.value}
-                </span>
-              </button>
-              <FavouriteStar kind="player" id={r.id} name={r.name} reveal className={STAR_AT} />
-            </div>
-          )
-        })}
-        {shownRows.length > shown && (
-          <div className="px-3.5 py-3">
-            <button
-              type="button"
-              onClick={() => setLimit(shown + PAGE)}
-              className="h-7 w-full cursor-pointer rounded-[6px] border border-line bg-panel text-[12px] font-medium hover:bg-hover"
-            >
-              Show {Math.min(PAGE, shownRows.length - shown)} more
-            </button>
-          </div>
-        )}
+        <div ref={list} {...virtual.focusProps}>
+          {virtual.rows.map(({ index, gap }) => {
+            const r = shownRows[index]
+            const on = r.id === selected
+            // The row's press selects the player and its rest reads their page ahead: both want the press.
+            const rest = linkRest({ kind: 'player', id: r.id, league })
+            const press = onPress<HTMLButtonElement>(() => onSelect(r.id))
+            // The rows skipped before this one: a spacer of their height, not a margin, which would
+            // collapse into the list and move it. One shape either way, keyed by the player, so the
+            // row is never mounted again as the rows around it change.
+            return (
+              <Fragment key={r.id}>
+                {gap > 0 && <div aria-hidden="true" style={{ height: gap }} />}
+                <div data-index={index} ref={virtual.measure} className="group/fav relative">
+                  <button
+                    ref={on ? selectedRef : undefined}
+                    type="button"
+                    aria-current={on ? 'true' : undefined}
+                    data-link={rest['data-link']}
+                    onPointerMove={rest.onPointerMove}
+                    onPointerLeave={rest.onPointerLeave}
+                    onPointerDown={(e) => {
+                      rest.onPointerDown()
+                      press.onPointerDown(e)
+                    }}
+                    onClick={press.onClick}
+                    className={cn(
+                      'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
+                      // The player on show: their team's tint and a 3px edge in its colour, the
+                      // favourite's gold kept just inside it. Its faint text steps up a shade, so it
+                      // keeps 4.5:1 on the tint.
+                      on
+                        ? favourites.isFavourite('player', r.id)
+                          ? 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt)),inset_5px_0_0_var(--fav)]'
+                          : 'bg-sel font-semibold [--fg-3:var(--fg-2)] shadow-[inset_3px_0_0_var(--page-edge,var(--cobalt))]'
+                        : cn(
+                            favouriteEdge(favourites.isFavourite('player', r.id)),
+                            'hover:bg-hover'
+                          )
+                    )}
+                  >
+                    <span className="text-right font-mono text-[11.5px] text-fg-3">
+                      {r.rank ?? 'NQ'}
+                    </span>
+                    <span aria-hidden="true" />
+                    <span className="flex min-w-0 flex-col gap-[3px]">
+                      <span className="truncate text-[13px] leading-[1.1] font-medium">
+                        {r.name}
+                      </span>
+                      <span className="flex items-center gap-[5px] font-mono text-[11px] leading-none text-fg-3">
+                        {r.position && (
+                          <span className="font-semibold text-fg-2">{r.position}</span>
+                        )}
+                        {r.team}
+                      </span>
+                    </span>
+                    <span
+                      title={r.title || undefined}
+                      className={cn(
+                        'min-w-11 rounded-[5px] px-[7px] py-1 text-right font-mono text-[12px] leading-none',
+                        CHIP[r.heat]
+                      )}
+                    >
+                      {r.value}
+                    </span>
+                  </button>
+                  <FavouriteStar kind="player" id={r.id} name={r.name} reveal className={STAR_AT} />
+                </div>
+              </Fragment>
+            )
+          })}
+          {virtual.after > 0 && <div aria-hidden="true" style={{ height: virtual.after }} />}
+        </div>
         {!loading &&
           !error &&
           shownRows.length === 0 &&

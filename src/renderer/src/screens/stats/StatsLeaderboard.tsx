@@ -45,6 +45,7 @@ import {
   normalizeBoard,
   rankedForBoard,
   shrunkPatch,
+  rowWords,
   tabOf,
   tabsOf
 } from '@/lib/stats/leaderboard'
@@ -87,9 +88,6 @@ import { viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { leaderboardQualifier } from '@/lib/stats/qualifying'
 import type { Entity, LeaderboardBoard, StatsFilter, StatsView } from '@shared/stats/types'
-
-/** Rows rendered at a time; "Show more" adds as many. */
-const PAGE = 50
 
 export type { LeaderboardOpen }
 
@@ -174,7 +172,6 @@ export function StatsLeaderboard({
   const [picked, setPicked] = useState<{ nonce: number | null; id: string } | null>(null)
   const selected =
     picked && picked.nonce === (opened?.nonce ?? null) ? picked.id : (opened?.selected ?? null)
-  const [limit, setLimit] = useState(PAGE)
   const [notice, setNotice] = useState<string | null>(null)
 
   const tab = tabOf(entity, board.tab)
@@ -251,8 +248,6 @@ export function StatsLeaderboard({
   )
   const rows = useMemo(() => ranked.map((x) => x.row), [ranked])
   const ranks = useMemo(() => ranked.map((x) => x.rank), [ranked])
-  // The selected row is on screen, however far down it ranks.
-  const shown = Math.max(limit, rows.findIndex((r) => r.id === selected) + 1)
   // The category tab: one the league has for this kind of row, else Overview (every view saved
   // before categories, and a category the league switched to lacks).
   const categories = boardCategories(data.catalogue, tab)
@@ -308,7 +303,6 @@ export function StatsLeaderboard({
       })
     }
     setBoard(next)
-    setLimit(PAGE)
   }
   /** The scope, changed from the board's line, is a step too. */
   const changeScope = (next: StatsScope): void => {
@@ -322,7 +316,6 @@ export function StatsLeaderboard({
     const step = data as BoardStep
     if (step.kind === 'board') {
       setBoard(step.board, step.view)
-      setLimit(PAGE)
     } else onScope(step.scope)
   })
 
@@ -726,10 +719,7 @@ export function StatsLeaderboard({
               <Search className="size-3.5 shrink-0" />
               <input
                 value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value)
-                  setLimit(PAGE)
-                }}
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder={entity === 'player' ? 'Player' : 'Team'}
                 aria-label="Search"
                 className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
@@ -787,8 +777,8 @@ export function StatsLeaderboard({
       >
         {result && (
           <LeaderTable
-            rows={rows.slice(0, shown)}
-            ranks={ranks.slice(0, shown)}
+            rows={rows}
+            ranks={ranks}
             board={board}
             tab={tab}
             columns={result.columns}
@@ -799,6 +789,7 @@ export function StatsLeaderboard({
             onSort={sortBy}
             league={league.id}
             teams={teamsByCode(seasonOf(data.seasons, scope.season))}
+            scroller={boardBox}
           />
         )}
         {!result && loading && (
@@ -839,18 +830,9 @@ export function StatsLeaderboard({
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-3">
             <span>
-              <span className="font-semibold text-fg">{Math.min(shown, rows.length)}</span> of{' '}
-              {rows.length} · sorted by {sortLabel} · {modeWords(board.mode)}
+              <span className="font-semibold text-fg">{rows.length}</span>{' '}
+              {rowWords(entity, rows.length)} · sorted by {sortLabel} · {modeWords(board.mode)}
             </span>
-            {rows.length > shown && (
-              <button
-                type="button"
-                onClick={() => setLimit(shown + PAGE)}
-                className="h-6 cursor-pointer rounded-[var(--lg-pill)] border border-line bg-panel px-2 text-[12px] font-medium text-fg hover:bg-hover"
-              >
-                Show {Math.min(PAGE, rows.length - shown)} more
-              </button>
-            )}
           </div>
           {notice && <div className="truncate text-fg-2">{notice}</div>}
           {fquery && filterNote(result, board.filters ?? [], itemOf, entity) && (

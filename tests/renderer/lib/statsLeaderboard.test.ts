@@ -21,6 +21,7 @@ import {
   qualifies,
   rankWithinTab,
   rowQualifies,
+  rowWords,
   searchKey,
   tabOf,
   tabsOf,
@@ -626,5 +627,14 @@ describe('CSV', () => {
     expect(csvFileName(defaultBoard('team', 'defense', BY_ID), SCOPE, 'Last 10 games')).toBe(
       'stats-2025-26-teams-defense-last-10-games.csv'
     )
+  })
+})
+
+describe('rowWords (T1909)', () => {
+  it("names the board's count, one or many, players or teams", () => {
+    expect(rowWords('player', 1)).toBe('player')
+    expect(rowWords('player', 490)).toBe('players')
+    expect(rowWords('team', 30)).toBe('teams')
+    expect(rowWords('team', 0)).toBe('teams')
   })
 })
