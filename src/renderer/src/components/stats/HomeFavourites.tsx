@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { resolveAppearance } from '@shared/appearance'
 import type { Favourite } from '@shared/favourites'
 import { leagueOf, type LeagueId } from '@shared/leagues'
+import { useLinkRest } from '@/lib/linkRest'
 import type { StatsGame } from '@shared/stats/types'
 
 /**
@@ -231,6 +232,7 @@ function Shell({
   fav,
   vars,
   picture,
+  league,
   onOpen,
   children
 }: {
@@ -238,9 +240,12 @@ function Shell({
   fav: Favourite
   vars: Record<string, string>
   picture: React.ReactNode
+  /** The league whose page the name opens. */
+  league: LeagueId
   onOpen: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  const rest = useLinkRest({ kind, id: fav.id, league })
   return (
     <article
       aria-label={fav.name}
@@ -260,6 +265,7 @@ function Shell({
           <FavouriteStar kind={kind} id={fav.id} name={fav.name} />
           <button
             type="button"
+            {...rest}
             onClick={onOpen}
             title={kind === 'player' ? `Open ${fav.name}’s page` : `Open the ${fav.name}`}
             className={cn(linkClass, 'text-[15px] leading-tight')}
@@ -291,12 +297,14 @@ function GameLink({
   league: LeagueId
 }): React.JSX.Element {
   const result = words.startsWith('W ') ? 'W' : words.startsWith('L ') ? 'L' : null
+  const rest = useLinkRest({ kind: 'game', id: game.id, league })
   return (
     <button
       type="button"
       title={`Open this game: ${typeTag(game)}${fmtDate(game.date)}, ${words}`}
       aria-label={`${typeTag(game)}${fmtDate(game.date)}: ${words}`}
       data-open-game={game.id}
+      {...rest}
       onClick={() =>
         open({
           league,
@@ -343,6 +351,7 @@ function TeamCard({
       kind="team"
       fav={fav}
       vars={vars}
+      league={section.league}
       onOpen={() =>
         open({
           league: section.league,
@@ -425,6 +434,7 @@ function PlayerCard({
       kind="player"
       fav={fav}
       vars={vars}
+      league={section.league}
       onOpen={() =>
         open({
           league: section.league,

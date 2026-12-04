@@ -19,8 +19,7 @@ import {
 } from './scope'
 import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
 import { belowSample } from './pageTheme'
-// Step 2 of T1913: T1909's `@/lib/linkRest`.
-import type { LinkTarget } from './linkRestStandIn'
+import type { LinkTarget } from '@/lib/linkRest'
 
 /**
  * The peek (T1913, D59): a card on a player's or a team's name with the season line in the scope on

@@ -2,8 +2,6 @@ import { GameFlowChart } from '@/components/stats/GameFlowChart'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { RowLogo } from '@/components/stats/RowLogo'
-import { PeekKeys } from '@/components/stats/Peek'
-import { RestingName } from '@/components/stats/PeekStandIn'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CheckToggle, StatsSelect } from '@/components/stats/controls'
@@ -80,7 +78,8 @@ import {
   useFavourites
 } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
-import { currentLeague, inLeague, seasonLabel } from '@/lib/stats/league'
+import { currentLeague, inLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { linkRest, useLinkRest } from '@/lib/linkRest'
 import type { GameType, StatsGame, StatsTeam } from '@shared/stats/types'
 
 /** A day's games on a date rail, and a game: its header, scores by period, comparison and box score. */
@@ -313,6 +312,7 @@ function RailItem({
 }): React.JSX.Element {
   const { teams } = useFavourites()
   const league = currentLeague().id
+  const rest = useLinkRest({ kind: 'game', id: g.id, league })
   const favourite = gameHasFavourite(
     teams,
     [g.awayId, g.homeId].filter((t) => t !== null)
@@ -345,6 +345,7 @@ function RailItem({
       type="button"
       role="listitem"
       aria-current={on ? 'true' : undefined}
+      {...rest}
       onClick={onClick}
       // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
       style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
@@ -621,10 +622,12 @@ function GamePairs({
   side: GamePairSide
   onOpenPlayer: (id: string) => void
 }): React.JSX.Element {
+  const league = useLeague().id
   const person = (id: string, name: string, extra: string | null): React.JSX.Element => (
     <button
       type="button"
       title={`Open ${name}’s dashboard`}
+      {...linkRest({ kind: 'player', id, league })}
       onClick={() => onOpenPlayer(id)}
       className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-sans text-[13px] font-medium hover:text-cobalt"
     >
@@ -843,6 +846,7 @@ function HeaderSideCard({
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
   const league = currentLeague().id
+  const rest = useLinkRest(s.id ? { kind: 'team', id: s.id, league } : null)
   // The name at 30 px where its longest word fits the room the side leaves it, smaller where not:
   // a glyph of the widest display type (the WNBA’s, tracked) takes about 1.1 em.
   const longest = Math.max(4, ...s.name.split(/\s+/).map((w) => w.length))
@@ -875,6 +879,7 @@ function HeaderSideCard({
             <button
               type="button"
               title={`Open the ${s.name} dashboard`}
+              {...rest}
               onClick={() => s.id && onOpenTeam(s.id)}
               className={cn(
                 'lg-display line-clamp-3 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
@@ -1067,21 +1072,21 @@ function Box({
 }): React.JSX.Element {
   const league = currentLeague().id
   const favourites = useFavourites()
+  const teamRest = useLinkRest(side.id ? { kind: 'team', id: side.id, league } : null)
   const player = (
     r: BoxSide['starters'][number]
   ): React.ComponentProps<typeof MiniTable>['rows'][number] => ({
     key: r.id,
     title: `Open ${r.name}’s dashboard`,
     onOpen: () => onOpenPlayer(r.id),
+    link: { kind: 'player', id: r.id, league },
     favourite: favourites.isFavourite('player', r.id),
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
         <PlayerHeadshot league={league} playerId={r.id} name={r.name} size={26} />
-        <RestingName target={{ kind: 'player', id: r.id, league }}>
-          <FavouriteName kind="player" id={r.id}>
-            {r.name}
-          </FavouriteName>
-        </RestingName>
+        <FavouriteName kind="player" id={r.id}>
+          {r.name}
+        </FavouriteName>
         {r.position && (
           <span className="shrink-0 font-mono text-[10.5px] font-normal text-fg-3">
             {r.position}
@@ -1110,65 +1115,61 @@ function Box({
     ]
   })
   return (
-    // Space on a row, or on the team's name, opens the name's card (D59).
-    <PeekKeys>
-      <section
-        className="flex flex-col gap-2"
-        aria-label={`${side.code} box score`}
-        // The game's season, which a name's card reads (T1913).
-        data-season={season}
+    <section
+      className="flex flex-col gap-2"
+      aria-label={`${side.code} box score`}
+      // The game's season, which a name's card reads (T1913).
+      data-season={season}
+    >
+      <div
+        style={vars as React.CSSProperties}
+        data-box-head=""
+        className="flex items-center gap-2.5 rounded-[var(--lg-radius)] border-l-4 border-[var(--team)] bg-[var(--team-panel)] py-2 pr-3 pl-3"
       >
-        <div
-          style={vars as React.CSSProperties}
-          data-box-head=""
-          className="flex items-center gap-2.5 rounded-[var(--lg-radius)] border-l-4 border-[var(--team)] bg-[var(--team-panel)] py-2 pr-3 pl-3"
-        >
-          <RowLogo league={league} teamId={side.id} name={side.name} code={side.code} />
-          {side.id ? (
-            <button
-              type="button"
-              onClick={() => side.id && onOpenTeam(side.id)}
-              className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
-            >
-              <RestingName target={{ kind: 'team', id: side.id, league }}>
-                <FavouriteName kind="team" id={side.id}>
-                  {side.name}
-                </FavouriteName>
-              </RestingName>
-            </button>
-          ) : (
-            <span className="lg-display text-[17px] leading-none">{side.name}</span>
-          )}
-          <span className="text-[12px] leading-none text-fg-3">
-            {side.startersKnown ? 'Box score' : 'Box score · who started is not listed'}
-          </span>
-        </div>
-        <div className={TABLE_SCROLL}>
-          <MiniTable
-            label={`${side.code} box score`}
-            columns={BOX_COLUMNS}
-            minWidth={960}
-            head={['Player', ...BOX_HEAD]}
-            rows={[
-              ...(side.startersKnown ? [divider('s', 'Starters')] : []),
-              ...side.starters.map(player),
-              ...(side.bench.length ? [divider('b', 'Bench')] : []),
-              ...side.bench.map(player),
-              {
-                key: 'totals',
-                strong: true,
-                cells: [
-                  <span key="t" className="font-sans">
-                    Totals
-                  </span>,
-                  ...side.totals
-                ]
-              }
-            ]}
-          />
-        </div>
-        {side.shortfall && <div className="text-[12px] text-warn">{side.shortfall}</div>}
-      </section>
-    </PeekKeys>
+        <RowLogo league={league} teamId={side.id} name={side.name} code={side.code} />
+        {side.id ? (
+          <button
+            type="button"
+            {...teamRest}
+            onClick={() => side.id && onOpenTeam(side.id)}
+            className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
+          >
+            <FavouriteName kind="team" id={side.id}>
+              {side.name}
+            </FavouriteName>
+          </button>
+        ) : (
+          <span className="lg-display text-[17px] leading-none">{side.name}</span>
+        )}
+        <span className="text-[12px] leading-none text-fg-3">
+          {side.startersKnown ? 'Box score' : 'Box score · who started is not listed'}
+        </span>
+      </div>
+      <div className={TABLE_SCROLL}>
+        <MiniTable
+          label={`${side.code} box score`}
+          columns={BOX_COLUMNS}
+          minWidth={960}
+          head={['Player', ...BOX_HEAD]}
+          rows={[
+            ...(side.startersKnown ? [divider('s', 'Starters')] : []),
+            ...side.starters.map(player),
+            ...(side.bench.length ? [divider('b', 'Bench')] : []),
+            ...side.bench.map(player),
+            {
+              key: 'totals',
+              strong: true,
+              cells: [
+                <span key="t" className="font-sans">
+                  Totals
+                </span>,
+                ...side.totals
+              ]
+            }
+          ]}
+        />
+      </div>
+      {side.shortfall && <div className="text-[12px] text-warn">{side.shortfall}</div>}
+    </section>
   )
 }

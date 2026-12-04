@@ -31,6 +31,9 @@ import {
 } from '@/lib/stats/useStats'
 import { useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
+import { onPress } from '@/lib/press'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 
 const UNIT_LIMIT = 15
 const FLOORS = MIN_POSSESSIONS.map((m) => ({
@@ -64,6 +67,7 @@ export function DerivedUnits({
     Number(size),
     data.version
   )
+  const league = useLeague().id
   if (gap) return <p className="m-0 text-[12.5px] text-fg-3">{gap}</p>
   const rows = value ? unitRows(value.units, floor, sort) : []
   const shown = all ? rows : rows.slice(0, UNIT_LIMIT)
@@ -111,7 +115,7 @@ export function DerivedUnits({
                     type="button"
                     key={c.label}
                     title={c.title}
-                    onClick={() => sortBy(i)}
+                    {...onPress(() => sortBy(i))}
                     className={cn(
                       'inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap hover:text-fg',
                       sort.by === i && 'font-semibold text-fg'
@@ -139,6 +143,7 @@ export function DerivedUnits({
                         key={p.id}
                         type="button"
                         title={`Open ${p.name}’s dashboard`}
+                        {...linkRest({ kind: 'player', id: p.id, league })}
                         onClick={() => onOpenPlayer(p.id)}
                         className="cursor-pointer font-medium whitespace-nowrap hover:text-cobalt"
                       >
@@ -199,6 +204,7 @@ export function WithOrWithout({
     read,
     data.version
   )
+  const league = useLeague().id
   return (
     <section className="flex flex-col gap-2.5">
       <SectionHead title="With or without" note="Their team, in the games both played" />
@@ -242,6 +248,7 @@ export function WithOrWithout({
           {value.teammate && (
             <button
               type="button"
+              {...linkRest({ kind: 'player', id: value.teammate, league })}
               onClick={() => onOpenPlayer(value.teammate ?? '')}
               className="cursor-pointer self-start text-[12.5px] font-medium text-fg-2 hover:text-cobalt"
             >
@@ -274,6 +281,7 @@ export function TeamOnOff({
   onOpenPlayer: (id: string) => void
 }): React.JSX.Element {
   const favourites = useFavourites()
+  const league = useLeague().id
   const gap = onCourtGap(scope)
   const q = useMemo(() => teamOnOffQuery(team, scope), [team, scope])
   const { result, error } = useStatsQuery(gap ? null : q, data.version)
@@ -306,6 +314,7 @@ export function TeamOnOff({
                   key: r.id,
                   title: `Open ${r.name}’s dashboard`,
                   onOpen: () => onOpenPlayer(r.id),
+                  link: { kind: 'player', id: r.id, league },
                   favourite: favourites.isFavourite('player', r.id),
                   cells: [
                     <FavouriteName

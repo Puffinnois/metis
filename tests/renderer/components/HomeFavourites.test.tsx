@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { api } from '@/lib/api'
 import { HomeFavourites, READ_MAX } from '@/components/stats/HomeFavourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
-import { forgetKeptSections } from '@/lib/stats/favouritesSection'
+import { forgetKept } from '@/lib/stats/kept'
 import { emptyFavourites, type Favourite } from '@shared/favourites'
 import type { StatsGame, StatsResult, StatsSeason } from '@shared/stats/types'
 
@@ -175,7 +175,7 @@ afterEach(() => {
   // jsdom lays nothing out: its width is 0, which shows every card read.
   widthOf(0)
   vi.clearAllMocks()
-  forgetKeptSections()
+  forgetKept()
 })
 
 describe('the home’s row of favourites (T1912)', () => {
@@ -214,6 +214,11 @@ describe('the home’s row of favourites (T1912)', () => {
   })
 
   it('shows what it read at once when the home opens again, and reads nothing', async () => {
+    // What was read is kept under the build time of the tables it was read from (T1909).
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'v1'
+    } as never)
     const list = [fav('team', '10', 'Boston Celtics')]
     draw(list)
     await screen.findByRole('article', { name: 'Boston Celtics' })
@@ -384,10 +389,68 @@ describe('the home’s row of favourites (T1912)', () => {
     await act(async () => new Promise((r) => setTimeout(r, 5)))
     expect(api.stats.games).toHaveBeenCalledTimes(1)
     // A refresh of this league, a version new to the row: read again, the cards staying meanwhile.
+    // The row's own status read gives the new build time, which its reads are kept under (T1909).
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'nba-refreshed'
+    } as never)
     rerender(at('nba-refreshed'))
     expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
     await act(async () => new Promise((r) => setTimeout(r, 5)))
     expect(api.stats.games).toHaveBeenCalledTimes(2)
+  })
+
+  it('mounted again during a refresh’s read, shows the last section until the new one is in (T1909)', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-1'
+    } as never)
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    render(at('built-1'))
+    await screen.findByRole('article', { name: 'Boston Celtics' })
+    cleanup()
+    // The tables are built again: the store drops the league's answers, and the new read hangs.
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-2'
+    } as never)
+    vi.mocked(api.stats.games).mockImplementationOnce(
+      () => new Promise<StatsGame[]>(() => undefined)
+    )
+    render(at('built-2'))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+    await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+  })
+
+  it('shows no last section for a league with no build time: its data may be gone (T1909)', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-1'
+    } as never)
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string | null): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    render(at('built-1'))
+    const read = (await screen.findByRole('article', { name: 'Boston Celtics' })).textContent
+    cleanup()
+    // The league's file deleted: no build time, and nothing of the old section stands in.
+    vi.mocked(api.stats.status).mockResolvedValue({ through: null, builtAt: null } as never)
+    vi.mocked(api.stats.seasons).mockResolvedValue([])
+    render(at(null))
+    const card = (): string | null | undefined =>
+      screen.queryByRole('article', { name: 'Boston Celtics' })?.textContent
+    expect(card()).not.toBe(read)
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(card()).not.toBe(read)
   })
 
   it('tries a failed read again when the data changes, while the home stays open', async () => {
@@ -422,7 +485,11 @@ describe('the home’s row of favourites (T1912)', () => {
     )
     const { rerender } = render(at('built-1'))
     await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(1))
-    // Two refreshes land while the first read is under way.
+    // Two refreshes land while the first read is under way; a status read now gives the last.
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-3'
+    } as never)
     rerender(at('built-2'))
     rerender(at('built-3'))
     await act(async () => answer(GAMES))

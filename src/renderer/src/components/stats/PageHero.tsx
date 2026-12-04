@@ -8,6 +8,8 @@ import type { ResultCard } from '@/lib/stats/team'
 import { density, usePictures } from '@/lib/picturesState'
 import type { ColourPair } from '@/lib/teamTheme'
 import { cn } from '@/lib/utils'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 import type { LeagueId } from '@shared/leagues'
 import { pictureAddress, pictureSizeFor } from '@shared/pictures'
 import { useEffect, useRef, useState } from 'react'
@@ -424,6 +426,7 @@ export function ResultsStrip({
   useEffect(() => {
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth
   }, [latest])
+  const league = useLeague().id
   if (cards.length === 0) return null
   return (
     <section
@@ -449,6 +452,7 @@ export function ResultsStrip({
               type="button"
               role="listitem"
               title={`Open this game${c.score ? `: ${c.score}` : ''}`}
+              {...linkRest({ kind: 'game', id: c.key, league })}
               onClick={() => onOpenGame(c.key)}
               data-result={c.result ?? 'next'}
               className="flex w-[66px] shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-[min(var(--lg-radius),6px)] border border-line bg-panel pt-[7px] pb-1.5 hover:bg-hover"

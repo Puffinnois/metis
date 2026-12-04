@@ -123,6 +123,7 @@ import {
 } from '@/lib/stats/profile'
 import { rangeLabel, scopeLabel, seasonOf, typeLabel, type StatsScope } from '@/lib/stats/scope'
 import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { downloadOf, leagueHolds, useLeagueDownloads } from '@/lib/stats/downloads'
 import { offerSwitch, playerSwitch, withdrawSwitch } from '@/lib/stats/leagueSwitch'
 import { otherHeading, otherRows, type OtherRow } from '@/lib/stats/otherPlayers'
@@ -821,6 +822,7 @@ function PairTable({
   onOpenPlayer: (player: string) => void
 }): React.JSX.Element {
   const favourites = useFavourites()
+  const league = useLeague().id
   const [all, setAll] = useState(false)
   const rows = pairRows(pairs, all ? null : PAIR_LIMIT)
   return (
@@ -839,6 +841,7 @@ function PairTable({
               key: r.key,
               title: `Open ${r.name}’s dashboard`,
               onOpen: () => onOpenPlayer(r.key),
+              link: { kind: 'player', id: r.key, league },
               favourite: favourites.isFavourite('player', r.key),
               cells: [
                 <FavouriteName
@@ -941,6 +944,7 @@ function Header({
                 <button
                   type="button"
                   title="Open the team’s dashboard"
+                  {...linkRest({ kind: 'team', id: teamId, league })}
                   onClick={() => onOpenTeam(teamId)}
                   className="lg-display cursor-pointer text-fg underline decoration-transparent underline-offset-[3px] hover:decoration-current"
                 >
@@ -1242,6 +1246,7 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
   const { result, error } = useStatsQuery(lq, data.version, FRESH)
   const { result: total } = useStatsQuery(tq, data.version, FRESH)
   const { value: games } = useSeasonGames(scope.season, data.version)
+  const league = useLeague().id
   if (!result) return <Loading error={error} />
   const rows = logRows(result, games, data.byId)
   const whole = total?.rows[0]
@@ -1276,6 +1281,7 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
               key: r.key,
               title: r.type ? `${r.type}: open this game` : 'Open this game',
               onOpen: () => onOpenGame(r.key),
+              link: { kind: 'game' as const, id: r.key, league },
               cells: [
                 <span key="d" className="text-fg-3">
                   {r.date}

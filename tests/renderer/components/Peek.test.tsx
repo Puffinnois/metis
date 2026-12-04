@@ -2,10 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { api } from '@/lib/api'
-import { PeekKeys, PeekProvider, type PeekActions } from '@/components/stats/Peek'
-import { RestingName } from '@/components/stats/PeekStandIn'
+import { PeekProvider, type PeekActions } from '@/components/stats/Peek'
 import { peekTargetOf } from '@/lib/stats/peek'
-import type { LinkTarget } from '@/lib/stats/linkRestStandIn'
+import { forgetLinkRest, linkRest, type LinkTarget } from '@/lib/linkRest'
 import { OVERVIEW_SECTION } from '@/lib/stats/player'
 import type { StatsQuery, StatsResult, StatsSeason } from '@shared/stats/types'
 import type { StatsData } from '@/lib/stats/useStats'
@@ -107,16 +106,14 @@ function draw(
   render(
     <FavouritesContext.Provider value={favourites}>
       <PeekProvider actions={a}>
-        <PeekKeys>
-          <div role="table" data-season="2025">
-            <button type="button" role="row" onClick={onRow}>
-              <RestingName target={JOKIC}>Nikola Jokić</RestingName>
-            </button>
-            <button type="button" role="row">
-              <RestingName target={second}>Jamal Murray</RestingName>
-            </button>
-          </div>
-        </PeekKeys>
+        <div role="table" data-season="2025">
+          <button type="button" role="row" onClick={onRow}>
+            <span {...linkRest(JOKIC)}>Nikola Jokić</span>
+          </button>
+          <button type="button" role="row">
+            <span {...linkRest(second)}>Jamal Murray</span>
+          </button>
+        </div>
       </PeekProvider>
     </FavouritesContext.Provider>
   )
@@ -152,6 +149,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  forgetLinkRest()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -293,6 +291,19 @@ describe('the peek opens on a rest, not a pass', () => {
     // The observer hears the removal in a microtask.
     await act(async () => {
       name.closest('[role=row]')?.remove()
+      await Promise.resolve()
+    })
+    expect(card()).toBeNull()
+  })
+
+  it('closes when a re-sort draws its row for someone else', async () => {
+    const { row, name } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByRole('dialog')
+    // A held row re-used by the re-sort: same element, another player.
+    await act(async () => {
+      name.setAttribute('data-link', 'player:2:nba')
       await Promise.resolve()
     })
     expect(card()).toBeNull()

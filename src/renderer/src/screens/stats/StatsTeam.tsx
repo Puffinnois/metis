@@ -34,6 +34,7 @@ import {
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import { useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { StatSection } from '@/components/stats/StatLines'
 import { LineupsTab } from './StatsLineups'
 import { TeamOnOff } from './StatsOnCourt'
@@ -462,6 +463,7 @@ function Overview({
   const next = nextGame(games, through)
   const inScope = gamesInScope(games, scope)
   const favourites = useFavourites()
+  const league = useLeague().id
   const rows = scorerRows(scorers.result, data.byId)
   const tq = useMemo(
     () => (anyPlayed ? forecastTrendQuery(team, scope) : null),
@@ -494,6 +496,7 @@ function Overview({
                   key: r.id,
                   title: `Open ${r.name}’s dashboard`,
                   onOpen: () => onOpenPlayer(r.id),
+                  link: { kind: 'player', id: r.id, league },
                   favourite: favourites.isFavourite('player', r.id),
                   cells: [
                     <FavouriteName
@@ -523,6 +526,7 @@ function Overview({
               <button
                 type="button"
                 title="Open this game"
+                {...linkRest({ kind: 'game', id: next.id, league })}
                 onClick={() => onOpenGame(next.id)}
                 className="flex cursor-pointer items-baseline justify-between gap-3 rounded-[10px] bg-panel p-4 text-left shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
               >
@@ -707,6 +711,7 @@ function Players({ data, scope, team, mode, onOpenPlayer }: TabProps): React.JSX
   const current = scope.season === data.seasons[0]?.season
   const { value: listed } = useAvailability(current ? ids : [], data.version)
   const tags = tagsById(listed)
+  const league = useLeague().id
   if (!result) return <Loading error={error} />
   const head = ROSTER_METRICS.map((id) => <MetricHead key={id} id={id} info={data.byId.get(id)} />)
   return (
@@ -723,6 +728,7 @@ function Players({ data, scope, team, mode, onOpenPlayer }: TabProps): React.JSX
             key: r.id,
             title: `Open ${r.name}’s dashboard`,
             onOpen: () => onOpenPlayer(r.id),
+            link: { kind: 'player', id: r.id, league },
             favourite: favourites.isFavourite('player', r.id),
             cells: [
               <span key="n" className="flex items-center gap-2 font-sans text-[13px] font-medium">
@@ -778,6 +784,7 @@ function TeamSplits({ data, scope, team, mode }: TabProps): React.JSX.Element {
 function Schedule({ data, scope, games, onOpenGame }: TabProps): React.JSX.Element {
   const rows = scheduleRows(gamesInScope(games, scope), data.status?.through?.date ?? null)
   const inScope = gamesInScope(games, scope)
+  const league = useLeague().id
   return (
     <section className="flex max-w-[640px] flex-col gap-2.5">
       <SectionHead
@@ -793,6 +800,7 @@ function Schedule({ data, scope, games, onOpenGame }: TabProps): React.JSX.Eleme
           key: r.key,
           title: 'Open this game',
           onOpen: () => onOpenGame(r.key),
+          link: { kind: 'game', id: r.key, league },
           cells: [
             <span key="d" className="text-fg-3">
               {r.date}

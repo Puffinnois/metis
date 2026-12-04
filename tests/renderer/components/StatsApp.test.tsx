@@ -109,8 +109,10 @@ describe('the shell', () => {
       busy: true,
       progress: { done: 3, total: 3107 }
     })
-    const changed = vi.mocked(api.stats.onChanged).mock.lastCall?.[0]
-    changed?.('nba')
+    // Every listener hears it: the shell's status read and the read-ahead's refresh gate (T1909).
+    const changed = (league: 'nba'): void =>
+      vi.mocked(api.stats.onChanged).mock.calls.forEach(([listen]) => listen(league))
+    changed('nba')
     expect(await screen.findByText('Loading the stats · 3 of 3,107 files')).toBeTruthy()
     expect(screen.getByText(/^NBA data is loading\./)).toBeTruthy()
   })
@@ -620,7 +622,7 @@ describe('keeping where the league was left (D59)', () => {
   }
   const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
   // Every reader of the status hears the change (each hook subscribes on its own).
-  const changed = (league: string): void => {
+  const changed = (league: 'nba'): void => {
     for (const [heard] of vi.mocked(api.stats.onChanged).mock.calls)
       (heard as (l: string) => void)(league)
   }

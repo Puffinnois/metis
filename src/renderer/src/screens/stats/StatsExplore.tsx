@@ -11,6 +11,7 @@ import type { StatsData } from '@/lib/stats/useStats'
 import { StatsChart } from '@/screens/stats/StatsChart'
 import { StatsCompare } from '@/screens/stats/StatsCompare'
 import { StatsTrends } from '@/screens/stats/StatsTrends'
+import { onPress } from '@/lib/press'
 
 /** Explore: Chart, Compare and Trends over the shared scope, each tab's state kept by the app. */
 export function StatsExplore({
@@ -78,7 +79,7 @@ export function StatsExplore({
                   type="button"
                   role="tab"
                   aria-selected={on}
-                  onClick={() => onTab(t.id)}
+                  {...onPress(() => onTab(t.id))}
                   className={cn(
                     'group lg-skew h-[34px] cursor-pointer rounded-[var(--lg-pill)] px-[18px] text-[13.5px] font-bold outline-none'
                   )}

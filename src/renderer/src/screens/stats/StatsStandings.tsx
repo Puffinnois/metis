@@ -30,6 +30,7 @@ import {
 import { useStandings, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { inProgress as seasonInProgress } from '@/lib/stats/trends'
 import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { useLinkRest } from '@/lib/linkRest'
 import type { LeagueId } from '@shared/leagues'
 
 /** A table's leader on the band: the logo on its tile, the group, the record, the name. */
@@ -42,9 +43,11 @@ function LeaderChip({
   league: LeagueId
   onOpen: () => void
 }): React.JSX.Element {
+  const rest = useLinkRest({ kind: 'team', id: leader.teamId, league })
   return (
     <button
       type="button"
+      {...rest}
       onClick={onOpen}
       title={`Open the ${leader.name}`}
       className="flex cursor-pointer items-center gap-2.5 rounded-[var(--lg-radius)] py-2.5 pr-4 pl-2.5 text-left hover:underline"

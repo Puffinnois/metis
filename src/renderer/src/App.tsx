@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { DevTools } from '@/components/dev/DevTools'
 import { PicturesProvider } from '@/components/pictures/PicturesProvider'
 import { UpdateDialog } from '@/components/UpdateDialog'
@@ -80,13 +81,21 @@ export default function App(): React.JSX.Element {
 
   // A page of any league: the league switches first, so its player, team or game is that league's
   // (D35). The history uses it, and so does a career strip's row of the other league (T1304.3).
+  // A move to another league is one synchronous render, also when it is asked from inside a
+  // transition (a press, Back from a pointer; T1909): the league is an external store, which React
+  // never renders as a transition, so the new shell would otherwise mount before the move and the
+  // page are known, and record its kept screen as a page of its own.
   const openPage = useCallback(
     (to: NavLocation) => {
-      if (to.league !== currentLeague().id) {
+      if (to.league === currentLeague().id) {
+        open(to)
+        return
+      }
+      flushSync(() => {
         setSeen((was) => ({ ...was, moving: true }))
         setLeague(to.league)
-      }
-      open(to)
+        open(to)
+      })
     },
     [open]
   )

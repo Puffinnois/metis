@@ -51,6 +51,7 @@ import {
   metricItems
 } from '@/lib/stats/filters'
 import { useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { favouriteEdge, favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { currentLeague } from '@/lib/stats/league'
 import { TeamChooser } from '@/components/stats/TeamChooser'
@@ -58,6 +59,7 @@ import { teamIn } from '@/lib/stats/team'
 import { ALL_TEAMS, teamChoices } from '@/lib/stats/teamSearch'
 import { cn } from '@/lib/utils'
 import type { MetricInfo } from '@shared/stats/types'
+import { onPress } from '@/lib/press'
 
 export interface ChartProps {
   data: StatsData
@@ -608,6 +610,7 @@ function Ready({
   const { entity } = state
   const isPlayer = entity === 'player'
   const favourites = useFavourites()
+  const league = useLeague().id
   const X = info(axes.x)
   const Y = info(axes.y)
   const s = scales(view.domain, { x: X?.direction === 'lower', y: Y?.direction === 'lower' })
@@ -697,7 +700,7 @@ function Ready({
           <button
             type="button"
             role="columnheader"
-            onClick={() => onSort('name')}
+            {...onPress(() => onSort('name'))}
             className="cursor-pointer text-left hover:text-fg"
           >
             {isPlayer ? 'Player' : 'Team'}
@@ -709,7 +712,7 @@ function Ready({
               key={c.by}
               type="button"
               role="columnheader"
-              onClick={() => onSort(c.by)}
+              {...onPress(() => onSort(c.by))}
               className={cn(
                 'cursor-pointer truncate text-right hover:text-fg',
                 state.sort.by === c.by && 'text-fg'
@@ -736,6 +739,7 @@ function Ready({
             <span className="font-mono text-[11.5px] text-fg-3">{i + 1}</span>
             <button
               type="button"
+              {...linkRest({ kind: entity, id: d.id, league })}
               onClick={(e) => (e.shiftKey ? onPick(d) : onOpen(d))}
               className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-medium text-fg hover:text-cobalt"
             >

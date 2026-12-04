@@ -8,7 +8,8 @@ import {
   type HighCell,
   type SeasonRow
 } from '@/lib/stats/highs'
-import { currentLeague, seasonLabel } from '@/lib/stats/league'
+import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { useLinkRest } from '@/lib/linkRest'
 import { queryScope, typeLabel, type StatsScope } from '@/lib/stats/scope'
 import { usePlayerGames, type StatsData } from '@/lib/stats/useStats'
 import { cn } from '@/lib/utils'
@@ -23,6 +24,8 @@ function Value({
   strong?: boolean
   onOpenGame: (game: string) => void
 }): React.JSX.Element {
+  const league = useLeague().id
+  const rest = useLinkRest(cell.gameId === null ? null : { kind: 'game', id: cell.gameId, league })
   const body = (
     <>
       <span className={cn('w-[46px] shrink-0 text-right', strong && 'font-semibold text-fg')}>
@@ -43,6 +46,7 @@ function Value({
     <button
       type="button"
       title={cell.title}
+      {...rest}
       onClick={() => onOpenGame(cell.gameId!)}
       className={cn(className, 'cursor-pointer hover:text-cobalt')}
     >
@@ -59,6 +63,8 @@ function Small({
   cell: HighCell
   onOpenGame: (game: string) => void
 }): React.JSX.Element {
+  const league = useLeague().id
+  const rest = useLinkRest(cell.gameId === null ? null : { kind: 'game', id: cell.gameId, league })
   const title = [cell.note, cell.title].filter((x) => x !== '').join('. ')
   return cell.gameId === null ? (
     <span title={title} className={cn((cell.text === '0' || cell.text === '—') && 'text-fg-3')}>
@@ -68,6 +74,7 @@ function Small({
     <button
       type="button"
       title={title}
+      {...rest}
       onClick={() => onOpenGame(cell.gameId!)}
       className="cursor-pointer hover:text-cobalt"
     >

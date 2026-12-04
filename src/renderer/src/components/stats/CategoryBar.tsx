@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils'
 import { moveByArrows, rovingIndex } from '@/lib/roving'
 import type { CategoryView } from '@/lib/stats/categoryViews'
+import { onPress } from '@/lib/press'
 
 /**
  * The leaderboard's category tabs (D52): Overview, then each category the league has for the kind of
@@ -48,7 +49,7 @@ export function CategoryTabs({
               : undefined
           }
           data-category={t.id || 'overview'}
-          onClick={() => onChange(t.id)}
+          {...onPress(() => onChange(t.id))}
           className={cn(
             'h-8 cursor-pointer text-[13px] leading-none whitespace-nowrap',
             t.id === value

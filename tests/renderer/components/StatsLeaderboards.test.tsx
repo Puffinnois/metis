@@ -16,6 +16,7 @@ import { createSessionStore, SessionContext } from '@/lib/stats/session'
 import { sessionFromPlace } from '@/lib/places'
 import { resetUndo, TOAST_MS } from '@/lib/undo'
 import { resetViewLinks } from '@/lib/stats/viewLinks'
+import { forgetKept, keepNothing } from '@/lib/stats/kept'
 import { setLeague, useLeague } from '@/lib/stats/league'
 import { UndoToast } from '@/components/UndoToast'
 import { pushUndo, undoLast, useUndoHandler } from '@/lib/undo'
@@ -172,6 +173,9 @@ const lastPlayerQuery = (): StatsQuery =>
     .at(-1)!
 
 beforeEach(() => {
+  // These tests follow each query the board asks; a step back would be answered from what the
+  // renderer keeps (T1909) and ask nothing. kept.test.ts and the re-reading test cover the keeping.
+  keepNothing()
   vi.mocked(api.stats.status).mockResolvedValue(BUILT)
   vi.mocked(api.stats.catalogue).mockResolvedValue(catalogueFixture())
   vi.mocked(api.stats.seasons).mockResolvedValue(SEASONS)
@@ -386,6 +390,64 @@ describe('the leaderboard', () => {
     await waitFor(() => expect(lastQuery().sort).toEqual({ metric: 'ast', dir: 'desc' }))
     fireEvent.click(screen.getByRole('columnheader', { name: /AST/ }))
     await waitFor(() => expect(lastQuery().sort).toEqual({ metric: 'ast', dir: 'asc' }))
+  })
+
+  it('acts once on a hand’s press of the nav, a tab, a sort head and a row (T1909)', async () => {
+    /** As Chromium sends it: the press, the release, the click. */
+    const hand = (el: Element): void => {
+      fireEvent.pointerDown(el, { button: 0, pointerType: 'mouse' })
+      fireEvent.pointerUp(el, { button: 0, pointerType: 'mouse' })
+      fireEvent.click(el, { detail: 1 })
+    }
+    renderApp()
+    hand(await screen.findByRole('button', { name: 'Players' }))
+    await toLeaderboard()
+    await screen.findByText('Luka Dončić')
+    // Pressed once, sorted once: best first, not turned back by the click that follows.
+    hand(screen.getByRole('columnheader', { name: 'AST' }))
+    await waitFor(() => expect(lastQuery().sort).toEqual({ metric: 'ast', dir: 'desc' }))
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(lastQuery().sort).toEqual({ metric: 'ast', dir: 'desc' })
+    await inPart('What')
+    hand(screen.getByRole('tab', { name: 'Impact' }))
+    await waitFor(() => expect(lastQuery().metrics).toContain('gmsc'))
+    const row = screen.getAllByRole('row').find((r) => r.getAttribute('aria-selected') === 'false')!
+    hand(row)
+    expect(row.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('opens a player page read ahead without asking again for what was read ahead (T1909)', async () => {
+    // This file keeps nothing, to follow each query a screen asks; here what is read is kept.
+    forgetKept()
+    await openPlayers()
+    // Not the leading scorer: the dashboard opened on them, so their page is kept already.
+    const name = [...document.querySelectorAll<HTMLElement>('main [data-link^="player:"]')].find(
+      (el) => el.textContent !== 'Luka Dončić'
+    )!
+    const who = name.textContent!
+    const before = vi.mocked(api.stats.query).mock.calls.length
+    // The pointer moved onto the name and held there: the page is read ahead.
+    fireEvent.pointerMove(name, { movementX: 3, movementY: 0, pointerType: 'mouse' })
+    await waitFor(() => expect(api.stats.player).toHaveBeenCalled(), { timeout: slow(2_000) })
+    await act(async () => new Promise((r) => setTimeout(r, 200)))
+    const ahead = vi
+      .mocked(api.stats.query)
+      .mock.calls.slice(before)
+      .map(([, q]) => JSON.stringify(q))
+    expect(ahead.length).toBeGreaterThan(0)
+    const asked = vi.mocked(api.stats.query).mock.calls.length
+    const players = vi.mocked(api.stats.player).mock.calls.length
+    fireEvent.pointerDown(name, { button: 0, pointerType: 'mouse' })
+    // This file's player mock names everyone Luka Dončić: the page's heading is theirs.
+    expect(await screen.findByRole('heading', { level: 1, name: /Dončić/ })).toBeTruthy()
+    expect(who).not.toBe('Luka Dončić')
+    await act(async () => new Promise((r) => setTimeout(r, 50)))
+    const after = vi
+      .mocked(api.stats.query)
+      .mock.calls.slice(asked)
+      .map(([, q]) => JSON.stringify(q))
+    for (const q of ahead) expect(after).not.toContain(q)
+    expect(api.stats.player).toHaveBeenCalledTimes(players)
   })
 
   it('filters by team and finds a name without its accents', async () => {
@@ -1100,7 +1162,9 @@ describe('re-reading', () => {
   it('asks again when a refresh has rebuilt the tables, and not before', async () => {
     renderApp()
     await screen.findAllByText('Luka Dončić')
-    const changed = vi.mocked(api.stats.onChanged).mock.lastCall![0]
+    // Every listener hears it: the shell's status read and the read-ahead's refresh gate (T1909).
+    const changed = (league: 'nba'): void =>
+      vi.mocked(api.stats.onChanged).mock.calls.forEach(([listen]) => listen(league))
     await waitFor(() => expect(api.stats.query).toHaveBeenCalledTimes(8))
     vi.mocked(api.stats.status).mockResolvedValue({ ...BUILT, busy: true })
     changed('nba')

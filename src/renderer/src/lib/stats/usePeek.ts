@@ -1,6 +1,5 @@
 import { createContext, useContext } from 'react'
-// Step 2 of T1913: T1909's `@/lib/linkRest`.
-import type { LinkTarget } from './linkRestStandIn'
+import type { LinkTarget } from '@/lib/linkRest'
 
 /**
  * The peek's entry point (T1913), for what is not a rest on a link: Space on a focused row

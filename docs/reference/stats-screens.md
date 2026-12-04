@@ -344,6 +344,43 @@ Measured in the real window on the full database, from a click to its table on s
 | Defense                        | 76      |
 | Glossary                       | 27      |
 
+### Stage 19: a click acknowledged, a page kept (T1909, first part)
+
+D58's budgets: an input acknowledged in its frame, the rows on screen held until the new ones arrive and dimmed only past 200 ms, what was read kept for the way back, a page read ahead when the pointer rests on its link. Measured on 2026-12-04 in the built app on the full four-league database (`t1903-main`), at 1440 × 900, a quiet machine (load average 0.2 to 0.6 on 16 cores), with a real mouse (DevTools' input, 60 ms between press and release), before (`41563ef`) and after (this branch with its review's fixes; load average 0.3 to 1.5, two NBA runs and one in each other league). Two figures a click: **acknowledged**, the browser's Event Timing from the input that acted to the next paint (16 ms is its floor; before, every control acted on the click, so its figure is counted from the release, about 60 to 120 ms after a hand's press; after, tabs, sort heads, rows and the nav act on the press and are counted from it); and **settled**, from the press to the last change the screen made for it, pictures arriving included. After, "acknowledged" is the slowest of the press, the release and the click: what a press does runs as a transition, so the press's own frame (its hover and pressed states) is painted first and the page follows in the next frames, which "settled" counts; the work the page leaves (its effects) can then fall on the release.
+
+| Click (NBA / WNBA / NCAA Men / NCAA Women) | Acknowledged before | after | Settled before | after   |
+| ------------------------------------------ | ------------------- | ----- | -------------- | ------- |
+| The home, from another screen              | 56–80               | 24–64 | 211–329        | 197–255 |
+| A board's Totals                           | 48–88               | 24–96 | 203–441        | 172–329 |
+| Per game again (read before)               | 32–64               | 16–80 | 157–228        | 77–143  |
+| The full leaderboard                       | 32–80               | 16    | 275–343        | 162–286 |
+| Sort by a column                           | 72–104              | 16    | 340–353        | 169–231 |
+| Sort by it again (the other way)           | 48–88               | 16    | 295–430        | 173–222 |
+| Select a row                               | 40–48               | 16    | 96–107         | 19–43   |
+| A player's page, first time                | 32–40               | 16    | 436–677        | 355–558 |
+| Back to the board (read before)            | 40–80               | 16    | 256–339        | 145–196 |
+| The same player again (read before)        | 32–40               | 16–64 | 394–647        | 80–172  |
+| Players, with the rail                     | 24–48               | 16–80 | 390–565        | 90–181  |
+| Teams                                      | 40–48               | 16–32 | 275–393        | 155–351 |
+| Glossary                                   | 184–240             | 16–24 | 215–275        | 140–160 |
+| The home again (read before)               | 48–64               | 24–40 | 169–240        | 69–168  |
+
+What it says:
+
+- **A page already read** is on screen in 69 to 172 ms from the press, against 157 to 647 before: the player's page again, the home again, Per game again. Back to the board is 145 to 196: its 50 rows and controls drawn again. Before, each was read again.
+- **A new read** settles inside the stage gate's 500 ms everywhere but the NBA's first player page (522 to 558 ms over two runs; 633 to 677 before).
+- **The column's hover card** closes on a press of its head and stays shut until the pointer leaves it. On `41563ef` and 1.4.1 a card opened under the still pointer after a sort pressed within its delay (three heads out of three, held still 2 s); now none does, and a hover with no press still opens it. A sort settles in 169 to 231 ms.
+- **Acknowledged within 100 ms**: every click timed. The slowest are the NBA's Players screen (72 to 80 ms) and its player page opened again (56 to 64 ms): the press paints in its frame, and the release then waits 42 to 56 ms for the page's effects, which React runs before it handles a new input. The rail is virtualised in the second part of this task, which is expected to lower both. First timed without transitions, the full leaderboard and Back to it took 96 to 152 ms, the Glossary 136 to 152 and those two rail clicks up to 120.
+- Found by CPU profiles of these clicks and fixed, with the same output: a number formatter built on every figure drawn (48 ms of a player page), a percentile pool copied on every value and passed over for every cell (the rail's ranking, 38 ms to 3), and the catalogue sorted for every category tab on every render (34 ms of a board).
+
+**The home's first paint after a reload**, NBA, Grey, six reloads, medians of the last five (a DOM probe from the navigation's start; T1912 timed it another way, 213 and 278 ms): 1.4.1 193 ms, `41563ef` 231, this branch 219. Two forced restyles and layouts before the first paint were removed (the appearance written again on `<html>` where the preload had set it, and a scroll written on a page that opens at its top). Of the 26 ms left: the pictures 15 to 20 ms (off, the home paints at 209), and the rest is the redesign's own weight, asked for by the owner: 141 KB of CSS against 82, a 2.2 MB script against 1.9, and more elements with longer class lists (React's attribute writes 7 ms against 1).
+
+**Memory**, the renderer's JavaScript heap after a full collection, from the league's home with eight names opened and closed twice (sixteen pages and their way back), 1.4.1 on a copy of the same database: NBA 9.0 MB on 1.4.1, 22.2 MB on this branch, whose home alone is 13.7 (8.2 on 1.4.1); NCAA Men 8.9 and 29.3 (15.2 at the home). After the full table's walk of twenty pages: 17.5 to 27.8 MB, against 12.4 to 13.8 before. What the store keeps is bounded at 400 answers and about 64 MB across leagues, by an estimate of each answer's size.
+
+**A refresh drops what was kept**, shown on the NBA (`window.__metisKept`, the store's counts): with 12 NBA answers and 10 WNBA ones kept, a player's page opened again settled in 159 ms; a refresh of the NBA built new tables in 207 s, after which the NBA's entries were all under the new build time and the WNBA's 10 untouched; the same page then read again (857 ms, on the new tables) and was kept again (177 ms).
+
+The renderer's store (`lib/stats/kept.ts`) keeps each answer by its query, per league, under the build time of the league's tables; a new build time drops the league's answers. The read-ahead (`lib/stats/readAhead.ts`) reads a page's first reads after a rest on its link (the pointer held still there for 150 ms; a move of more than 4 px starts the wait again, so a pointer drawn down a board reads nothing ahead), at most four a page, one page at a time, only while no read the screen asked for is under way, and never while any league's refresh is busy: each league's heavy steps run in their own worker, on the same cores and memory as this league's reads. What a hook has shown it holds itself, so a render never depends on the store once an answer is on screen, and the rows held while the next query loads are the last ones the reader saw.
+
 The Shots tab's read, from `scripts/check-shots.mjs` on the full database, in the worker, warm, median of five: a player's season 38 ms, a date range 36 ms, a team's season 52 ms and its shots against 60 ms, a career from 1996-97 (20,000 of its shots drawn) 112 ms. A leaderboard of ten shot zone metrics for 2025-26 answers in 114 ms, the same over a date range in 32 ms, a team board of both sides in 19 ms. A run on a busy machine read up to three times as long (253 ms for the career, 218 for the leaderboard).
 
 Five of these clicks took 103 to 389 ms during play by play, the heaviest writes of a first load. The boards were on screen 175 seconds into a first load, and a screen never waits for the rest.

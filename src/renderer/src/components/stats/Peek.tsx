@@ -25,9 +25,8 @@ import {
   type PeekTarget,
   type PeekView
 } from '@/lib/stats/peek'
-// Step 2 of T1913: these come from T1909's `@/lib/linkRest`, and the stand-in goes.
-import { parseLinkData, onLinkRest, REST_MS, type LinkTarget } from '@/lib/stats/linkRestStandIn'
-import { PeekContext, usePeek, type PeekApi } from '@/lib/stats/usePeek'
+import { parseLinkData, onLinkRest, REST_MS, type LinkTarget } from '@/lib/linkRest'
+import { PeekContext, type PeekApi } from '@/lib/stats/usePeek'
 import { useLeague } from '@/lib/stats/league'
 import type { StatsScope } from '@/lib/stats/scope'
 import { gamesInScope, OVERVIEW_METRICS, teamGames } from '@/lib/stats/team'
@@ -81,6 +80,23 @@ function nextFocusable(from: Element, card: Element | null): HTMLElement | null 
   )
   const at = all.indexOf(from as HTMLElement)
   return at >= 0 ? (all[at + 1] ?? null) : null
+}
+
+/**
+ * The player's or team's link a focused element is, holds, or sits in the row of; null in a field, in
+ * the card itself, or where the row holds only game links (no card for a game).
+ */
+function linkOf(el: EventTarget | null): HTMLElement | null {
+  if (!(el instanceof HTMLElement)) return null
+  if (el.matches('input, textarea, select, [contenteditable], [contenteditable] *')) return null
+  if (el.closest('[data-peek-card]')) return null
+  const named = (x: Element): boolean => {
+    const t = parseLinkData(x.getAttribute('data-link'))
+    return t !== null && t.kind !== 'game'
+  }
+  if (el.matches('[data-link]') && named(el)) return el
+  const row = el.closest('tr, [role="row"]') ?? el
+  return [...row.querySelectorAll<HTMLElement>('[data-link]')].find(named) ?? null
 }
 
 type Timer = { current: ReturnType<typeof setTimeout> | null }
@@ -191,18 +207,59 @@ export function PeekProvider({
     }
   }, [])
 
-  // The name gone from the page under the card (a re-sort, a league switch, a virtual row): it closes.
-  const anchor = shown?.anchor ?? null
+  // Space on a focused row opens the card for the name the row is or holds (`data-link`, T1909), and
+  // keeps the row's own Space (a button's click) from opening the page. One listener on the document,
+  // so no screen wires anything: the rows only carry the links T1909 put on them.
   useEffect(() => {
-    if (!anchor) return
+    let held = false
+    const onDown = (e: KeyboardEvent): void => {
+      held = false
+      if (peekKey(e) !== 'toggle') return
+      const element = linkOf(e.target)
+      const link = parseLinkData(element?.dataset.link)
+      if (!element || !link) return
+      e.preventDefault()
+      e.stopPropagation()
+      held = true
+      api.toggle(link, element)
+    }
+    const onUp = (e: KeyboardEvent): void => {
+      // A button clicks on Space's release: held back where the press opened the card.
+      if (e.key === ' ' && held) {
+        e.preventDefault()
+        e.stopPropagation()
+        held = false
+      }
+    }
+    document.addEventListener('keydown', onDown, { capture: true })
+    document.addEventListener('keyup', onUp, { capture: true })
+    return () => {
+      document.removeEventListener('keydown', onDown, { capture: true })
+      document.removeEventListener('keyup', onUp, { capture: true })
+    }
+  }, [api])
+
+  // The name gone from the page under the card (a re-sort, a league switch, a virtual row), or its
+  // element drawn for someone else (a held row re-used by a re-sort, T1909): it closes.
+  const anchor = shown?.anchor ?? null
+  const shownTarget = shown?.target ?? null
+  useEffect(() => {
+    if (!anchor || !shownTarget) return
     const check = (): void => {
-      if (!anchor.isConnected) setShown(null)
+      const now = parseLinkData(anchor.getAttribute('data-link'))
+      const moved = now !== null && (now.kind !== shownTarget.entity || now.id !== shownTarget.id)
+      if (!anchor.isConnected || moved) setShown(null)
     }
     const watch = new MutationObserver(check)
-    watch.observe(document.body, { childList: true, subtree: true })
+    watch.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-link']
+    })
     check()
     return () => watch.disconnect()
-  }, [anchor])
+  }, [anchor, shownTarget])
 
   return (
     <PeekContext.Provider value={api}>
@@ -218,47 +275,6 @@ export function PeekProvider({
         />
       )}
     </PeekContext.Provider>
-  )
-}
-
-/**
- * Space on a focused row inside this area opens the card for the link the row is or holds
- * (`data-link`), and keeps the row's own Space (a button's click) from opening the page. Every other
- * key is the row's.
- */
-export function PeekKeys({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const peek = usePeek()
-  const handled = useRef(false)
-  const linkIn = (el: EventTarget | null): HTMLElement | null => {
-    if (!(el instanceof HTMLElement) || el.matches('input, textarea, select, [contenteditable]')) {
-      return null
-    }
-    return el.matches('[data-link]') ? el : el.querySelector<HTMLElement>('[data-link]')
-  }
-  return (
-    <div
-      className="contents"
-      onKeyDownCapture={(e) => {
-        handled.current = false
-        if (!peek || peekKey(e) !== 'toggle') return
-        const element = linkIn(e.target)
-        const link = parseLinkData(element?.dataset.link)
-        if (!element || !link || link.kind === 'game') return
-        e.preventDefault()
-        e.stopPropagation()
-        handled.current = true
-        peek.toggle(link, element)
-      }}
-      onKeyUpCapture={(e) => {
-        // A button clicks on Space's release: held back where the press opened the card.
-        if (e.key === ' ' && handled.current) {
-          e.preventDefault()
-          handled.current = false
-        }
-      }}
-    >
-      {children}
-    </div>
   )
 }
 

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { startTransition, useId, useRef, useState } from 'react'
 import { DropdownMenu } from 'radix-ui'
 import { focusHistoryButton } from '@/lib/historyFocus'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
@@ -84,13 +84,17 @@ export function HistoryButtons({
               : 'Back (Alt+Left)'
           }
           disabled={!canGoBack}
-          onClick={() => {
+          onClick={(e) => {
             if (held.current) {
               held.current = false
               return
             }
             const keyboard = document.activeElement === back.current
-            onBack()
+            // A pointer's click (a detail of 1 or more; a mouse press focuses the button too) paints
+            // the press first and the page it opens in the next frames (T1909); a key's opens it at
+            // once.
+            if (e.detail === 0) onBack()
+            else startTransition(onBack)
             if (keyboard) focusHistoryButton()
           }}
           onContextMenu={(e) => {
@@ -166,9 +170,10 @@ export function HistoryButtons({
         aria-label="Forward"
         title={forwardTo ? `Forward to ${forwardTo} (Alt+Right)` : 'Forward (Alt+Right)'}
         disabled={!canGoForward}
-        onClick={() => {
+        onClick={(e) => {
           const keyboard = document.activeElement === forward.current
-          onForward()
+          if (e.detail === 0) onForward()
+          else startTransition(onForward)
           if (keyboard) focusHistoryButton()
         }}
         className={buttonClass}

@@ -20,6 +20,9 @@ import { TeamChooser } from '@/components/stats/TeamChooser'
 import { ALL_TEAMS, teamChoices } from '@/lib/stats/teamSearch'
 import { cn, scrollToNearest } from '@/lib/utils'
 import type { BoardMode, MetricInfo, StatsFilter, StatsTeam } from '@shared/stats/types'
+import { onPress } from '@/lib/press'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 
 /** Rows the rail shows at first, and each "Show more" adds. */
 const PAGE = 25
@@ -127,6 +130,7 @@ export function PlayerRail({
   }
 }): React.JSX.Element {
   const favourites = useFavourites()
+  const league = useLeague().id
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const shownRows = rows(search)
@@ -315,13 +319,23 @@ export function PlayerRail({
         )}
         {shownRows.slice(0, shown).map((r) => {
           const on = r.id === selected
+          // The row's press selects the player and its rest reads their page ahead: both want the press.
+          const rest = linkRest({ kind: 'player', id: r.id, league })
+          const press = onPress<HTMLButtonElement>(() => onSelect(r.id))
           return (
             <div key={r.id} className="group/fav relative">
               <button
                 ref={on ? selectedRef : undefined}
                 type="button"
                 aria-current={on ? 'true' : undefined}
-                onClick={() => onSelect(r.id)}
+                data-link={rest['data-link']}
+                onPointerMove={rest.onPointerMove}
+                onPointerLeave={rest.onPointerLeave}
+                onPointerDown={(e) => {
+                  rest.onPointerDown()
+                  press.onPointerDown(e)
+                }}
+                onClick={press.onClick}
                 className={cn(
                   'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
                   // The player on show: their team's tint and a 3px edge in its colour, the
@@ -395,6 +409,7 @@ export function PlayerRail({
                     aria-label={r.title}
                     aria-current={r.id === selected ? 'true' : undefined}
                     data-cursor={key === resting ? 'true' : undefined}
+                    {...linkRest({ kind: 'player', id: r.id, league })}
                     onClick={() => more.onOpen(r)}
                     className={cn(
                       'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',

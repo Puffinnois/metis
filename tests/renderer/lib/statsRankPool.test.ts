@@ -56,3 +56,27 @@ describe('the board’s rank pool, by its own rule', () => {
     for (const id of ['1', '3', '5']) expect(cell(id, 'min')).toEqual([0, 1])
   })
 })
+
+describe('a pool holding values that are not ordered (review of PR 191)', () => {
+  it('leaves a NaN unranked and out of the pool, and orders the infinities', () => {
+    const odd = {
+      ...result,
+      rows: [
+        row('1', 10, 30),
+        row('3', Number.NaN, 30),
+        row('5', Infinity, 30),
+        row('7', -Infinity, 30)
+      ]
+    } as unknown as StatsResult
+    const ranked = rankWithinTab(odd, tabOf('player', 'ALL'))
+    const cell = (id: string): [number | null, number | null] => {
+      const x = ranked.rows.find((r) => r.id === id)!.values.ftm
+      return [x.percentile, x.rank]
+    }
+    // Three in the pool: the NaN is not one of them, and shows no rank.
+    expect(cell('5')).toEqual([100, 1])
+    expect(cell('1')).toEqual([50, 2])
+    expect(cell('7')).toEqual([0, 3])
+    expect(cell('3')).toEqual([null, null])
+  })
+})

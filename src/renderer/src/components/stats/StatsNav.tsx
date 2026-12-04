@@ -11,6 +11,7 @@ import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import { cn } from '@/lib/utils'
 import type { StatsStatus } from '@shared/stats/types'
 import type { UpdateState } from '@shared/types'
+import { onPress } from '@/lib/press'
 
 /** The history as the shell shows it (D59, T1914): Back and its list, Forward, and the trail. */
 export interface ShellHistory extends HistoryControls {
@@ -88,7 +89,7 @@ export function StatsNav({
               key={id}
               type="button"
               aria-current={on ? 'page' : undefined}
-              onClick={() => onNavigate(id)}
+              {...onPress(() => onNavigate(id))}
               className={cn(
                 'flex cursor-pointer items-center border-b-2 px-[9px] whitespace-nowrap max-[1199px]:px-1.5 transition-colors duration-[var(--motion-fast)]',
                 on

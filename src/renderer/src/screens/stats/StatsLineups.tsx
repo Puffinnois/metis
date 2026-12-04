@@ -22,13 +22,15 @@ import {
   type LineupSort
 } from '@/lib/stats/lineups'
 import type { StatsScope } from '@/lib/stats/scope'
-import { currentLeague } from '@/lib/stats/league'
+import { currentLeague, useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { UNIT_SIZES } from '@/lib/stats/onCourt'
 import { useLineups, type StatsData } from '@/lib/stats/useStats'
 import { lineupColumns } from '@shared/stats/lineups'
 import type { BoardMode } from '@shared/stats/types'
 import { cn } from '@/lib/utils'
 import { DerivedUnits } from './StatsOnCourt'
+import { onPress } from '@/lib/press'
 
 const GROUP_OPTIONS = LINEUP_GROUPS.map((g) => ({ value: g.id, label: g.label }))
 type Source = 'published' | 'derived'
@@ -178,6 +180,7 @@ function UnitTable({
 }): React.JSX.Element {
   const [sort, setSort] = useState<LineupSort>(DEFAULT_SORT)
   const [all, setAll] = useState(false)
+  const league = useLeague().id
   const columns = lineupColumns(group)
   const rows = lineupRows(value.units, group, mode, floor, sort, withPlayer)
   const shown = all ? rows : rows.slice(0, UNIT_LIMIT)
@@ -190,7 +193,7 @@ function UnitTable({
       type="button"
       key={by}
       title={title}
-      onClick={() => sortBy(by)}
+      {...onPress(() => sortBy(by))}
       className={cn(
         'inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap hover:text-fg',
         sort.by === by && 'font-semibold text-fg'
@@ -236,6 +239,7 @@ function UnitTable({
                       key={p.id}
                       type="button"
                       title={`Open ${p.name}’s dashboard`}
+                      {...linkRest({ kind: 'player', id: p.id, league })}
                       onClick={() => onOpenPlayer(p.id)}
                       className="cursor-pointer font-medium whitespace-nowrap hover:text-cobalt"
                     >

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import { HomeFavourites } from '@/components/stats/HomeFavourites'
 import type { NavLocation } from '@/lib/navHistory'
@@ -20,7 +21,8 @@ import { homeWord, leaderLine, teamsByCode } from '@/lib/stats/home'
 import { useScreenState } from '@/lib/stats/session'
 import { scopeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
 import { useLeague } from '@/lib/stats/league'
-import { useStatsQuery, type StatsData } from '@/lib/stats/useStats'
+import { useLinkRest } from '@/lib/linkRest'
+import { useSlowMark, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { cn } from '@/lib/utils'
 import type { LeagueId } from '@shared/leagues'
 import type { StatsTeam, StatsView } from '@shared/stats/types'
@@ -51,6 +53,7 @@ function LeaderRow({
   onOpen: () => void
 }): React.JSX.Element {
   const favourite = useFavourites().isFavourite(entity, row.id)
+  const rest = useLinkRest({ kind: entity, id: row.id, league })
   const logo = (size: number, tile: boolean): React.JSX.Element => (
     <TeamLogo
       league={league}
@@ -64,6 +67,7 @@ function LeaderRow({
   return (
     <button
       type="button"
+      {...rest}
       onClick={onOpen}
       className={cn(
         'mx-[-16px] mt-2 mb-1.5 grid w-[calc(100%+32px)] cursor-pointer grid-cols-[58px_minmax(0,1fr)] items-center gap-x-3.5 px-4 py-2.5 text-left hover:bg-hover',
@@ -140,9 +144,11 @@ function Row({
 }): React.JSX.Element {
   // A favourite keeps its rank and figure; the gold is the edge and the mark (T1601.2).
   const favourite = useFavourites().isFavourite(entity, row.id)
+  const rest = useLinkRest({ kind: entity, id: row.id, league })
   return (
     <button
       type="button"
+      {...rest}
       onClick={onOpen}
       className={cn(
         'mx-[-16px] grid w-[calc(100%+32px)] cursor-pointer grid-cols-[16px_20px_minmax(0,1fr)_auto] items-center gap-x-[9px] border-t border-line-2 px-4 py-[5px] text-left hover:bg-hover',
@@ -198,6 +204,8 @@ function Board({
     data.version
   )
   const view = result && info ? boardView(result, info, perGame) : null
+  const rowsBox = useRef<HTMLDivElement>(null)
+  useSlowMark(rowsBox, loading && view !== null)
   return (
     <section
       className="relative flex min-w-0 flex-col overflow-hidden bg-panel px-4 pt-[13px] pb-2"
@@ -231,12 +239,8 @@ function Board({
         <div className="mb-[3px] h-[3px] bg-[var(--lg-structure)]" />
         <div className="h-[3px] bg-[var(--lg-structure)]" />
       </div>
-      <div
-        className={cn(
-          'flex flex-col transition-opacity duration-150',
-          loading && view && 'opacity-60'
-        )}
-      >
+      {/* The rows stay while the next arrive; dimmed only for a slow read (D58, T1909). */}
+      <div ref={rowsBox} className="flex flex-col data-[slow]:opacity-60">
         {error ? (
           <div className="py-6 text-center text-[12.5px] text-bad">{error}</div>
         ) : !view ? (
