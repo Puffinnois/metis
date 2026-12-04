@@ -266,9 +266,20 @@ export type PlayerState =
   | { kind: 'dnp'; game: StatsGame; reason: string | null; team: string | null }
   /** The team's game that day is on the schedule but not played in the data loaded (D31). */
   | { kind: 'pending'; game: StatsGame; team: string | null }
+  /**
+   * The team's game that day is played, but its box score for the player's team is not in the data:
+   * no line yet, which is not "did not play" (the data policy: never a statement the data does not make).
+   */
+  | { kind: 'nobox'; game: StatsGame; team: string | null }
   | { kind: 'nogame'; team: string | null }
   /** No game in the league in the season of the page's day: counted at the section's foot. */
   | { kind: 'absent' }
+
+/** Whether a game's box score holds a team's side: the side's own where the read gives it. */
+export function boxFor(g: StatsGame, team: string | null): boolean {
+  const side = g.home.id === team ? g.home : g.away.id === team ? g.away : null
+  return side?.hasBox ?? g.hasBox
+}
 
 export function playerState(
   lines: readonly GameLine[],
@@ -284,6 +295,7 @@ export function playerState(
     : teamGameOn(team, day, games)
   if (today && game) return { kind: 'played', line: today, game }
   if (game && !game.played) return { kind: 'pending', game, team }
+  if (game && !boxFor(game, team)) return { kind: 'nobox', game, team }
   if (game) {
     const out = lines.find((l) => l.game === game.id && l.out !== null)
     const reason =
@@ -333,9 +345,10 @@ export function recordAfter(team: string, game: StatsGame, games: readonly Stats
 
 /**
  * The order of a section's rows (D49): players then teams; played, then did not play, then a game not
- * in the data yet, then no game.
+ * in the data yet, then no game. "No box score yet" (`nobox`) sorts with a game not in the data yet:
+ * both are a game the team has that day whose figures the data does not hold, and both show as chips.
  */
-const STATE_ORDER: Record<string, number> = { played: 0, dnp: 1, pending: 2, nogame: 3 }
+const STATE_ORDER: Record<string, number> = { played: 0, dnp: 1, nobox: 2, pending: 2, nogame: 3 }
 
 export interface Ordered<T> {
   favourite: Favourite

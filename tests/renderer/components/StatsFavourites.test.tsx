@@ -126,6 +126,34 @@ describe('the Favourites page (T1907)', () => {
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'player' }))
   })
 
+  it('says “No box score yet” for a player whose team’s box score is missing, never “Did not play”', () => {
+    const open = vi.fn()
+    const g = game({
+      played: true,
+      hasBox: true,
+      home: { id: '10', code: 'BOS', name: 'Boston Celtics', score: 101, hasBox: false },
+      away: { id: '20', code: 'LAL', name: 'Los Angeles Lakers', score: 99, hasBox: true }
+    })
+    inProvider(
+      <PlayerItem
+        fav={fav('player', '1', 'Jayson Tatum')}
+        data={{ state: { kind: 'nobox', game: g, team: '10' }, lines: [], team: '10' }}
+        section={section([g])}
+        open={open}
+      />
+    )
+    expect(screen.queryByText('Did not play')).toBeNull()
+    const link = screen.getByRole('button', { name: 'No box score yet' })
+    expect(link.getAttribute('title')).toBe('Open this game')
+    expect(
+      screen.getByTitle('The game is played; its box score for this team is not in the data yet')
+    ).toBeTruthy()
+    fireEvent.click(link)
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'games', game: 'g1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Jayson Tatum' }))
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'player' }))
+  })
+
   it('has no game to open for a player with no game that day', () => {
     inProvider(
       <PlayerItem
@@ -154,8 +182,10 @@ describe('the Favourites page (T1907)', () => {
         open={open}
       />
     )
-    const link = screen.getByRole('button', { name: 'No box score for this game' })
+    // The same words as a player's chip for the same fact.
+    const link = screen.getByRole('button', { name: 'No box score yet' })
     expect(link.getAttribute('title')).toBe('Open this game')
+    expect(screen.getByTitle(/its box score for this team is not in the data yet/)).toBeTruthy()
     fireEvent.click(link)
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'games', game: 'g1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Boston Celtics' }))

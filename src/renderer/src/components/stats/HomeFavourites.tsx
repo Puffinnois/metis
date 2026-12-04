@@ -148,7 +148,10 @@ export function HomeFavourites({
             ? 'Last games'
             : latest
               ? `Last games · data through ${fmtDate(section.through!)}`
-              : `Last games of ${sectionSeason(league, section.season.season)}`}
+              : current
+                ? // The latest season, with no game in the data yet: its cards still look ahead.
+                  'Last games · none in the data yet'
+                : `Last games of ${sectionSeason(league, section.season.season)}`}
         </span>
         <button
           type="button"

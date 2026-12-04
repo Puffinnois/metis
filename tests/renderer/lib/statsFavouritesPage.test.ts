@@ -165,6 +165,27 @@ describe('a player’s row', () => {
     expect(playerState([], '2026-11-01', GAMES)).toEqual({ kind: 'absent' })
   })
 
+  it('never says “did not play” where only their team’s box score is missing', () => {
+    // Nov 7: the box score is in for Miami and not for Boston (each side read on its own).
+    const oneSide = GAMES.map((g) =>
+      g.id === 'g4'
+        ? { ...g, home: { ...g.home, hasBox: false }, away: { ...g.away, hasBox: true } }
+        : g
+    )
+    const bos = [line('g1', BOS, { min: 30, pts: 20 })]
+    expect(playerState(bos, '2026-11-07', oneSide)).toMatchObject({
+      kind: 'nobox',
+      game: { id: 'g4' },
+      team: BOS
+    })
+    // A Miami player with no line in it did not play: their side's box score is there.
+    const mia = [line('g2', MIA, { min: 30, pts: 20 })]
+    expect(playerState(mia, '2026-11-07', oneSide)).toMatchObject({ kind: 'dnp' })
+    // Where the read cannot tell a side's, the game's own says.
+    const none = GAMES.map((g) => (g.id === 'g4' ? { ...g, hasBox: false } : g))
+    expect(playerState(bos, '2026-11-07', none)).toMatchObject({ kind: 'nobox' })
+  })
+
   it('sets a line against the same season type up to that day, the line included', () => {
     const po = { ...line('g4', BOS, { pts: 40 }), type: 'playoffs' as const }
     const all = [

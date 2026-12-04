@@ -191,10 +191,8 @@ export function playerCard(
   if (state.kind === 'played') {
     return { kind: 'played', game: state.game, team, line: lineWords(state.line.values) }
   }
-  if (state.kind === 'dnp') {
-    return state.game.hasBox
-      ? { kind: 'dnp', game: state.game, team, reason: state.reason }
-      : { kind: 'nobox', game: state.game, team }
-  }
+  // No box score for their team in that game yet: said so, never "did not play".
+  if (state.kind === 'nobox') return { kind: 'nobox', game: state.game, team }
+  if (state.kind === 'dnp') return { kind: 'dnp', game: state.game, team, reason: state.reason }
   return { kind: 'none' }
 }

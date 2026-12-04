@@ -219,6 +219,18 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(c).toMatchObject({ kind: 'played', team: '10', line: '12 PTS · 2 REB · 1 AST' })
   })
 
+  it('says no box score yet, never “did not play”, where only their team’s box score is missing', () => {
+    const oneSide = GAMES.map((g) =>
+      g.id === 'g3'
+        ? { ...g, home: { ...g.home, hasBox: true }, away: { ...g.away, hasBox: false } }
+        : g
+    )
+    // Boston is the away side of g3; its box score is not in, Minnesota's is.
+    const c = playerCard([line('g1', '2025-11-01', { pts: 20 })], oneSide, '2025-11-06')
+    expect(c.kind).toBe('nobox')
+    expect(c.kind === 'nobox' && c.game.id).toBe('g3')
+  })
+
   it('has nothing to show for a player with no game in the season', () => {
     expect(playerCard([], GAMES, '2025-11-06')).toEqual({ kind: 'none' })
   })
