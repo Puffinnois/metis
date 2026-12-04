@@ -44,8 +44,9 @@ const SEASONS = [
 
 describe('the team and player pages’ colours (T1906)', () => {
   it('learns the theme from the appearance as applied, in one place', () => {
-    expect(themeOf({ dark: true } as never)).toBe('dark')
-    expect(themeOf({ dark: false } as never)).toBe('light')
+    expect(themeOf({ theme: 'dark' } as never)).toBe('dark')
+    expect(themeOf({ theme: 'grey' } as never)).toBe('grey')
+    expect(themeOf({ theme: 'light' } as never)).toBe('light')
   })
 
   it('wears each season’s colours: Seattle’s before the move, Oklahoma City’s after', () => {

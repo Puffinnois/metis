@@ -4,6 +4,8 @@
  * person or Claude may edit. Pure: main reads and writes the file, the renderer only sees notes.
  */
 
+import type { Theme } from './appearance'
+
 export type NoteTag = 'bug' | 'idea' | 'polish'
 export type NoteStatus = 'open' | 'done'
 
@@ -35,7 +37,7 @@ export interface NoteWhere {
     height: number
     /** The display scale times the page zoom. */
     devicePixelRatio: number
-    theme: 'light' | 'dark'
+    theme: Theme
   }
 }
 

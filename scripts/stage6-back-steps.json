@@ -39,7 +39,9 @@
   { "eval": "where()" },
   { "eval": "nav('Leaderboards')" },
   { "wait": 1200 },
-  { "click": "[aria-label='Switch theme']" },
+  {
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'dark'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; return document.documentElement.dataset.theme })()"
+  },
   { "wait": 300 },
   { "eval": "nav('Players')" },
   { "wait": 1500 },
@@ -53,7 +55,9 @@
   { "eval": "nav('Games')" },
   { "wait": 1500 },
   { "shot": "dark-games" },
-  { "click": "[aria-label='Switch theme']" },
+  {
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'light'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; return document.documentElement.dataset.theme })()"
+  },
   { "select": ["Season", "2026"] },
   { "wait": 900 },
   { "eval": "nav('Players')" },

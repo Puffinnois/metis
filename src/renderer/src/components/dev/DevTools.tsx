@@ -3,6 +3,7 @@ import { NotebookPen } from 'lucide-react'
 import { NotesPanel } from '@/components/dev/NotesPanel'
 import { PicturesGallery } from '@/components/dev/PicturesGallery'
 import { api } from '@/lib/api'
+import { themeOnScreen } from '@/lib/appearance'
 import { errorMessage } from '@/lib/format'
 import { DevContext, type DevState, type PanelView } from '@/lib/dev/devState'
 import { NoteContextRegistry, NoteContextRegistryContext } from '@/lib/dev/noteContext'
@@ -129,7 +130,7 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
         width: window.innerWidth,
         height: window.innerHeight,
         devicePixelRatio: window.devicePixelRatio,
-        theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+        theme: themeOnScreen()
       }
     }
   }, [registry])

@@ -7,11 +7,11 @@ import type { StatsSeason, StatsTeam } from '@shared/stats/types'
 
 /**
  * The theme a team's colours are fitted against, from the appearance as applied. The one place a
- * page's colours learn the theme: a new theme (a light grey is coming) is added here and in
- * `teamTheme`'s grounds, and no screen changes.
+ * page's colours learn the theme: a new theme is added here and in `teamTheme`'s grounds (and its
+ * untinted surfaces, `--base-*` in main.css), and no screen changes.
  */
 export function themeOf(applied: AppliedAppearance): Theme {
-  return applied.dark ? 'dark' : 'light'
+  return applied.theme === 'grey' ? 'grey' : applied.theme === 'dark' ? 'dark' : 'light'
 }
 
 /** A team's two colours as its row in the season's list carries them (D56); none for no team. */

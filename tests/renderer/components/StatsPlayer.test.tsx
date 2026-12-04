@@ -345,7 +345,7 @@ describe('the player dashboard', () => {
     await openDashboard()
     const root = (): string =>
       (document.querySelector('[data-team-page]') as HTMLElement).style.getPropertyValue('--team')
-    const tokens = (['light', 'dark'] as const).flatMap((theme) =>
+    const tokens = (['light', 'grey', 'dark'] as const).flatMap((theme) =>
       INTENSITIES.map((i) => teamTheme(LAL, 'nba', theme, i).vars['--team'])
     )
     await waitFor(() => expect(tokens).toContain(root()))

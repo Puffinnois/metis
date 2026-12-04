@@ -17,6 +17,7 @@ import {
   cacheSizes,
   clearCaches,
   contrast,
+  distance,
   gameColours,
   hexLab,
   mixLab,
@@ -69,6 +70,7 @@ describe('the tokens it mirrors', () => {
     }
     for (const [theme, selector] of [
       ['light', ':root'],
+      ['grey', ":root[data-theme='grey']"],
       ['dark', '.dark']
     ] as const) {
       const b = block(selector)
@@ -91,9 +93,12 @@ describe('the tokens it mirrors', () => {
     const none = read(block(':root'))
     for (const i of ['subtle', 'vivid'] as const) {
       expect(TINTS[i].light).toEqual(none)
+      expect(TINTS[i].grey).toEqual(none)
       expect(TINTS[i].dark).toEqual(none)
     }
     expect(TINTS.immersive.light).toEqual(read(block(":root[data-intensity='immersive']")))
+    // Grey has no tint rule of its own: the light one, keyed on the absence of `.dark`, reaches it.
+    expect(TINTS.immersive.grey).toEqual(read(block(":root[data-intensity='immersive']")))
     expect(TINTS.immersive.dark).toEqual(read(block(":root.dark[data-intensity='immersive']")))
   })
 
@@ -109,6 +114,13 @@ describe('the tokens it mirrors', () => {
     })
     expect(block(":root[data-motion='off']")['--motion-base']).toBe('0ms')
     expect(block(":root[data-shine='off']")['--shine-gloss']).toBe('none')
+  })
+
+  it('keeps Grey’s gloss lower than Light’s, and off with the shine', () => {
+    const alpha = (v: string): number => Number(v.match(/\/ ([\d.]+)\)/)?.[1])
+    const grey = block(":root[data-theme='grey']:not([data-shine='off'])")
+    expect(alpha(grey['--shine-gloss'])).toBe(0.28)
+    expect(alpha(grey['--shine-gloss'])).toBeLessThan(alpha(block(':root')['--shine-gloss']))
   })
 })
 
@@ -220,38 +232,110 @@ const real = JSON.parse(
   readFileSync(resolve('tests/fixtures/team-colours.json'), 'utf8')
 ) as Record<LeagueId, [string | null, string | null][]>
 
+describe('a team’s theme on grey (T1911)', () => {
+  it('leaves a black team as published: far from the grey page, its band not edged', () => {
+    const t = teamTheme(SPURS, 'nba', 'grey')
+    expect(t.vars['--team']).toBe('#000000')
+    expect(t.measure.hero.nearGround).toBe(false)
+    expect(t.vars['--team-hero-edge']).toBe('transparent')
+    expect(t.measure.fill.on).toBe('white')
+  })
+
+  it('deepens a yellow team further than on light, since the ground is darker', () => {
+    const grey = teamTheme(PACERS_GOLD, 'nba', 'grey')
+    const light = teamTheme(PACERS_GOLD, 'nba', 'light')
+    expect(grey.measure.accent.k).toBeGreaterThan(light.measure.accent.k)
+    expect(grey.measure.ink.k).toBeGreaterThan(light.measure.ink.k)
+    expect(grey.measure.accent.ratio).toBeGreaterThanOrEqual(GRAPHIC_MIN)
+    expect(grey.measure.ink.ratio).toBeGreaterThanOrEqual(TEXT_MIN)
+    // The published gold is within reach of the grey page, so the band is deepened to leave it and
+    // edged with the navy; on light it stays as published.
+    expect(light.vars['--team-fill']).toBe('#fdbb30')
+    expect(grey.measure.hero.nearGround).toBe(true)
+    expect(grey.vars['--team-fill']).not.toBe('#fdbb30')
+    expect(grey.measure.hero.ratio).toBeGreaterThanOrEqual(HERO_NEAR)
+    expect(grey.vars['--team-hero-edge']).toBe(grey.vars['--team-2'])
+    expect(grey.measure.fill.on).toBe('near-black')
+    expect(grey.measure.fill.ratio).toBeGreaterThanOrEqual(TEXT_MIN)
+  })
+
+  it('keeps a navy as published, its hue untouched', () => {
+    const t = teamTheme(NUGGETS, 'nba', 'grey')
+    expect(t.vars['--team']).toBe('#0e2240')
+    expect(t.measure.accent.k).toBe(0)
+    // Its second colour, a gold, is deepened to 3:1 on grey.
+    expect(t.measure.second?.ratio).toBeGreaterThanOrEqual(GRAPHIC_MIN)
+  })
+
+  it('measures on grey’s own surfaces, at every intensity', () => {
+    for (const intensity of INTENSITIES) {
+      const m = teamTheme(PACERS_GOLD, 'nba', 'grey', intensity).measure
+      expect(m.accent.ratio, intensity).toBeGreaterThanOrEqual(GRAPHIC_MIN)
+      expect(m.ink.ratio, intensity).toBeGreaterThanOrEqual(TEXT_MIN)
+      expect(Math.min(m.text.fg, m.text.fg2, m.text.fg3), intensity).toBeGreaterThanOrEqual(
+        TEXT_MIN
+      )
+    }
+    const t = teamTheme(NUGGETS, 'nba', 'grey', 'immersive')
+    const tint = t.vars['--team-panel'].match(/#([0-9a-f]{6})/)?.[1] as string
+    expect(hexLab(tint)[0]).toBeCloseTo(GROUNDS.grey.panel[0], 2)
+  })
+
+  it('keeps a result for each of the three themes apart', () => {
+    clearCaches()
+    const themes = (['light', 'grey', 'dark'] as const).map((t) =>
+      teamTheme(PACERS_GOLD, 'nba', t, 'vivid')
+    )
+    expect(new Set(themes).size).toBe(3)
+    expect(teamTheme(PACERS_GOLD, 'nba', 'grey', 'vivid')).toBe(themes[1])
+    clearCaches()
+  })
+
+  it('takes the clash distance as the smallest over the three themes', () => {
+    const a: ColourPair = { primary: 'fdbb30', alternate: null }
+    const b: ColourPair = { primary: 'e56020', alternate: null }
+    const each = (['light', 'grey', 'dark'] as const).map((t) =>
+      distance(teamTheme(a, 'nba', t, 'subtle').accent, teamTheme(b, 'nba', t, 'subtle').accent)
+    )
+    expect(accentDistance(a, b, 'nba')).toBeCloseTo(Math.min(...each), 10)
+  })
+})
+
 describe('every team of every league, from a real load (D56)', () => {
   it('holds the fixture for each league', () => {
     for (const l of LEAGUE_IDS) expect(real[l]?.length, l).toBeGreaterThan(10)
   })
 
-  it.each(LEAGUE_IDS)('%s: text 4.5:1 and graphics 3:1 in both themes and every intensity', (l) => {
-    const failures: string[] = []
-    for (const [primary, alternate] of real[l])
-      for (const theme of ['light', 'dark'] as const)
-        for (const intensity of INTENSITIES) {
-          const m = teamTheme({ primary, alternate }, l, theme, intensity).measure
-          const at = `${primary}/${alternate} ${theme} ${intensity}`
-          if (m.accent.ratio < GRAPHIC_MIN) failures.push(`${at} accent ${m.accent.ratio}`)
-          if (m.ink.ratio < TEXT_MIN) failures.push(`${at} ink ${m.ink.ratio}`)
-          // The accent as drawn (the ink leaning toward the text colour), under --on-team-ink: the
-          // tab, chip or mode that is on (T1906).
-          if (m.ink.on < TEXT_MIN) failures.push(`${at} on ink ${m.ink.on}`)
-          if (m.second && m.second.ratio < GRAPHIC_MIN) failures.push(`${at} second`)
-          if (m.fill.ratio < TEXT_MIN) failures.push(`${at} on fill ${m.fill.ratio}`)
-          if (m.hero.ratio < HERO_NEAR) failures.push(`${at} hero ${m.hero.ratio}`)
-          // The inks keep what they have on the neutral surfaces (fg-3: 4.64:1 at the least).
-          if (Math.min(m.text.fg, m.text.fg2, m.text.fg3) < TEXT_MIN) failures.push(`${at} text`)
-        }
-    expect(failures).toEqual([])
-  })
+  it.each(LEAGUE_IDS)(
+    '%s: text 4.5:1 and graphics 3:1 in the three themes and every intensity',
+    (l) => {
+      const failures: string[] = []
+      for (const [primary, alternate] of real[l])
+        for (const theme of ['light', 'grey', 'dark'] as const)
+          for (const intensity of INTENSITIES) {
+            const m = teamTheme({ primary, alternate }, l, theme, intensity).measure
+            const at = `${primary}/${alternate} ${theme} ${intensity}`
+            if (m.accent.ratio < GRAPHIC_MIN) failures.push(`${at} accent ${m.accent.ratio}`)
+            if (m.ink.ratio < TEXT_MIN) failures.push(`${at} ink ${m.ink.ratio}`)
+            // The accent as drawn (the ink leaning toward the text colour), under --on-team-ink:
+            // the tab, chip or mode that is on (T1906).
+            if (m.ink.on < TEXT_MIN) failures.push(`${at} on ink ${m.ink.on}`)
+            if (m.second && m.second.ratio < GRAPHIC_MIN) failures.push(`${at} second`)
+            if (m.fill.ratio < TEXT_MIN) failures.push(`${at} on fill ${m.fill.ratio}`)
+            if (m.hero.ratio < HERO_NEAR) failures.push(`${at} hero ${m.hero.ratio}`)
+            // The inks keep what they have on the neutral surfaces (fg-3: 4.64:1 at the least).
+            if (Math.min(m.text.fg, m.text.fg2, m.text.fg3) < TEXT_MIN) failures.push(`${at} text`)
+          }
+      expect(failures).toEqual([])
+    }
+  )
 })
 
 describe('the accent as a page draws it (T1906)', () => {
-  it.each(LEAGUE_IDS)('%s: the ink on the drawn accent reads at 4.5:1 in both themes', (l) => {
+  it.each(LEAGUE_IDS)('%s: the ink on the drawn accent reads at 4.5:1 in the three themes', (l) => {
     const failures: string[] = []
     for (const [primary, alternate] of real[l])
-      for (const theme of ['light', 'dark'] as const) {
+      for (const theme of ['light', 'grey', 'dark'] as const) {
         const { vars } = teamTheme({ primary, alternate }, l, theme, 'vivid')
         // `--page-ink` in pages.css: the ink mixed toward the theme's text colour.
         const drawn = mixLab(

@@ -2,6 +2,7 @@ import { ipcRenderer } from 'electron'
 import { IPC } from '@shared/ipc'
 import {
   LEGACY_THEME_KEY,
+  NOTHING_CHOSEN,
   resolveAppearance,
   rootAttributes,
   startingAppearance,
@@ -33,7 +34,8 @@ interface Page {
 }
 
 function apply(root: Root, a: AppliedAppearance, league: string): void {
-  root.classList.toggle('dark', a.dark)
+  // Grey is a light theme: only Dark takes the class; `data-theme` names all three.
+  root.classList.toggle('dark', a.theme === 'dark')
   // The league's style is keyed on it too; without it the first frames paint the neutral style.
   root.setAttribute('data-league', league)
   for (const [name, value] of Object.entries(rootAttributes(a))) {
@@ -41,6 +43,24 @@ function apply(root: Root, a: AppliedAppearance, league: string): void {
     else root.setAttribute(name, value)
   }
 }
+
+/** The row `metis.db` last answered the preload (see `Api.appearance.kept`). */
+let kept: StoredAppearance = { ...NOTHING_CHOSEN }
+// The carried theme's keep, while it is on its way: the answer waits for it, so a renderer that
+// asks before it settles is not told the row from before it.
+let pending: Promise<unknown> = Promise.resolve()
+const row = (r: StoredAppearance): StoredAppearance => ({
+  theme: r.theme,
+  intensity: r.intensity,
+  shine: r.shine,
+  motion: r.motion,
+  leagueStyles: r.leagueStyles
+})
+export const appearanceKept = (): Promise<StoredAppearance> =>
+  pending.then(
+    () => ({ ...kept }),
+    () => ({ ...kept })
+  )
 
 /**
  * The Appearance options at start (D58), read from `metis.db` once and synchronously, with 1.4's
@@ -51,9 +71,20 @@ function apply(root: Root, a: AppliedAppearance, league: string): void {
 export function appearanceAtStart(): StoredAppearance {
   const page = globalThis as unknown as Page
   const stored = startingAppearance(
-    () => ipcRenderer.sendSync(IPC.appearanceInitial) as AppearanceAtStart,
+    () => {
+      const read = ipcRenderer.sendSync(IPC.appearanceInitial) as AppearanceAtStart
+      if (read && !read.unreadable) kept = row(read)
+      return read
+    },
     () => page.localStorage.getItem(LEGACY_THEME_KEY),
-    (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch),
+    (patch) => {
+      const keep = ipcRenderer.invoke(IPC.appearanceSet, patch).then((answer: StoredAppearance) => {
+        kept = row(answer)
+        return answer
+      })
+      pending = keep
+      return keep
+    },
     () => page.localStorage.removeItem(LEGACY_THEME_KEY)
   )
   try {

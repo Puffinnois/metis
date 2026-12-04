@@ -237,7 +237,7 @@ function answer(q: StatsQuery): StatsResult {
 
 /** What the page root's `--team` may be for a pair: one per theme and intensity the test may run in. */
 function teamTokens(pair: ColourPair): string[] {
-  return (['light', 'dark'] as const).flatMap((theme) =>
+  return (['light', 'grey', 'dark'] as const).flatMap((theme) =>
     INTENSITIES.map((i) => teamTheme(pair, 'nba', theme, i).vars['--team'])
   )
 }

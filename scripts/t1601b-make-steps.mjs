@@ -36,8 +36,8 @@ window.careerTable = () => document.querySelector('[role=table][aria-label="Care
 window.openPlayer = async (leagueName, season, name) => { await switchTo(leagueName); await nav('Players'); await setSelect('Season', season); await setSelect('Rank by', 'pts'); await setSelect('Team', ''); if (!(await searchRail(name))) return 'NOT IN RAIL ' + name; railRow(name).click(); const last = name.split(' ').slice(-1)[0]; await until(() => (heading() ?? '').includes(last), 20000); typeIn(''); await until(() => careerTable(), 20000); await sleep(800); return { league: league(), heading: heading() } };
 window.stored = async () => { const all = await window.api.favourites.all(); return Object.fromEntries(Object.entries(all).filter(([, fs]) => fs.length).map(([l, fs]) => [l, fs.map((f) => f.kind + ':' + f.id + ':' + f.name + (f.from ? ' from ' + f.from : ''))])) };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
-window.themeNow = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-window.toTheme = async (want) => { if (themeNow() !== want) document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800); return themeNow() };
+window.themeNow = () => document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+window.toTheme = async (want) => { for (let i = 0; i < 3 && themeNow() !== want; i++) { document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800) } return themeNow() };
 window.FAV = 'Favourite';
 window.marks = (root = document) => root.querySelectorAll('[role=img][aria-label=Favourite]').length;
 window.edged = (el) => { const b = getComputedStyle(el).boxShadow; return /2px 0px 0px( 0px)? inset/.test(b) && (b.includes('0.62 0.14 88') || b.includes('0.79 0.16 78')) };

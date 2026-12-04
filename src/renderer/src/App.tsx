@@ -19,7 +19,7 @@ export default function App(): React.JSX.Element {
   const update = useUpdateState()
   const [version, setVersion] = useState<string | null>(null)
   const [updateOpen, setUpdateOpen] = useState(false)
-  // The nav's theme toggle stays one click (D58): the other of light and dark, chosen outright.
+  // The nav's theme toggle stays one click (D58): the next of Light, Grey and Dark, chosen outright.
   const appearance = useAppearance()
   const { set: setAppearance, stored: appearanceStored, system } = appearance
   const toggleTheme = useCallback(
