@@ -516,7 +516,7 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
 - **The band.** The logo (on its tile in Vivid) or the cut-out headshot over the team's glow; the kicker; the name in the league's display type; the star on a panel disc; the facts; the code or number set large behind it.
   - The team's big record, with the 1.4 tiles' figures in the line under it.
   - The player's four headline numbers with their percentiles.
-- **Above the tabs.** The "At a glance" strip of percentile bars: the Ratings section for a team, the Overview's percentile rankings for a player.
+- **Above the tabs.** The "At a glance" strip of percentile bars: six lines for each. A team's are the Ratings section, with its caveat. A player's are points, rebounds, assists, true shooting, usage and PER, in all four leagues; their nineteen percentile rankings stay in the Overview. A line below the qualifying sample keeps its value with an empty track, the reason said once.
 - **Restyled:** the results strip, the section heads, the bars (in `--good`, `--bad` and `--fg-3`, the pill in `--on-pos`) and the rail's selected row (the team's tint and a 3px edge). Shared components are recoloured only through tokens.
 - **Driven** on `t1902-colours` with `drive.mjs`, each case in both themes × three intensities × league styles on and off, with screenshots also with pictures off:
   - San Antonio (black), Golden State (yellow) and Denver (navy), all 2024-25;
@@ -529,7 +529,18 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
   - the Immersive glow cut to 24% and its sub-line drawn nearer the first ink;
   - the Vivid sub-line made the band's ink;
   - the rail's selected row stepping its faint text up a shade.
-- **Metrics shown**, Denver and Dončić 2024-25, before → after: every tab's lines kept or joined by the strip's, every table's columns unchanged. Team: Overview 20 → 20, Results and strength 35 → 35. Player: Overview 19 → 19.
+- **Metrics shown**, Denver and Dončić 2024-25, before → after: every tab's lines kept or joined by the strip's six, every table's columns unchanged. Team: Overview 20 → 20, Results and strength 35 → 35. Player: Overview 19 → 19, Impact 39 → 44.
+- **The review (PR 183).**
+  - The player's tabs at y 660 at 1280x720, from 894.
+  - The team's band names only the head coach; the staff line is in the Overview.
+  - The headline percentiles and the team's margin keep green or red, on a chip of the page's panel.
+  - A team with no games in scope says so. A player with no games takes the league's colours.
+  - The strip says when its read fails, and keeps its height while it reads.
+  - The faint code or number is not drawn where it would lie under text.
+  - The focus ring on the band is drawn in the band's ink.
+  - Grey's line in `themeOf`; the untinted grounds, `--base-*`, defined once beside each theme in `main.css`.
+  - Driven in Light, Grey and Dark × three intensities × styles on and off, on the black, yellow and navy teams, Dončić, Golden State and Veronica Burton in the WNBA, and South Carolina and Chloe Kitts in NCAA Women. Every pair drawn passes: text 4.63:1 at the least, the ring 6.49:1.
+  - The pages at 960, 1100 and 1280 wide, with the longest Division I name. Shine off; motion reduced and off.
 - **Not built:** the board's "Career high" mark under a headline number, since T1908 builds the marks with their rule. The board's "Impact" panel on a player's Overview: those metrics stay in the Impact category, as in 1.4.
 
 - [ ] **T1907 Leaderboards, tables and games (L).** The league-wide screens in the league's colours: the full leaderboards (logos in the rows, the sticky header, the heat shading kept as it is), Standings, Games and the game page with both teams' colours and the clash rule, Explore, Favourites, the Glossary and the Data panel. Check: the drive through every screen in the four leagues and both themes; saved views of 1.4 reopened; a game between two close-coloured teams; row heights and column edges unchanged where a favourite's mark is drawn (T1601.2's check, rerun).
