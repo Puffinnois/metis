@@ -46,6 +46,9 @@ function apply(root: Root, a: AppliedAppearance, league: string): void {
 
 /** The row `metis.db` last answered the preload (see `Api.appearance.kept`). */
 let kept: StoredAppearance = { ...NOTHING_CHOSEN }
+// The carried theme's keep, while it is on its way: the answer waits for it, so a renderer that
+// asks before it settles is not told the row from before it.
+let pending: Promise<unknown> = Promise.resolve()
 const row = (r: StoredAppearance): StoredAppearance => ({
   theme: r.theme,
   intensity: r.intensity,
@@ -53,7 +56,11 @@ const row = (r: StoredAppearance): StoredAppearance => ({
   motion: r.motion,
   leagueStyles: r.leagueStyles
 })
-export const appearanceKept = (): StoredAppearance => ({ ...kept })
+export const appearanceKept = (): Promise<StoredAppearance> =>
+  pending.then(
+    () => ({ ...kept }),
+    () => ({ ...kept })
+  )
 
 /**
  * The Appearance options at start (D58), read from `metis.db` once and synchronously, with 1.4's
@@ -70,11 +77,14 @@ export function appearanceAtStart(): StoredAppearance {
       return read
     },
     () => page.localStorage.getItem(LEGACY_THEME_KEY),
-    (patch) =>
-      ipcRenderer.invoke(IPC.appearanceSet, patch).then((answer: StoredAppearance) => {
+    (patch) => {
+      const keep = ipcRenderer.invoke(IPC.appearanceSet, patch).then((answer: StoredAppearance) => {
         kept = row(answer)
         return answer
-      }),
+      })
+      pending = keep
+      return keep
+    },
     () => page.localStorage.removeItem(LEGACY_THEME_KEY)
   )
   try {

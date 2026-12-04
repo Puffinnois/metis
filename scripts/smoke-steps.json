@@ -13,7 +13,9 @@
   { "click": "[aria-label=\"Back\"]" },
   { "wait": 300 },
   { "eval": "'after back: ' + document.querySelector('h1')?.textContent" },
-  { "click": "[aria-label=\"Switch theme\"]" },
+  {
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'dark'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; return document.documentElement.dataset.theme })()"
+  },
   { "wait": 300 },
   { "shot": "dark" }
 ]

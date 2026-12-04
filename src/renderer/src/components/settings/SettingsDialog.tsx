@@ -324,7 +324,9 @@ export function SettingsDialog({
   // A "Not saved" line belongs to the visit it happened in: closed by Esc, the cross or the Data
   // link (which closes it from outside), the dialog opens again without it.
   useEffect(() => {
-    if (!open) dismissNotSaved()
+    // Opened or closed, the dialog starts clear: a failure heard while it was shut (a save after
+    // Esc, the nav's toggle) is not news on the next opening; one while it is open still shows.
+    dismissNotSaved()
   }, [open, dismissNotSaved])
   const pictures = usePictures()
   const applied = resolveAppearance(stored, system)

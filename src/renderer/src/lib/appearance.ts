@@ -21,12 +21,14 @@
 import { createContext, useContext } from 'react'
 import {
   rootAttributes,
+  THEMES,
   type AppearancePatch,
   type AppliedAppearance,
   type IntensityChoice,
   type MotionChoice,
   type StoredAppearance,
-  type SystemPrefs
+  type SystemPrefs,
+  type Theme
 } from '@shared/appearance'
 
 // The resolution itself is shared with the preload, which sets the root before the first paint.
@@ -46,6 +48,13 @@ export {
   type AppliedAppearance,
   type SystemPrefs
 } from '@shared/appearance'
+
+/** The theme drawn, read from the root's marks: Grey has no `dark` class, so the class alone says light. */
+export function themeOnScreen(root: HTMLElement = document.documentElement): Theme {
+  const named = root.dataset.theme
+  if ((THEMES as readonly string[]).includes(named ?? '')) return named as Theme
+  return root.classList.contains('dark') ? 'dark' : 'light'
+}
 
 export function applyToRoot(
   a: AppliedAppearance,

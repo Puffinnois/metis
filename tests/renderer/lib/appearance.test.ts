@@ -10,6 +10,7 @@ import {
   rootAttributes,
   startingAppearance,
   themeNote,
+  themeOnScreen,
   toggledTheme,
   withPatch
 } from '@/lib/appearance'
@@ -225,5 +226,22 @@ describe('a change that could not be kept', () => {
       )
     ).toBe('Not saved: disk I/O error')
     expect(notSavedLine(undefined)).toBe('Not saved: metis.db did not answer.')
+  })
+})
+
+describe('the theme on screen, as the dev notes record it (review of 184)', () => {
+  it('reads data-theme, so Grey is not taken for light', () => {
+    const root = document.createElement('html')
+    root.setAttribute('data-theme', 'grey')
+    expect(themeOnScreen(root)).toBe('grey')
+    root.setAttribute('data-theme', 'dark')
+    expect(themeOnScreen(root)).toBe('dark')
+  })
+  it('falls back to the class where data-theme is missing or unknown', () => {
+    const root = document.createElement('html')
+    expect(themeOnScreen(root)).toBe('light')
+    root.classList.add('dark')
+    root.setAttribute('data-theme', 'sepia')
+    expect(themeOnScreen(root)).toBe('dark')
   })
 })

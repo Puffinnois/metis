@@ -13,6 +13,7 @@ import {
   HERO_NEAR,
   type ColourPair
 } from '@/lib/teamTheme'
+import { THEMES } from '@/lib/theme'
 import type { LeagueId } from '@shared/leagues'
 
 /**
@@ -78,14 +79,14 @@ describe.skipIf(!source)('the theme on a real load', () => {
       line(`- Teams (latest season): ${count([...latest.values()])}`)
       const d1 = teams.filter((t) => t.d1 === true)
       if (d1.length) line(`- Division I team-seasons: ${count(d1)}`)
-      // Every distinct pair, both themes, three intensities.
+      // Every distinct pair, the three themes, three intensities.
       const pairs = new Map<string, TeamRow>()
       for (const t of teams) pairs.set(`${t.p}/${t.a}`, t)
       const stats: Record<string, number> = {}
       const bump = (k: string): number => (stats[k] = (stats[k] ?? 0) + 1)
       let minText = Infinity
       for (const t of pairs.values()) {
-        for (const theme of ['light', 'dark'] as const)
+        for (const theme of THEMES)
           for (const intensity of INTENSITIES) {
             const m = teamTheme({ primary: t.p, alternate: t.a }, league, theme, intensity).measure
             const tag = `${theme}/${intensity}`

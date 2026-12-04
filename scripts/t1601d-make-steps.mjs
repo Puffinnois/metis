@@ -24,8 +24,8 @@ window.setSelect = async (title, value) => { const el = [...document.querySelect
 window.toggle = (name) => [...document.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.replace('✓', '').trim() === name);
 window.setToggle = async (name, on) => { const t = toggle(name); if (!t) return 'NO TOGGLE ' + name; if ((t.getAttribute('aria-pressed') === 'true') !== on) t.click(); await sleep(1200); return toggle(name).getAttribute('aria-pressed') };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
-window.themeNow = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-window.toTheme = async (want) => { if (themeNow() !== want) document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800); return themeNow() };
+window.themeNow = () => document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+window.toTheme = async (want) => { for (let i = 0; i < 3 && themeNow() !== want; i++) { document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800) } return themeNow() };
 window.board = async () => { await nav('Leaderboards'); await sleep(1500); document.querySelector('button[title="Open the full board"]').click(); await until(() => document.querySelectorAll('tbody tr').length > 5, 20000); await sleep(1000); return document.querySelectorAll('tbody tr').length };
 window.expand = async () => { for (let i = 0; i < 40; i++) { const more = [...document.querySelectorAll('footer button')].find((b) => /^Show \\d+ more$/.test(b.textContent.trim())); if (!more) break; more.click(); await sleep(250) } return document.querySelectorAll('tbody tr').length };
 window.nameOf = (tr) => tr.querySelector('td div div button[title^="Open"], td div div span.truncate')?.textContent.trim();

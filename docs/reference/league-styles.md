@@ -73,7 +73,7 @@ T1911, D58's amendment. Grey is a light theme on a light grey ground: `<html dat
 
 - **Surfaces:** paper `oklch(0.9 0.003 248)` (`#dcdee0` as drawn), panel `oklch(0.946 0.002 248)` (`#ecedee`), second panel `oklch(0.915 0.003 248)` (`#e1e3e5`), the canvas's values. Under a league style the league keeps its accent, type and shape and takes these surfaces and inks in place of its light ones; the colleges keep their black rule. Immersive tints grey's surfaces as it tints Light's.
 - **Fits:** each fit is set again for grey, per league and intensity, the same way (the least reaching the ratio on every ground, plus two points). Grey is darker than Light's paper, so the accent needs more: the NBA's `--fit-cobalt` is 19 in Vivid and 34 in Immersive.
-- **Shine:** the gloss 0.28 and its soft 0.16, a little more than Light's, since white reads less on grey.
+- **Shine:** the gloss 0.28 and its soft 0.16, a little weaker than Light's 0.34 and 0.20, since a white gloss shows more on grey than on white.
 - **Team colours:** `teamTheme()` has grey's ground and tints; a colour near grey's ground is deepened or edged as on Light (the Pacers' gold is deepened to `#f3b11f` and edged in navy), and a clash is judged by the smallest distance over the three themes.
 
 Measured in the built app on 2026-12-03, the four leagues and styles off at the three intensities, 15 combinations:

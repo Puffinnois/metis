@@ -22,15 +22,17 @@ import type { AppearancePatch, StoredAppearance } from '@shared/appearance'
  *
  * `keptAtStart` is that answer before any of this provider's own: the row the preload read, or the
  * row after 1.4's carried theme was kept. Not `initial`, which shows a carried theme whose keep may
- * have failed: restoring it would bring back a theme metis.db does not hold.
+ * have failed: restoring it would bring back a theme metis.db does not hold. It waits for that keep
+ * when it is still on its way, so a first change failing before it answers is not put back to the
+ * row from before it.
  */
 export function AppearanceProvider({
   initial,
-  keptAtStart = () => initial,
+  keptAtStart = async () => initial,
   children
 }: {
   initial: StoredAppearance
-  keptAtStart?: () => StoredAppearance
+  keptAtStart?: () => Promise<StoredAppearance>
   children: React.ReactNode
 }): React.JSX.Element {
   const [stored, setStored] = useState(initial)
@@ -78,8 +80,12 @@ export function AppearanceProvider({
           setNotSaved(notSavedLine(err))
           // A later change is still on its way; its answer, or its failure, sets the screen.
           if (request !== latest.current) return
-          // Read when needed: the carried theme's keep may have answered since the start.
-          setStored(kept.current ?? keptAtStart())
+          if (kept.current) return setStored(kept.current)
+          // Nothing answered here yet: the start's answer, once the carried theme's keep settles,
+          // unless a later change or answer has come in the meantime.
+          void keptAtStart().then((row) => {
+            if (request === latest.current && kept.current === null) setStored(row)
+          })
         }
       )
     },

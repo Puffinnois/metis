@@ -55,10 +55,17 @@ describe('the preload marks the root before the first paint (T1905)', () => {
     invoke.mockRejectedValueOnce(new Error('database is locked'))
     expect(appearanceAtStart().theme).toBe('dark')
     await Promise.resolve()
-    expect(appearanceKept().theme).toBeNull()
-    invoke.mockImplementationOnce(async (_c: string, patch: object) => ({ ...row, ...patch }))
+    expect((await appearanceKept()).theme).toBeNull()
+    let answer: (r: object) => void = () => undefined
+    invoke.mockImplementationOnce(
+      (_c: string, patch: object) =>
+        new Promise((resolve) => (answer = () => resolve({ ...row, ...patch })))
+    )
     appearanceAtStart()
-    await vi.waitFor(() => expect(appearanceKept().theme).toBe('dark'))
+    // Asked while the keep is on its way, it answers once the keep has: the carried theme.
+    const asked = appearanceKept()
+    answer({})
+    expect((await asked).theme).toBe('dark')
   })
 
   it('names the theme drawn, Grey a light one without the class `dark` (T1911)', () => {

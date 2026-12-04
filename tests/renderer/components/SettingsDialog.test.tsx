@@ -36,7 +36,7 @@ afterEach(cleanup)
 function open(
   onOpenData = vi.fn(),
   initial: StoredAppearance = NOTHING_CHOSEN,
-  keptAtStart?: () => StoredAppearance
+  keptAtStart?: () => Promise<StoredAppearance>
 ): ReturnType<typeof vi.fn> {
   render(
     <PicturesContext.Provider value={{ on: true, available: true }}>
@@ -158,15 +158,52 @@ describe('the Settings dialog (D58)', () => {
 
   it('restores only what metis.db answered, not a carried theme it never kept (review of 181)', async () => {
     // 1.4's dark was carried on screen, but its keep failed: metis.db holds no theme.
-    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, () => ({ ...NOTHING_CHOSEN }))
+    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, async () => ({ ...NOTHING_CHOSEN }))
     expect(root().classList.contains('dark')).toBe(true)
     setAppearance.mockImplementationOnce(async () =>
       Promise.reject(new Error('database is locked'))
     )
     fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
     expect(await screen.findByRole('alert')).toBeTruthy()
-    expect(root().classList.contains('dark')).toBe(false)
+    await waitFor(() => expect(root().classList.contains('dark')).toBe(false))
     expect(root().getAttribute('data-intensity')).toBe('vivid')
+  })
+
+  it('waits for the carried theme’s keep before putting the screen back (review of 184)', async () => {
+    // 1.4's dark is on its way to metis.db when the first change fails; the keep then succeeds.
+    let keepAnswers: (row: StoredAppearance) => void = () => undefined
+    const keep = new Promise<StoredAppearance>((resolve) => (keepAnswers = resolve))
+    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, () => keep)
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    // Not put back to Light while the keep is unanswered.
+    expect(root().classList.contains('dark')).toBe(true)
+    await act(async () => keepAnswers({ ...NOTHING_CHOSEN, theme: 'dark' }))
+    expect(root().classList.contains('dark')).toBe(true)
+    expect(root().getAttribute('data-intensity')).toBe('vivid')
+  })
+
+  it('opens without a "Not saved" line heard while it was shut (review of 184)', async () => {
+    open()
+    // A save that fails only after the dialog is shut (Esc straight after a choice).
+    let fail: (err: Error) => void = () => undefined
+    setAppearance.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await act(async () => fail(new Error('database is locked')))
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    // A failure while it is open still shows.
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
   })
 
   it('puts only the latest change’s answer on screen', async () => {
