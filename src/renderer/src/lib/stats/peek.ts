@@ -1,0 +1,309 @@
+import type {
+  MetricInfo,
+  StatsQuery,
+  StatsResult,
+  StatsRow,
+  StatsSeason
+} from '@shared/stats/types'
+import { statLine, type StatLine } from './dashboard'
+import { amongWords, fmtStat } from './format'
+import { seasonLabel } from './league'
+import { OVERVIEW_SECTION, positionQuery, rankedPool } from './player'
+import {
+  defaultType,
+  moveToSeason,
+  queryScope,
+  rangeLabel,
+  typeLabel,
+  type StatsScope
+} from './scope'
+import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
+import { belowSample } from './pageTheme'
+
+/**
+ * The peek (T1913, D59): a card on a player's or a team's name with the season line in the scope on
+ * screen, three percentile bars, the star, Compare and Open. These shape it from reads the player and
+ * team pages already make, with the same query text, so a page read ahead answers its card too. No
+ * new statistic: every figure here is on the page the card opens.
+ */
+
+/** What a name carries to its card. */
+export interface PeekTarget {
+  entity: 'player' | 'team'
+  id: string
+  name: string
+  /** The season the name belongs to where it is not the screen's (a box score's game). */
+  season?: number
+}
+
+/** The pointer must rest this long on a name, still, for its card to open: passing over opens nothing. */
+export const REST_MS = 300
+/** The time to travel from the name into its card (or back) before leaving closes it. */
+export const LEAVE_MS = 180
+
+/**
+ * The card's scope: the screen's (its season, type and range), in the name's own season where it has
+ * one. A move to another season keeps the type it has and drops a date range, as the scope bar does.
+ */
+export function peekScope(
+  screen: StatsScope,
+  target: Pick<PeekTarget, 'season'>,
+  seasons: StatsSeason[]
+): StatsScope {
+  return target.season === undefined || target.season === screen.season
+    ? screen
+    : moveToSeason(screen, target.season, seasons)
+}
+
+/** "2024-25", with the type and range only where they are not the league's default whole season. */
+export function scopeWords(scope: StatsScope, entity: PeekTarget['entity']): string {
+  const parts = [seasonLabel(scope.season)]
+  if (scope.seasonType !== defaultType()) parts.push(typeLabel(scope.seasonType))
+  if (scope.range.kind !== 'season') parts.push(rangeLabel(scope, entity))
+  return parts.join(' · ')
+}
+
+/**
+ * The three bars by position (the card's rule, written down in Plan's T1913 note): a guard's scoring,
+ * shooting and share of assists; a forward's scoring, shooting and share of rebounds; a centre's share
+ * of rebounds, shooting and blocks. A player with no position takes scoring, shooting and PER. Each is
+ * in the Overview's rankings, so the page's one read answers them. A metric the league lacks gives
+ * its place to the next of `SPARE`, so every league shows three.
+ */
+export const PLAYER_BARS: Record<'G' | 'F' | 'C' | 'none', readonly string[]> = {
+  G: ['pts', 'ts_pct', 'ast_pct'],
+  F: ['pts', 'ts_pct', 'trb_pct'],
+  C: ['trb_pct', 'ts_pct', 'blk'],
+  none: ['pts', 'ts_pct', 'per']
+}
+const SPARE = ['per', 'ast', 'reb', 'usg_pct', 'stl']
+
+/** A team's three: its offence, its defence and the two together, from the Ratings section. */
+export const TEAM_BARS = ['team_ortg', 'team_drtg', 'team_nrtg'] as const
+
+export function playerBars(
+  position: string | null,
+  byId: ReadonlyMap<string, MetricInfo>
+): string[] {
+  const asked =
+    PLAYER_BARS[position === 'G' || position === 'F' || position === 'C' ? position : 'none']
+  // Before the catalogue answers every metric counts as held.
+  const held = (id: string): boolean =>
+    byId.size === 0 || (!!byId.get(id) && !byId.get(id)?.unavailable)
+  const out = asked.filter(held)
+  for (const id of SPARE) {
+    if (out.length >= 3) break
+    if (!out.includes(id) && held(id)) out.push(id)
+  }
+  return out.slice(0, 3)
+}
+
+/** The player in scope: position, team and games that season. The page's own query (`selfQuery`). */
+export function peekSelfQuery(player: string, scope: StatsScope): StatsQuery {
+  return {
+    entity: 'player',
+    metrics: ['min'],
+    scope: { ...queryScope(scope, 'player'), players: [player] },
+    limit: 1
+  }
+}
+
+/**
+ * The player's position pool per game: the player page's Overview read (the same text while the page
+ * shows per game), which holds the line's figures and the bars' percentiles.
+ */
+export const peekPoolQuery = (position: string | null, scope: StatsScope): StatsQuery =>
+  positionQuery(OVERVIEW_SECTION.metrics, position, scope, 'perGame')
+
+/**
+ * The line alone, for a player the pool's fetch does not reach (a college season holds thousands,
+ * fetched by minutes): their values with no percentile, since they are not ranked among the pool.
+ */
+export function peekLineQuery(
+  player: string,
+  scope: StatsScope,
+  bars: readonly string[]
+): StatsQuery {
+  return {
+    entity: 'player',
+    metrics: [...new Set(['pts', 'reb', 'ast', 'min', ...bars])],
+    scope: { ...queryScope(scope, 'player'), players: [player] },
+    transform: 'perGame',
+    limit: 1
+  }
+}
+
+/** Every team per game: the team page's Overview read, with the Ratings the bars come from. */
+export const peekTeamQuery = (scope: StatsScope, metrics: readonly string[]): StatsQuery =>
+  teamPoolQuery([...metrics], scope, 'perGame')
+
+export interface PeekView {
+  /** Reading: the name and picture show, the rest holds its room. */
+  state: 'reading' | 'none' | 'shown' | 'failed'
+  /** "DEN · G": the team and position in scope; a team's record. */
+  kicker: string | null
+  /** "27.9 PTS · 12.7 REB · 10.2 AST · 70 G"; "No games in this scope". */
+  line: string | null
+  /** A team's margin per game, green or red. */
+  margin: { text: string; tone: 'good' | 'bad' | 'mid' } | null
+  bars: StatLine[]
+  /** Said once under the bars: what they are among, or why they are not ranked. */
+  note: string | null
+}
+
+const READING: PeekView = {
+  state: 'reading',
+  kicker: null,
+  line: null,
+  margin: null,
+  bars: [],
+  note: null
+}
+
+const count = (n: number): string => fmtStat(n, { unit: 'count', decimals: 0 })
+
+/** "27.9 PTS · 12.7 REB · 10.2 AST · 70 G", per game, the figures the row holds. */
+export function playerLine(row: StatsRow, byId: ReadonlyMap<string, MetricInfo>): string {
+  const parts: string[] = []
+  for (const id of ['pts', 'reb', 'ast']) {
+    const info = byId.get(id)
+    const v = row.values[id]?.value ?? null
+    if (v === null || !info) continue
+    parts.push(`${fmtStat(v, info, 'perGame')} ${info.short}`)
+  }
+  parts.push(`${count(row.games)} G`)
+  return parts.join(' · ')
+}
+
+/**
+ * A player's card from the page's reads: `self` names their position, team and games in scope (no row:
+ * no games); `pool` is the position's pool per game, ranked as the page ranks it; `line` the fallback
+ * read for a player the pool's fetch does not reach. Below the sample the bars keep their values and
+ * draw empty tracks, with the reason said once and the sample beside it; never a made-up percentile.
+ */
+export function playerPeek(args: {
+  id: string
+  self: StatsResult | null
+  pool: StatsResult | null
+  line: StatsResult | null
+  byId: ReadonlyMap<string, MetricInfo>
+  error?: string | null
+}): PeekView {
+  const { id, self, pool, line, byId } = args
+  if (args.error) return { ...READING, state: 'failed', line: args.error }
+  if (!self) return READING
+  const me = self.rows.find((r) => r.id === id)
+  if (!me) return { ...READING, state: 'none', line: 'No games in this scope' }
+  const position = me.position
+  const kicker = [me.team, position].filter(Boolean).join(' · ') || null
+  if (!pool) return { ...READING, kicker }
+  const ranked = rankedPool(pool, position)
+  const inPool = ranked.rows.find((r) => r.id === id)
+  const metrics = playerBars(position, byId)
+  if (!inPool && !line) return { ...READING, kicker }
+  const row = inPool ?? line?.rows.find((r) => r.id === id)
+  if (!row) return { ...READING, state: 'none', kicker, line: 'No games in this scope' }
+  const from = inPool ? ranked : (line as StatsResult)
+  const bars = metrics.map((m) => {
+    const l = statLine(m, from, row, byId, 'perGame', position)
+    // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show.
+    return inPool ? l : { ...l, percentile: null, rank: null }
+  })
+  // Under every bar's sample: not ranked at all. Under some (a rate with its own minimum): those
+  // lines draw empty tracks, said once, the rest ranked as on the page.
+  const below = bars.filter((b) => belowSample(b)).length
+  const shown = bars.filter((b) => b.percentile !== null).length
+  const among = `Percentiles among qualified ${amongWords(position)}`
+  const note =
+    !inPool || (below > 0 && shown === 0)
+      ? `Not ranked: below the qualifying sample, on ${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
+      : below > 0
+        ? `${among}. An empty track: below the qualifying sample`
+        : among
+  return { state: 'shown', kicker, line: playerLine(row, byId), margin: null, bars, note }
+}
+
+/**
+ * A team's card: the record and points from the season's final scores (as the team page's band), the
+ * Ratings' three bars from the page's pool. With no game played in scope it says so, and no bars.
+ */
+export function teamPeek(args: {
+  id: string
+  games: readonly TeamGame[] | null
+  pool: StatsResult | null
+  byId: ReadonlyMap<string, MetricInfo>
+  error?: string | null
+}): PeekView {
+  const { id, games, pool, byId } = args
+  if (args.error) return { ...READING, state: 'failed', line: args.error }
+  if (!games) return READING
+  const kicker = null
+  const rec = teamRecord(games)
+  if (rec.margin === '—')
+    return { ...READING, state: 'none', kicker, line: 'No games in this scope' }
+  const line = `${rec.record} · ${rec.pointsPerGame} scored · ${rec.allowedPerGame} allowed`
+  const margin = { text: `${rec.margin} margin`, tone: rec.tone ?? 'mid' } as const
+  if (!pool) return { ...READING, kicker, line, margin }
+  const row = pool.rows.find((r) => r.id === id)
+  // A team the league does not rank (a college outside Division I, which plays some of its games):
+  // its record stands, and no bar is drawn for ratings it has none of.
+  if (!row) {
+    return {
+      state: 'shown',
+      kicker,
+      line,
+      margin,
+      bars: [],
+      note: `Not ranked: not among the ${count(pool.rows.length)} teams the league ranks`
+    }
+  }
+  const bars = TEAM_BARS.map((m) => statLine(m, pool, row, byId, 'perGame', null))
+  const note = `${RATINGS_SECTION.note}. Percentiles among ${count(pool.rows.length)} teams`
+  return { state: 'shown', kicker, line, margin, bars, note }
+}
+
+/** What a screen reader hears of the card: the same facts in one sentence. */
+export function peekSummary(name: string, scope: string, view: PeekView): string {
+  const bars = view.bars
+    .map((b) =>
+      b.percentile !== null
+        ? `${b.label} ${b.value}, ${Math.round(b.percentile)} percentile`
+        : `${b.label} ${b.value}`
+    )
+    .join('; ')
+  return [name, scope, view.kicker, view.line, view.margin?.text, bars, view.note]
+    .filter((x) => !!x)
+    .join('. ')
+}
+
+/**
+ * The card's keys (D59): Space on a focused row opens or closes it, Escape closes it. Nothing else
+ * opens it: J, K and the arrows move through a list and leave the card shut.
+ */
+export function peekKey(e: {
+  key: string
+  altKey?: boolean
+  ctrlKey?: boolean
+  metaKey?: boolean
+  shiftKey?: boolean
+}): 'toggle' | 'close' | 'move' | null {
+  if (e.altKey || e.ctrlKey || e.metaKey) return null
+  if (e.key === ' ' && !e.shiftKey) return 'toggle'
+  if (e.key === 'Escape') return 'close'
+  if (MOVES.includes(e.key)) return 'move'
+  return null
+}
+const MOVES = [
+  'j',
+  'k',
+  'J',
+  'K',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End'
+]

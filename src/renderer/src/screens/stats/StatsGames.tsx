@@ -2,6 +2,7 @@ import { GameFlowChart } from '@/components/stats/GameFlowChart'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { RowLogo } from '@/components/stats/RowLogo'
+import { PeekKeys, PeekName } from '@/components/stats/Peek'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { CheckToggle, StatsSelect } from '@/components/stats/controls'
@@ -521,6 +522,7 @@ function GameBody({
             <Box
               key={i}
               side={s}
+              season={game.season}
               vars={sideVars(i)}
               onOpenPlayer={onOpenPlayer}
               onOpenTeam={onOpenTeam}
@@ -1049,11 +1051,14 @@ const BOX_COLUMNS = `minmax(190px,1.6fr) ${BOX_HEAD.map((h) =>
 
 function Box({
   side,
+  season,
   vars,
   onOpenPlayer,
   onOpenTeam
 }: {
   side: BoxSide
+  /** The game's season: a name's card reads it (T1913). */
+  season: number
   /** The side's team tokens, for its head bar. */
   vars: Record<string, string>
   onOpenPlayer: (id: string) => void
@@ -1071,9 +1076,11 @@ function Box({
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
         <PlayerHeadshot league={league} playerId={r.id} name={r.name} size={26} />
-        <FavouriteName kind="player" id={r.id}>
-          {r.name}
-        </FavouriteName>
+        <PeekName target={{ entity: 'player', id: r.id, name: r.name, season }}>
+          <FavouriteName kind="player" id={r.id}>
+            {r.name}
+          </FavouriteName>
+        </PeekName>
         {r.position && (
           <span className="shrink-0 font-mono text-[10.5px] font-normal text-fg-3">
             {r.position}
@@ -1102,55 +1109,60 @@ function Box({
     ]
   })
   return (
-    <section className="flex flex-col gap-2" aria-label={`${side.code} box score`}>
-      <div
-        style={vars as React.CSSProperties}
-        data-box-head=""
-        className="flex items-center gap-2.5 rounded-[var(--lg-radius)] border-l-4 border-[var(--team)] bg-[var(--team-panel)] py-2 pr-3 pl-3"
-      >
-        <RowLogo league={league} teamId={side.id} name={side.name} code={side.code} />
-        {side.id ? (
-          <button
-            type="button"
-            onClick={() => side.id && onOpenTeam(side.id)}
-            className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
-          >
-            <FavouriteName kind="team" id={side.id}>
-              {side.name}
-            </FavouriteName>
-          </button>
-        ) : (
-          <span className="lg-display text-[17px] leading-none">{side.name}</span>
-        )}
-        <span className="text-[12px] leading-none text-fg-3">
-          {side.startersKnown ? 'Box score' : 'Box score · who started is not listed'}
-        </span>
-      </div>
-      <div className={TABLE_SCROLL}>
-        <MiniTable
-          label={`${side.code} box score`}
-          columns={BOX_COLUMNS}
-          minWidth={960}
-          head={['Player', ...BOX_HEAD]}
-          rows={[
-            ...(side.startersKnown ? [divider('s', 'Starters')] : []),
-            ...side.starters.map(player),
-            ...(side.bench.length ? [divider('b', 'Bench')] : []),
-            ...side.bench.map(player),
-            {
-              key: 'totals',
-              strong: true,
-              cells: [
-                <span key="t" className="font-sans">
-                  Totals
-                </span>,
-                ...side.totals
-              ]
-            }
-          ]}
-        />
-      </div>
-      {side.shortfall && <div className="text-[12px] text-warn">{side.shortfall}</div>}
-    </section>
+    // Space on a row, or on the team's name, opens the name's card (D59).
+    <PeekKeys>
+      <section className="flex flex-col gap-2" aria-label={`${side.code} box score`}>
+        <div
+          style={vars as React.CSSProperties}
+          data-box-head=""
+          className="flex items-center gap-2.5 rounded-[var(--lg-radius)] border-l-4 border-[var(--team)] bg-[var(--team-panel)] py-2 pr-3 pl-3"
+        >
+          <RowLogo league={league} teamId={side.id} name={side.name} code={side.code} />
+          {side.id ? (
+            <button
+              type="button"
+              onClick={() => side.id && onOpenTeam(side.id)}
+              className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
+            >
+              <PeekName target={{ entity: 'team', id: side.id, name: side.name, season }}>
+                <FavouriteName kind="team" id={side.id}>
+                  {side.name}
+                </FavouriteName>
+              </PeekName>
+            </button>
+          ) : (
+            <span className="lg-display text-[17px] leading-none">{side.name}</span>
+          )}
+          <span className="text-[12px] leading-none text-fg-3">
+            {side.startersKnown ? 'Box score' : 'Box score · who started is not listed'}
+          </span>
+        </div>
+        <div className={TABLE_SCROLL}>
+          <MiniTable
+            label={`${side.code} box score`}
+            columns={BOX_COLUMNS}
+            minWidth={960}
+            head={['Player', ...BOX_HEAD]}
+            rows={[
+              ...(side.startersKnown ? [divider('s', 'Starters')] : []),
+              ...side.starters.map(player),
+              ...(side.bench.length ? [divider('b', 'Bench')] : []),
+              ...side.bench.map(player),
+              {
+                key: 'totals',
+                strong: true,
+                cells: [
+                  <span key="t" className="font-sans">
+                    Totals
+                  </span>,
+                  ...side.totals
+                ]
+              }
+            ]}
+          />
+        </div>
+        {side.shortfall && <div className="text-[12px] text-warn">{side.shortfall}</div>}
+      </section>
+    </PeekKeys>
   )
 }
