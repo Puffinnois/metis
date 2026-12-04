@@ -87,22 +87,12 @@ export const isCategory = (colour: string | null): boolean =>
   colour === POSITION_COLOUR || colour === CONFERENCE_COLOUR || colour === TEAM_COLOUR
 
 /**
- * A team's colour as a dot draws it (D56's colours): as published, except where it would sink into
- * the ground, as the board lifts it: a very dark colour mixed toward white on a dark page, a very
- * light one toward near-black on a light page. How far is the theme's (`--team-dot-*` in main.css),
- * so no screen branches on the theme. Null for a team with no colours, drawn grey.
+ * A team's colour for a chart dot, as six-digit hex, or null where the data has none. The chart fits
+ * it to 3:1 against its ground when drawing (`fitOnGrounds`), as every other team mark is.
  */
 export function teamDotFill(hex: string | null | undefined): string | null {
   const h = hex?.replace('#', '') ?? ''
-  if (!/^[0-9a-f]{6}$/i.test(h)) return null
-  const lin = (i: number): number => {
-    const v = parseInt(h.slice(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  }
-  const lum = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4)
-  if (lum < 0.04) return `color-mix(in oklab, #${h} var(--team-dot-dark), white)`
-  if (lum > 0.4) return `color-mix(in oklab, #${h} var(--team-dot-light), #10131a)`
-  return `#${h}`
+  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : null
 }
 
 /** The same chart for the other entity or position: its own axes, no picks or filters. */

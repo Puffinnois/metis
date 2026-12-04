@@ -171,6 +171,9 @@ function LeagueSection({
   }, [focused, onFocused])
   const progress = download.on && status?.busy ? (status.progress ?? null) : null
   const groups = byTier(report?.families ?? [])
+  const failed = groups.some((g) => g.families.some((f) => f.state === 'failed'))
+  const [releasesChosen, setReleasesChosen] = useState<boolean | null>(null)
+  const releasesOpen = releasesChosen ?? failed
   return (
     <section
       ref={section}
@@ -262,10 +265,15 @@ function LeagueSection({
       )}
       {error && <p className="mt-2 mb-0 text-[13px] text-bad">{error}</p>}
       {groups.length > 0 && (
-        // A failed file opens the releases, so its error is in sight.
+        // A failed file opens the releases, so its error is in sight, until the reader opens or
+        // closes them: their choice holds after that. A toggle the page made itself (its `open`
+        // following a failure) matches the open it set, so it is not taken for the reader's.
         <details
           className="group mt-3 border-t border-line pt-2.5"
-          open={groups.some((g) => g.families.some((f) => f.state === 'failed')) || undefined}
+          open={releasesOpen || undefined}
+          onToggle={(e) => {
+            if (e.currentTarget.open !== releasesOpen) setReleasesChosen(e.currentTarget.open)
+          }}
         >
           <summary className="cursor-pointer text-[12.5px] font-semibold text-fg-2 select-none hover:text-fg">
             Releases ({fmtCount(groups.reduce((n, g) => n + g.families.length, 0))})

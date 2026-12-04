@@ -296,7 +296,8 @@ function Chip({
   picture,
   state,
   title,
-  onOpen
+  onOpen,
+  onOpenGame
 }: {
   kind: 'player' | 'team'
   id: string
@@ -305,6 +306,8 @@ function Chip({
   state: string | null
   title?: string
   onOpen?: () => void
+  /** The day's game, when there is one without a line yet: its state opens it. */
+  onOpenGame?: () => void
 }): React.JSX.Element {
   return (
     <div
@@ -327,7 +330,20 @@ function Chip({
       ) : (
         <span className="text-[13px] font-semibold">{name}</span>
       )}
-      {state && <span className="text-[12px] text-fg-3">{state}</span>}
+      {state &&
+        (onOpenGame ? (
+          <button
+            type="button"
+            title="Open this game"
+            onClick={onOpenGame}
+            className="cursor-pointer text-[12px] text-fg-2 hover:text-fg hover:underline"
+            data-open-game=""
+          >
+            {state}
+          </button>
+        ) : (
+          <span className="text-[12px] text-fg-3">{state}</span>
+        ))}
     </div>
   )
 }
@@ -362,7 +378,7 @@ function LogoDisc({
   )
 }
 
-function PlayerItem({
+export function PlayerItem({
   fav,
   data,
   section,
@@ -409,6 +425,12 @@ function PlayerItem({
         state={s.kind === 'pending' ? PENDING : 'No game'}
         title={s.kind === 'pending' ? PENDING_TITLE : undefined}
         onOpen={openPage}
+        onOpenGame={
+          game
+            ? () =>
+                open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+            : undefined
+        }
       />
     )
   }
@@ -517,7 +539,7 @@ function PlayerItem({
   )
 }
 
-function TeamItem({
+export function TeamItem({
   fav,
   section,
   day,
@@ -556,6 +578,12 @@ function TeamItem({
         state={game ? (game.played ? 'No box score for this game' : PENDING) : 'No game'}
         title={game && !game.played ? PENDING_TITLE : undefined}
         onOpen={openPage}
+        onOpenGame={
+          game
+            ? () =>
+                open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
+            : undefined
+        }
       />
     )
   }

@@ -3,9 +3,9 @@
  * each side gets the tokens `teamTheme` makes for it, set on that side's own element. A team with no
  * colours of its own is drawn in its league's (D56); a clash no rule settles is said, not hidden.
  */
-import { gameColours, teamTheme, type ColourPair, type Intensity } from '@/lib/teamTheme'
+import { gameColours, normalHex, teamTheme, type ColourPair, type Intensity } from '@/lib/teamTheme'
 import type { Theme } from '@shared/appearance'
-import type { LeagueId } from '@shared/leagues'
+import { LEAGUE_COLOURS, type LeagueId } from '@shared/leagues'
 import type { StatsTeam } from '@shared/stats/types'
 
 export type ClashRule = ReturnType<typeof gameColours>['rule']
@@ -29,6 +29,19 @@ export function pairOf(
   return { primary: team?.primary ?? null, alternate: team?.alternate ?? null }
 }
 
+/** Whether a team has a colour of its own: a primary, or an alternate standing for both (D56). */
+function hasColours(c: ColourPair): boolean {
+  return Boolean(normalHex(c.primary) ?? normalHex(c.alternate))
+}
+
+/**
+ * A side with no colours of its own is drawn in its league's first colour alone: the clash rule
+ * then never moves it to the league's second colour and calls that the team's.
+ */
+function forClash(c: ColourPair, league: LeagueId): ColourPair {
+  return hasColours(c) ? c : { primary: LEAGUE_COLOURS[league].primary, alternate: null }
+}
+
 export function gameSideThemes(
   home: { code: string; colours: ColourPair },
   away: { code: string; colours: ColourPair },
@@ -36,25 +49,37 @@ export function gameSideThemes(
   theme: Theme,
   intensity: Intensity
 ): GameSideThemes {
-  const g = gameColours(home.colours, away.colours, league)
+  const g = gameColours(forClash(home.colours, league), forClash(away.colours, league), league)
   const h = teamTheme(g.home, league, theme, intensity).vars
   const a = teamTheme(g.away, league, theme, intensity).vars
-  // Two teams without colours of their own are both in the league's, so they always "clash": say
-  // the colours are missing (a file built before them), not that they are too close.
-  const neither = !home.colours.primary && !away.colours.primary
+  const homeOwn = hasColours(home.colours)
+  const awayOwn = hasColours(away.colours)
+  // What the rule did, said plainly; a side in its own second colour needs only the hover.
+  const ruleNote =
+    g.rule === 'away-neutral'
+      ? `${away.code} in grey`
+      : g.rule === 'unresolved'
+        ? 'read the names'
+        : null
+  const missing = !homeOwn && !awayOwn ? null : !homeOwn ? home.code : !awayOwn ? away.code : null
+  const note =
+    !homeOwn && !awayOwn
+      ? `No team colours loaded yet: ${ruleNote ?? 'read the names'}`
+      : missing && missing === away.code && g.rule === 'away-neutral'
+        ? `${away.code} in grey: no colours of its own loaded`
+        : missing
+          ? `${missing} in the league’s colours: none loaded${ruleNote ? `; ${ruleNote}` : ''}`
+          : g.rule === 'away-neutral'
+            ? `Colours too close: ${away.code} in grey`
+            : g.rule === 'unresolved'
+              ? 'Colours too close to tell apart: read the names'
+              : null
   return {
     home: h,
     away: a,
     rule: g.rule,
     shared: { '--h-team': h['--team'], '--a-team': a['--team'] },
-    note:
-      g.rule === 'away-neutral'
-        ? neither
-          ? `No team colours loaded yet: ${away.code} in grey`
-          : `Colours too close: ${away.code} in grey`
-        : g.rule === 'unresolved'
-          ? 'Colours too close to tell apart: read the names'
-          : null,
+    note,
     title:
       g.rule === 'away-alternate'
         ? `${away.code} in its second colour: the first is too close to ${home.code}’s`

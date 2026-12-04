@@ -22,6 +22,10 @@ export interface TeamLogoProps {
    * white disc ringed in the alternate colour, so its own colours do not vanish into the ground.
    */
   tile?: boolean
+  /** Beside the team's or player's name, which says it already: hidden from assistive technology. */
+  decorative?: boolean
+  /** Fetched only near the screen, for rows of a long table. */
+  lazy?: boolean
   className?: string
 }
 
@@ -38,6 +42,8 @@ export function TeamLogo({
   color,
   alternate,
   tile = false,
+  decorative = false,
+  lazy = false,
   className
 }: TeamLogoProps): React.JSX.Element {
   const { on } = usePictures()
@@ -68,9 +74,9 @@ export function TeamLogo({
   )
   return (
     <span
-      role="img"
-      aria-label={`${name} logo`}
-      title={name}
+      {...(decorative
+        ? { 'aria-hidden': true }
+        : { role: 'img', 'aria-label': `${name} logo`, title: name })}
       data-picture="team"
       className={cn('relative inline-flex flex-none items-center justify-center', className)}
       style={{ width: size, height: size }}
@@ -78,6 +84,7 @@ export function TeamLogo({
       <PictureOver
         src={src}
         fallback={fallback}
+        lazy={lazy}
         imgClassName={cn('object-contain', tile && 'rounded-full bg-white')}
         imgStyle={
           tile

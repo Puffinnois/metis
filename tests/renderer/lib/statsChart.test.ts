@@ -592,12 +592,9 @@ describe('dotPaint: a favourite on the chart (T1601.2)', () => {
 })
 
 describe('teamDotFill: a team’s colour on a chart dot (T1907)', () => {
-  it('keeps a mid colour as published, lifts the very dark and the very light, and has none without', () => {
+  it('gives the colour as hex for the chart to fit, and none without', () => {
     expect(teamDotFill('007A33')).toBe('#007A33')
-    expect(teamDotFill('#000000')).toBe('color-mix(in oklab, #000000 var(--team-dot-dark), white)')
-    expect(teamDotFill('FFCD00')).toBe(
-      'color-mix(in oklab, #FFCD00 var(--team-dot-light), #10131a)'
-    )
+    expect(teamDotFill('#000000')).toBe('#000000')
     expect(teamDotFill(null)).toBeNull()
     expect(teamDotFill('blue')).toBeNull()
   })

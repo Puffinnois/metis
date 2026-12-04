@@ -284,9 +284,49 @@ describe('the games screen', () => {
     // The header draws each side in its colours: the home side holds its team's tokens.
     const home = document.querySelector('[data-game-side="home"]') as HTMLElement
     expect(home.style.getPropertyValue('--team-hero-bg')).not.toBe('')
-    const box = within(screen.getByRole('region', { name: 'BOS box score' }))
+    // From the header: the home side's name opens its team.
+    fireEvent.click(within(home).getByRole('button', { name: 'Boston Celtics' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
+    cleanup()
+    // From the box score, on the game opened again.
+    await openGames()
+    const box = within(await screen.findByRole('region', { name: 'BOS box score' }))
     fireEvent.click(box.getByRole('button', { name: 'Boston Celtics' }))
     expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
+  })
+
+  it('labels the sides home and away with their codes, and neither at a neutral site', async () => {
+    await openGames()
+    await screen.findByRole('table', { name: 'BOS box score' })
+    const label = (side: string): string =>
+      document.querySelector(`[data-game-side="${side}"] [data-side-label]`)?.textContent ?? ''
+    expect(label('home')).toBe('Home · BOS')
+    expect(label('away')).toMatch(/^Away · /)
+    expect(document.querySelector('[data-neutral]')).toBeNull()
+    cleanup()
+    vi.mocked(api.stats.game).mockImplementation((_league, id) =>
+      Promise.resolve({
+        id,
+        venue: null,
+        city: null,
+        attendance: null,
+        note: null,
+        periods: null,
+        officials: [],
+        elo: {
+          neutral: true,
+          homeCourt: 0,
+          homeWin: 0.5,
+          homeMargin: 0,
+          home: { pre: 1500, post: 1510 },
+          away: { pre: 1500, post: 1490 }
+        }
+      })
+    )
+    await openGames()
+    expect((await screen.findByText('Neutral site')).dataset.neutral).toBe('')
+    expect(label('home')).toBe('BOS')
+    expect(label('away')).not.toMatch(/Home|Away/)
   })
 
   it('opens a player from the box score', async () => {

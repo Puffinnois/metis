@@ -445,11 +445,15 @@ export function linesNote(lines: StandingsLines): string | null {
     : `${top} · ${lines.playoffAfter + 1} to ${lines.playInAfter} play-in`
 }
 
-/** The line above a row of rank `rank`: the playoff line, the play-in line, or none. */
-export function lineAbove(rank: number | null, lines: StandingsLines): 'playoff' | 'playin' | null {
-  if (rank === null) return null
-  if (lines.playoffAfter !== null && rank === lines.playoffAfter + 1) return 'playoff'
-  if (lines.playInAfter !== null && rank === lines.playInAfter + 1) return 'playin'
+/**
+ * The line above a row with `above` rows over it in the table's published order: the playoff line
+ * after the Nth row, the play-in line after its own, or none. Counted by place, not by the published
+ * rank, so two teams sharing a rank at the line do not lose it.
+ */
+export function lineAbove(above: number, lines: StandingsLines): 'playoff' | 'playin' | null {
+  if (above <= 0) return null
+  if (lines.playoffAfter !== null && above === lines.playoffAfter) return 'playoff'
+  if (lines.playInAfter !== null && above === lines.playInAfter) return 'playin'
   return null
 }
 

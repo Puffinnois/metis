@@ -406,14 +406,20 @@ function GameBody({
     away: fitTeamVars(drawn.away, grounds, applied.theme === 'dark'),
     shared: fitTeamVars(drawn.shared, grounds, applied.theme === 'dark')
   }
-  const sideVars = (id: string | null): Record<string, string> =>
-    id !== null && id === game.home.id ? themes.home : themes.away
+  // `boxSides` gives the away side first, the home side second: colours by place, not by id, so a
+  // side without an id or two equal ids still get one colour each.
+  const sideVars = (i: number): Record<string, string> => (i === 1 ? themes.home : themes.away)
   return (
     <div
       className="flex flex-col gap-[22px] px-8 pt-[22px] pb-8"
       style={themes.shared as React.CSSProperties}
     >
-      <Header view={header} themes={themes} onOpenTeam={onOpenTeam} />
+      <Header
+        view={header}
+        themes={themes}
+        neutral={detail?.elo?.neutral === true}
+        onOpenTeam={onOpenTeam}
+      />
       {detail && game.played && (
         <p className="m-0 text-[12px] text-fg-3" aria-label="Officials">
           {detail.officials.length > 0 ? (
@@ -504,11 +510,11 @@ function GameBody({
         <Loading error={error} />
       ) : (
         <>
-          {sides.map((s) => (
+          {sides.map((s, i) => (
             <Box
-              key={s.code}
+              key={i}
               side={s}
-              vars={sideVars(s.id)}
+              vars={sideVars(i)}
               onOpenPlayer={onOpenPlayer}
               onOpenTeam={onOpenTeam}
             />
@@ -815,11 +821,14 @@ function OfficialNotes(): React.JSX.Element {
 function HeaderSideCard({
   s,
   home,
+  neutral,
   vars,
   onOpenTeam
 }: {
   s: HeaderSide
   home: boolean
+  /** A neutral site: neither side is labelled home or away. */
+  neutral: boolean
   vars: Record<string, string>
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
@@ -846,7 +855,9 @@ function HeaderSideCard({
           home ? 'items-end' : 'items-start'
         )}
       >
-        <span className="lg-display text-[13px] leading-none">{home ? 'Home' : 'Away'}</span>
+        <span className="lg-display text-[13px] leading-none" data-side-label="">
+          {neutral ? s.code : `${home ? 'Home' : 'Away'} · ${s.code}`}
+        </span>
         <span
           className={cn('flex max-w-full min-w-0 items-center gap-1.5', home && 'flex-row-reverse')}
         >
@@ -874,7 +885,9 @@ function HeaderSideCard({
           <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
         </span>
         {s.record && (
-          <span className="font-mono text-[11.5px] leading-none">{s.record} before this game</span>
+          <span className="max-w-full truncate font-mono text-[11.5px] leading-none">
+            {s.record} before this game
+          </span>
         )}
         {s.form.length > 0 && (
           <span className="flex gap-[3px]">
@@ -911,30 +924,55 @@ function HeaderSideCard({
 function Header({
   view,
   themes,
+  neutral,
   onOpenTeam
 }: {
   view: GameHeader
   themes: GameSideThemes
+  neutral: boolean
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
   return (
     <header className="grid grid-cols-[minmax(0,1fr)_210px_minmax(0,1fr)] overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel">
-      <HeaderSideCard s={view.away} home={false} vars={themes.away} onOpenTeam={onOpenTeam} />
+      <HeaderSideCard
+        s={view.away}
+        home={false}
+        neutral={neutral}
+        vars={themes.away}
+        onOpenTeam={onOpenTeam}
+      />
       <div
         className="flex flex-col items-center justify-center gap-2 px-3 py-4 text-center"
         title={themes.title ?? undefined}
+        aria-describedby={themes.title ? 'game-clash-title' : undefined}
         data-clash={themes.rule}
       >
         <h1 className="lg-display m-0 text-[22px] leading-none">{view.status}</h1>
         <span className="text-[12px] leading-[1.35] text-fg-2">{view.line}</span>
         {view.place && <span className="text-[12px] leading-[1.35] text-fg-3">{view.place}</span>}
+        {neutral && (
+          <span className="text-[12px] leading-[1.35] text-fg-2" data-neutral="">
+            Neutral site
+          </span>
+        )}
+        {themes.title && (
+          <span id="game-clash-title" className="sr-only">
+            {themes.title}
+          </span>
+        )}
         {themes.note && (
           <span className="text-[11.5px] leading-[1.35] text-fg-3" data-clash-note="">
             {themes.note}
           </span>
         )}
       </div>
-      <HeaderSideCard s={view.home} home vars={themes.home} onOpenTeam={onOpenTeam} />
+      <HeaderSideCard
+        s={view.home}
+        home
+        neutral={neutral}
+        vars={themes.home}
+        onOpenTeam={onOpenTeam}
+      />
     </header>
   )
 }

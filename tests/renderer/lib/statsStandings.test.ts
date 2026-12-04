@@ -335,9 +335,11 @@ describe('the redesigned standings (T1907)', () => {
       ['Playoffs', false],
       ['Play-in', true]
     ])
-    expect(lineAbove(7, modern)).toBe('playoff')
-    expect(lineAbove(11, modern)).toBe('playin')
-    expect(lineAbove(6, modern)).toBeNull()
+    // Counted by rows above, so the line holds where two teams share the sixth rank.
+    expect(lineAbove(6, modern)).toBe('playoff')
+    expect(lineAbove(10, modern)).toBe('playin')
+    expect(lineAbove(7, modern)).toBeNull()
+    expect(lineAbove(0, modern)).toBeNull()
     // Before the play-in, the eight best of each conference.
     expect(standingsLines('conference', 2009, LEAGUES.nba)).toEqual({
       playoffAfter: 8,

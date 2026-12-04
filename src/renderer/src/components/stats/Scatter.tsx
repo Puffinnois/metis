@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { useAppearance } from '@/lib/appearance'
+import { fitOnGrounds, usePageGrounds } from '@/lib/pageGrounds'
+import { resolveAppearance } from '@shared/appearance'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import {
   DOT_SERIES,
@@ -73,8 +76,17 @@ export function Scatter({
   // A favourite's paint (T1601.2): gold, or its colour-by's fill with a gold ring (`dotPaint`).
   const favourites = useFavourites()
   const isFav = (d: ChartDot): boolean => favourites.isFavourite(entity, d.id)
-  const paint = (d: ChartDot): DotPaint =>
-    dotPaint(d, { colour, hovered: d.id === hover, favourite: isFav(d) })
+  // A team's colour fitted to 3:1 against the chart's ground, which is the page's (T1907); the
+  // gloss is drawn only with Shine on, so a plain chart draws one circle a dot.
+  const { stored, system } = useAppearance()
+  const applied = resolveAppearance(stored, system)
+  const grounds = usePageGrounds()
+  const paint = (d: ChartDot): DotPaint => {
+    const p = dotPaint(d, { colour, hovered: d.id === hover, favourite: isFav(d) })
+    return d.teamFill && p.fill === d.teamFill
+      ? { ...p, fill: fitOnGrounds(d.teamFill, grounds, applied.theme === 'dark') }
+      : p
+  }
   // Favourites over the crowd, and the hovered last, over every other dot.
   const layered = favouritesLast(dots, isFav)
   const order = hovered ? [...layered.filter((d) => d.id !== hover), hovered] : layered
@@ -181,15 +193,17 @@ export function Scatter({
                 stroke="var(--panel)"
                 strokeWidth={rim !== null ? 2 : 1}
               />
-              <circle
-                cx={cx}
-                cy={cy}
-                r={r}
-                fill="url(#dot-gloss)"
-                fillOpacity={opacity}
-                pointerEvents="none"
-                className="dot-gloss"
-              />
+              {applied.shine && (
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={r}
+                  fill="url(#dot-gloss)"
+                  fillOpacity={opacity}
+                  pointerEvents="none"
+                  className="dot-gloss"
+                />
+              )}
             </g>
           )
         })}

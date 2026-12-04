@@ -1142,19 +1142,3 @@ html[data-dev-capture] [data-dev-overlay] {
     radial-gradient(120% 140% at 50% 0%, rgb(255 255 255 / 0.14), transparent 60%),
     var(--team-hero-bg);
 }
-
-/* T1907: how far a team's colour is lifted on a chart's dot where it would sink into the ground
-   (`teamDotFill`): very dark colours toward white on a dark page, very light ones toward near-black
-   on a light page, as the Explore board draws them. A theme sets its own share. */
-:root {
-  --team-dot-dark: 100%;
-  --team-dot-light: 62%;
-}
-:root.dark {
-  --team-dot-dark: 55%;
-  --team-dot-light: 100%;
-}
-/* The dots' shine follows the Shine setting. */
-:root[data-shine='off'] .dot-gloss {
-  display: none;
-}

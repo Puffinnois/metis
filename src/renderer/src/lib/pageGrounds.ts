@@ -28,12 +28,17 @@ const GROUNDS = ['--paper', '--panel', '--panel-2']
 
 /** The grounds as the root resolves them now, one string, so React can tell when they change. */
 let swatch: HTMLElement | null = null
+/** The last snapshot, kept until the root's marks change: one read per change, not per render. */
+let kept: string | null = null
+const listeners = new Set<() => void>()
+let watch: MutationObserver | null = null
 
 /**
- * The grounds as the root resolves them now, one string, so React can tell when they change. Each is
- * a `color-mix` with `calc` inside; a hidden element's computed colour resolves it to one colour.
+ * The grounds as the root resolves them, one string, so React can tell when they change. Each is a
+ * `color-mix` with `calc` inside; a hidden element's computed colour resolves it to one colour.
  */
 function groundsSnapshot(): string {
+  if (kept !== null) return kept
   if (typeof document === 'undefined' || !document.body) return ''
   if (!swatch || !swatch.isConnected) {
     swatch = document.createElement('span')
@@ -42,21 +47,36 @@ function groundsSnapshot(): string {
     document.body.appendChild(swatch)
   }
   const el = swatch
-  return GROUNDS.map((n) => {
+  kept = GROUNDS.map((n) => {
     el.style.color = `var(${n})`
     return getComputedStyle(el).color
   }).join('|')
+  return kept
 }
 
 /**
  * The root's class and attributes carry the theme, intensity, league and league styles, and are set
  * after the screen renders (the appearance provider's layout effect), so they are watched, not read.
+ * One observer for every screen using the grounds; a change drops the kept snapshot.
  */
 function subscribeRoot(onChange: () => void): () => void {
   if (typeof MutationObserver === 'undefined') return () => {}
-  const watch = new MutationObserver(onChange)
-  watch.observe(document.documentElement, { attributes: true })
-  return () => watch.disconnect()
+  listeners.add(onChange)
+  if (!watch) {
+    watch = new MutationObserver(() => {
+      kept = null
+      for (const l of listeners) l()
+    })
+    watch.observe(document.documentElement, { attributes: true })
+  }
+  return () => {
+    listeners.delete(onChange)
+    if (listeners.size === 0) {
+      watch?.disconnect()
+      watch = null
+      kept = null
+    }
+  }
 }
 
 /** The paper and the two panels as drawn now; null where the screen cannot say (a test). */

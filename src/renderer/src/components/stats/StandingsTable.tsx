@@ -99,9 +99,8 @@ export function StandingsCard({
           ))}
         </div>
         {table.rows.map((r, idx) => {
-          const rank = r.rank === '' ? null : Number(r.rank)
           const leader = r.rank === '1'
-          const line = idx === 0 ? null : lineAbove(rank, lines)
+          const line = lineAbove(idx, lines)
           return (
             <button
               key={r.key}

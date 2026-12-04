@@ -34,6 +34,8 @@ export function RowLogo({
         name={team?.name ?? name}
         code={code}
         size={16}
+        decorative
+        lazy
       />
     </span>
   )

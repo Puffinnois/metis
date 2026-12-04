@@ -107,7 +107,25 @@ export function GameFlowChart({
               clipPath="url(#flow-below)"
               style={{ fill: 'color-mix(in oklab, var(--a-team, var(--bad)) 30%, transparent)' }}
             />
-            <path d={geo.path} fill="none" className="stroke-fg" strokeWidth={1.25} />
+            {/* The margin's line in the leading side's colour, which the page fits at 3:1 to its
+                ground: a tint alone cannot part a dark team from a dark page. Without the page's
+                colours it is drawn in ink, as before. */}
+            <path
+              d={geo.path}
+              fill="none"
+              clipPath="url(#flow-above)"
+              strokeWidth={1.75}
+              style={{ stroke: 'var(--h-team, var(--fg))' }}
+              data-flow-line="home"
+            />
+            <path
+              d={geo.path}
+              fill="none"
+              clipPath="url(#flow-below)"
+              strokeWidth={1.75}
+              style={{ stroke: 'var(--a-team, var(--fg))' }}
+              data-flow-line="away"
+            />
             {geo.changes.map((c, i) => (
               <circle key={i} cx={c.x} cy={c.y} r={2.5} className="fill-fg" />
             ))}
