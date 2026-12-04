@@ -215,7 +215,7 @@ describe('playerPeek', () => {
     expect(v.line).toContain('4 G')
   })
 
-  it('says the empty tracks once where only some bars are under their sample', () => {
+  it('names the one bar under its sample, without games where it does not qualify by them', () => {
     const p = result([row('a', 'G', 30), row('b', 'G', 20), row('c', 'G', 10)])
     p.rows = p.rows.map((r) =>
       r.id === 'a'
@@ -225,7 +225,28 @@ describe('playerPeek', () => {
     const v = playerPeek({ id: 'a', self: self('a'), pool: p, line: null, byId: BY_ID })
     expect(v.bars.map((b) => b.percentile)).toEqual([100, null, 100])
     expect(v.note).toBe(
-      'Percentiles among qualified guards. An empty track: below the qualifying sample'
+      "Percentiles among qualified guards. TS% not ranked: below the league's minimum for this stat"
+    )
+  })
+
+  it('names the bars a regular is not ranked on, with their games', () => {
+    const p = result([row('a', 'G', 30), row('b', 'G', 20), row('c', 'G', 10)])
+    const off = (v: StatsRow['values'][string]): StatsRow['values'][string] => ({
+      ...v,
+      qualified: false
+    })
+    p.rows = p.rows.map((r) =>
+      r.id === 'a'
+        ? { ...r, values: { ...r.values, pts: off(r.values.pts), ts_pct: off(r.values.ts_pct) } }
+        : r
+    )
+    const byId = new Map(BY_ID)
+    byId.set('pts', { ...(BY_ID.get('pts') as MetricInfo), qualifyBy: 'games' })
+    byId.set('ts_pct', { ...(BY_ID.get('ts_pct') as MetricInfo), qualifyBy: 'games' })
+    const v = playerPeek({ id: 'a', self: self('a'), pool: p, line: null, byId })
+    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, 100])
+    expect(v.note).toBe(
+      "Percentiles among qualified guards. PTS and TS% not ranked: below the league's minimum for these stats, on 70 games"
     )
   })
 

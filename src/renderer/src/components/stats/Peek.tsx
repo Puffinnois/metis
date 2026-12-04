@@ -26,7 +26,7 @@ import {
   type PeekView
 } from '@/lib/stats/peek'
 // Step 2 of T1913: these come from T1909's `@/lib/linkRest`, and the stand-in goes.
-import { linkOf, onLinkRest, REST_MS, type LinkTarget } from '@/lib/stats/linkRestStandIn'
+import { parseLinkData, onLinkRest, REST_MS, type LinkTarget } from '@/lib/stats/linkRestStandIn'
 import { PeekContext, usePeek, type PeekApi } from '@/lib/stats/usePeek'
 import { useLeague } from '@/lib/stats/league'
 import type { StatsScope } from '@/lib/stats/scope'
@@ -242,7 +242,7 @@ export function PeekKeys({ children }: { children: React.ReactNode }): React.JSX
         handled.current = false
         if (!peek || peekKey(e) !== 'toggle') return
         const element = linkIn(e.target)
-        const link = linkOf(element?.dataset.link)
+        const link = parseLinkData(element?.dataset.link)
         if (!element || !link || link.kind === 'game') return
         e.preventDefault()
         e.stopPropagation()
@@ -262,12 +262,22 @@ export function PeekKeys({ children }: { children: React.ReactNode }): React.JSX
   )
 }
 
-/** The anchor the card is placed against: the name across, its whole row down, so it never covers it. */
+/**
+ * The anchor the card is placed against: down, the name's whole row, so the card opens below or above
+ * it and never over it; across, the right edge of the name's cell, so the card starts past the column
+ * of names, which are the reader's next targets, and covers figures instead. Where the window has no
+ * room to the right, Radix slides it back in.
+ */
 function anchorRect(anchor: HTMLElement): DOMRect {
   const name = anchor.getBoundingClientRect()
-  const row = (anchor.closest('[role="row"]') ?? anchor).getBoundingClientRect()
-  return new DOMRect(name.left, row.top, Math.max(1, name.width), row.height)
+  const row = (anchor.closest('tr, [role="row"]') ?? anchor).getBoundingClientRect()
+  const cell = anchor.closest('td, th, [role="cell"], [role="gridcell"], [role="rowheader"]')
+  const right = Math.max(name.right, cell?.getBoundingClientRect().right ?? name.right)
+  return new DOMRect(right + GAP, row.top, 1, row.height)
 }
+
+/** Between the name's column and the card's left edge. */
+const GAP = 8
 
 function PeekCard({
   shown,
@@ -602,7 +612,7 @@ function CardFrame({
             aria-pressed={compared}
             title={compared ? 'In Compare: open Compare' : 'Add to Compare'}
             onClick={() => (compared ? actions.openCompare(subject) : actions.addCompare(subject))}
-            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
+            className="inline-flex h-[30px] cursor-pointer items-center gap-1 rounded-[7px] px-2.5 text-[12px] font-medium text-fg shadow-[0_0_0_1px_var(--line)] outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--cobalt)]"
           >
             {compared ? (
               <Check aria-hidden="true" className="size-3.5" />
@@ -614,7 +624,10 @@ function CardFrame({
           <button
             type="button"
             onClick={onOpen}
-            className="ml-auto inline-flex h-[30px] cursor-pointer items-center rounded-[7px] bg-cobalt px-3 text-[12px] font-semibold text-on-cobalt hover:brightness-110"
+            // The card's main action, drawn as the app's primary (the board's Save): the page's ink on its
+            // ground, the far end from the panel in every theme, so it never reads as disabled the way a
+            // dark team's colour lifted for the Dark theme can.
+            className="ml-auto inline-flex h-[30px] cursor-pointer items-center rounded-[7px] bg-[var(--ink)] px-3 text-[12px] font-semibold text-[var(--paper)] outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cobalt)]"
           >
             Open page
           </button>

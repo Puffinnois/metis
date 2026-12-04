@@ -44,10 +44,10 @@ export interface LinkRestProps {
 }
 
 /** `kind:id:league`, as `data-link` writes a target. */
-export const linkKey = (t: LinkTarget): string => `${t.kind}:${t.id}:${t.league}`
+export const linkData = (t: LinkTarget): string => `${t.kind}:${t.id}:${t.league}`
 
 /** The target `data-link` names; null for anything else. */
-export function linkOf(value: string | null | undefined): LinkTarget | null {
+export function parseLinkData(value: string | null | undefined): LinkTarget | null {
   const [kind, id, league] = (value ?? '').split(':')
   if ((kind !== 'player' && kind !== 'team' && kind !== 'game') || !id || !league) return null
   return { kind, id, league: league as LeagueId }
@@ -60,7 +60,7 @@ export function useLinkRest(target: LinkTarget | null): LinkRestProps {
   useEffect(() => {
     latest.current = target
   })
-  const key = target ? linkKey(target) : undefined
+  const key = target ? linkData(target) : undefined
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current)

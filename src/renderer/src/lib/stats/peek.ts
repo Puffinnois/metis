@@ -6,7 +6,7 @@ import type {
   StatsSeason
 } from '@shared/stats/types'
 import { statLine, type StatLine } from './dashboard'
-import { amongWords, fmtStat } from './format'
+import { amongWords, fmtStat, ordinal } from './format'
 import { seasonLabel } from './league'
 import { OVERVIEW_SECTION, positionQuery, rankedPool } from './player'
 import {
@@ -189,6 +189,17 @@ const READING: PeekView = {
 
 const count = (n: number): string => fmtStat(n, { unit: 'count', decimals: 0 })
 
+/** "PTS and TS% not ranked: below the league's minimum for these stats, on 51 games". */
+function unrankedWords(under: readonly StatLine[], games: string): string {
+  const names = under.map((b) => b.info?.short ?? b.label)
+  const list =
+    names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
+  // The games are the sample only where every named bar qualifies by games; a shooting minimum
+  // counts makes, which the card does not read.
+  const byGames = under.every((b) => b.info?.qualifyBy === 'games')
+  return `${list} not ranked: below the league's minimum for ${under.length === 1 ? 'this stat' : 'these stats'}${byGames ? `, on ${games}` : ''}`
+}
+
 /** "27.9 PTS · 12.7 REB · 10.2 AST · 70 G", per game, the figures the row holds. */
 export function playerLine(row: StatsRow, byId: ReadonlyMap<string, MetricInfo>): string {
   const parts: string[] = []
@@ -236,16 +247,19 @@ export function playerPeek(args: {
     // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show.
     return inPool ? l : { ...l, percentile: null, rank: null }
   })
-  // Under every bar's sample: not ranked at all. Under some (a rate with its own minimum): those
-  // lines draw empty tracks, said once, the rest ranked as on the page.
-  const below = bars.filter((b) => belowSample(b)).length
+  // Under every bar's sample: not ranked at all. Under some (a statistic with the league's own
+  // minimum, D33): those bars are named, so two empty tracks on a regular never read as broken. The
+  // minimum itself is scaled to the team games in scope by the engine and is not in the reads, so
+  // the note names the bars and the player's games, not the figure they fall short of.
+  const under = bars.filter((b) => belowSample(b))
   const shown = bars.filter((b) => b.percentile !== null).length
   const among = `Percentiles among qualified ${amongWords(position)}`
+  const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
   const note =
-    !inPool || (below > 0 && shown === 0)
-      ? `Not ranked: below the qualifying sample, on ${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
-      : below > 0
-        ? `${among}. An empty track: below the qualifying sample`
+    !inPool || (under.length > 0 && shown === 0)
+      ? `Not ranked: below the qualifying sample, on ${games}`
+      : under.length > 0
+        ? `${among}. ${unrankedWords(under, games)}`
         : among
   return { state: 'shown', kicker, line: playerLine(row, byId), margin: null, bars, note }
 }
@@ -294,7 +308,7 @@ export function peekSummary(name: string, scope: string, view: PeekView): string
   const bars = view.bars
     .map((b) =>
       b.percentile !== null
-        ? `${b.label} ${b.value}, ${Math.round(b.percentile)} percentile`
+        ? `${b.label} ${b.value}, ${ordinal(Math.round(b.percentile))} percentile`
         : `${b.label} ${b.value}`
     )
     .join('; ')

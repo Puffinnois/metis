@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { PeekKeys, PeekProvider, type PeekActions } from '@/components/stats/Peek'
 import { RestingName } from '@/components/stats/PeekStandIn'
@@ -10,6 +10,8 @@ import { OVERVIEW_SECTION } from '@/lib/stats/player'
 import type { StatsQuery, StatsResult, StatsSeason } from '@shared/stats/types'
 import type { StatsData } from '@/lib/stats/useStats'
 import { catalogueFixture } from '../../fixtures/catalogue'
+import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
+import { emptyFavourites } from '@shared/favourites'
 
 vi.mock('@/lib/api', () => ({
   api: { stats: { query: vi.fn(), games: vi.fn(), player: vi.fn() } }
@@ -93,19 +95,30 @@ function draw(
   onRow = vi.fn(),
   second: LinkTarget = MURRAY
 ): { row: HTMLElement; name: HTMLElement; other: HTMLElement; onRow: typeof onRow } {
+  // A provider above, as in the app, so the card's star shows.
+  const favourites: Favourites = {
+    players: new Set(),
+    teams: new Set(),
+    isFavourite: () => false,
+    toggle: vi.fn(),
+    all: emptyFavourites(),
+    ready: true
+  }
   render(
-    <PeekProvider actions={a}>
-      <PeekKeys>
-        <div role="table" data-season="2025">
-          <button type="button" role="row" onClick={onRow}>
-            <RestingName target={JOKIC}>Nikola Jokić</RestingName>
-          </button>
-          <button type="button" role="row">
-            <RestingName target={second}>Jamal Murray</RestingName>
-          </button>
-        </div>
-      </PeekKeys>
-    </PeekProvider>
+    <FavouritesContext.Provider value={favourites}>
+      <PeekProvider actions={a}>
+        <PeekKeys>
+          <div role="table" data-season="2025">
+            <button type="button" role="row" onClick={onRow}>
+              <RestingName target={JOKIC}>Nikola Jokić</RestingName>
+            </button>
+            <button type="button" role="row">
+              <RestingName target={second}>Jamal Murray</RestingName>
+            </button>
+          </div>
+        </PeekKeys>
+      </PeekProvider>
+    </FavouritesContext.Provider>
   )
   const [row, next] = screen.getAllByRole('row')
   const name = row.querySelector<HTMLElement>('[data-link]') as HTMLElement
@@ -171,6 +184,36 @@ describe('the peek opens on Space and never steals the focus', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     expect(card()).toBeNull()
     expect(document.activeElement).toBe(row)
+  })
+
+  it('Tab walks the star, Compare and Open page, and Shift+Tab leaves for the row', async () => {
+    const { row } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByText('10.0 PTS · 10.0 REB · 10.0 AST · 70 G')
+    fireEvent.keyDown(row, { key: 'Tab' })
+    const inside = [...card()!.querySelectorAll<HTMLElement>('button')]
+    expect(inside.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
+      'Add Nikola Jokić to favourites',
+      'Compare',
+      'Open page'
+    ])
+    expect(document.activeElement).toBe(inside[0])
+    fireEvent.keyDown(inside[0], { key: 'Tab', shiftKey: true })
+    // Leaving the card by the keyboard closes it, as Tab past its last control does.
+    expect(document.activeElement).toBe(row)
+    expect(card()).toBeNull()
+  })
+
+  it('gives a screen reader its name and the same facts', async () => {
+    const { row } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    const dialog = await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })
+    await screen.findByText('10.0 PTS · 10.0 REB · 10.0 AST · 70 G')
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      'Nikola Jokić. 2024-25. DEN · C. 10.0 PTS · 10.0 REB · 10.0 AST · 70 G. Total rebound percentage 1,000.0%, 100th percentile; True shooting percentage 1,000.0%, 100th percentile; Blocks 10.0, 100th percentile. Percentiles among qualified centers'
+    )
   })
 
   it('Space again closes it', async () => {
