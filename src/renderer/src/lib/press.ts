@@ -40,16 +40,23 @@ if (typeof window !== 'undefined') {
     (e) => {
       // The click that ends a press which acted, landed outside the element pressed (it was
       // re-drawn or replaced): the press has done what it does.
-      if (acted && e.detail > 0 && !(e.target instanceof Node && acted.contains(e.target))) {
+      if (!acted) return
+      if (e.detail > 0 && !(e.target instanceof Node && acted.contains(e.target))) {
         e.stopPropagation()
         e.preventDefault()
         acted = null
+        return
       }
+      // The gesture is over once this click has been handled. Cleared after the dispatch rather than
+      // by a listener after the handlers, which a handler stopping the click (a name's `stop`) would
+      // skip; and only if no new press has come since.
+      const was = acted
+      setTimeout(() => {
+        if (acted === was) acted = null
+      })
     },
     true
   )
-  // After every handler: the gesture is over.
-  window.addEventListener('click', () => (acted = null))
 }
 
 /**

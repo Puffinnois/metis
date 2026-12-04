@@ -135,7 +135,10 @@ export function useFavouritesSection(
     // A kept section is taken at once and held here, so what is on screen never hangs on the store
     // (T1909). The last one shown stands in for a section the store dropped at a rebuild: a row
     // mounted while a refresh's read is under way shows the old section until the new one is in.
-    const kept = peekKept<SectionData>(league, version, `favourites|${base}`) ?? lastShown.get(base)
+    // Never for a league with no build time: its data may have been deleted.
+    const kept =
+      peekKept<SectionData>(league, version, `favourites|${base}`) ??
+      (version === null ? undefined : lastShown.get(base))
     if (kept !== undefined) {
       setHeld({ key, data: kept })
       current = kept
@@ -160,6 +163,8 @@ export function useFavouritesSection(
         const status = await api.stats.status(league)
         const built = status.builtAt ?? null
         noteBuilt(league, built)
+        // No tables (the league's file deleted): its last section is no longer one to show.
+        if (built === null) lastShown.delete(base)
         const [seasons, catalogue] = await Promise.all([
           readKept(league, built, 'seasons', () => api.stats.seasons(league)),
           readKept(league, built, 'catalogue', () => api.stats.catalogue(league))

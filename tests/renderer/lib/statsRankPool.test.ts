@@ -58,7 +58,7 @@ describe('the board’s rank pool, by its own rule', () => {
 })
 
 describe('a pool holding values that are not ordered (review of PR 191)', () => {
-  it('ranks around NaN as when each rank was counted, and orders the infinities', () => {
+  it('leaves a NaN unranked and out of the pool, and orders the infinities', () => {
     const odd = {
       ...result,
       rows: [
@@ -73,10 +73,10 @@ describe('a pool holding values that are not ordered (review of PR 191)', () => 
       const x = ranked.rows.find((r) => r.id === id)!.values.ftm
       return [x.percentile, x.rank]
     }
-    // Four in the pool; NaN is neither below nor above anyone.
-    expect(cell('5')).toEqual([(100 * 2) / 3, 1])
-    expect(cell('1')).toEqual([(100 * 1) / 3, 2])
+    // Three in the pool: the NaN is not one of them, and shows no rank.
+    expect(cell('5')).toEqual([100, 1])
+    expect(cell('1')).toEqual([50, 2])
     expect(cell('7')).toEqual([0, 3])
-    expect(cell('3')).toEqual([0, 1])
+    expect(cell('3')).toEqual([null, null])
   })
 })

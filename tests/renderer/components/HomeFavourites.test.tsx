@@ -428,6 +428,31 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
   })
 
+  it('shows no last section for a league with no build time: its data may be gone (T1909)', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-1'
+    } as never)
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string | null): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    render(at('built-1'))
+    const read = (await screen.findByRole('article', { name: 'Boston Celtics' })).textContent
+    cleanup()
+    // The league's file deleted: no build time, and nothing of the old section stands in.
+    vi.mocked(api.stats.status).mockResolvedValue({ through: null, builtAt: null } as never)
+    vi.mocked(api.stats.seasons).mockResolvedValue([])
+    render(at(null))
+    const card = (): string | null | undefined =>
+      screen.queryByRole('article', { name: 'Boston Celtics' })?.textContent
+    expect(card()).not.toBe(read)
+    await act(async () => new Promise((r) => setTimeout(r, 20)))
+    expect(card()).not.toBe(read)
+  })
+
   it('tries a failed read again when the data changes, while the home stays open', async () => {
     vi.mocked(api.stats.games).mockRejectedValueOnce(new Error('worker gone'))
     const list = [fav('team', '10', 'Boston Celtics')]

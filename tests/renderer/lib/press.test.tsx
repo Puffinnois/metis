@@ -108,12 +108,14 @@ describe('a slow read (D58, T1909)', () => {
 })
 
 describe('acting on the press: what does not act, and what acts once (review of PR 191)', () => {
-  it('acts once on a whole hand’s click, and on a click with no press before it', () => {
+  it('acts once on a whole hand’s click, and on a click with no press before it', async () => {
     const select = vi.fn()
     render(<Row select={select} open={vi.fn()} />)
     const row = screen.getByTestId('row')
     handClick(row)
     expect(select).toHaveBeenCalledTimes(1)
+    // The gesture is over once its click has been handled.
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
     // Assistive technology or the platform: a click with a detail and no pointer event first.
     fireEvent.click(row, { detail: 1 })
     expect(select).toHaveBeenCalledTimes(2)
@@ -174,6 +176,18 @@ describe('acting on the press: what does not act, and what acts once (review of 
     fireEvent.pointerDown(document.body, { button: 0, pointerType: 'mouse' })
     fireEvent.click(screen.getByRole('button', { name: 'Drawn under the pointer' }), { detail: 1 })
     expect(other).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets a name’s press once its click is handled, though the name stops the click', async () => {
+    const open = vi.fn()
+    render(<Row select={vi.fn()} open={open} />)
+    const name = screen.getByRole('button', { name: 'Luka Dončić' })
+    handClick(name)
+    expect(open).toHaveBeenCalledTimes(1)
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
+    // Assistive technology's click, no pointer event before it: it acts.
+    fireEvent.click(name, { detail: 1 })
+    expect(open).toHaveBeenCalledTimes(2)
   })
 
   it('lets a name’s press reach the document, where a popover hears it as outside', () => {
