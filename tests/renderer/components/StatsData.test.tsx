@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { FirstRunLeagues } from '@/components/stats/FirstRunLeagues'
 import { StatsData } from '@/screens/stats/StatsData'
@@ -232,6 +232,29 @@ describe('the Data panel', () => {
     vi.mocked(api.stats.onChanged).mock.lastCall?.[0]('wnba')
     expect(vi.mocked(api.stats.data).mock.calls.length).toBe(calls + 1)
     expect(vi.mocked(api.stats.data).mock.lastCall?.[0]).toBe('wnba')
+  })
+
+  it('opens the releases on a failed file, and then keeps what the reader chose', async () => {
+    render(<StatsData />)
+    const nba = await section('NBA')
+    await within(nba).findByText('Failed')
+    const releases = (): HTMLDetailsElement => nba.querySelector('details')!
+    expect(releases().open).toBe(true)
+    // The reader closes them.
+    releases().open = false
+    fireEvent(releases(), new Event('toggle'))
+    // The failure clears, then comes back: the page would open them again, the reader's choice wins.
+    const reread = async (failing: boolean): Promise<void> => {
+      vi.mocked(api.stats.data).mockImplementation(async (league) =>
+        league === 'nba' && failing ? NBA_REPORT : WNBA_REPORT
+      )
+      vi.mocked(api.stats.onChanged).mock.lastCall?.[0]('nba')
+      await waitFor(() => expect(within(nba).queryByText('Failed') === null).toBe(!failing))
+    }
+    await reread(false)
+    expect(releases().open).toBe(false)
+    await reread(true)
+    expect(releases().open).toBe(false)
   })
 
   it('shows the error when a league’s report cannot be read', async () => {
