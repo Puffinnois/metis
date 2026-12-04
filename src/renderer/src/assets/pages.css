@@ -1,0 +1,249 @@
+/*
+ * The team and player pages in the team's colours (D56, T1906). `lib/stats/pageTheme.ts` sets the
+ * team's tokens (`lib/teamTheme.ts`) on the page's root, `[data-team-page]`; these rules turn them
+ * into the page's surfaces, its accent and its hero band, by intensity. Only tokens here: no rule
+ * names a theme. A new theme defines the palette's untinted grounds (`--base-*`, in main.css beside
+ * its surfaces) and needs nothing here.
+ */
+
+/*
+ * The surfaces before any intensity's tint: the league style's where it has one, else the theme's own
+ * (`--base-*` in main.css). A team's page tints these with the team's hue in Immersive.
+ */
+:root[data-league]:not([data-league-styles='off']) {
+  --base-paper: var(--lg-paper);
+  --base-panel: var(--lg-panel);
+  --base-panel-2: var(--lg-panel-2);
+  --base-line: var(--lg-line);
+}
+
+/*
+ * The page: the team's surfaces, and the team's ink where the league's accent was, so the tabs, the
+ * chips and the switches that are on read in the team's colour. The second accent ("All →") and the
+ * board rules follow. Green, red and the favourite's gold keep their own tokens (D56).
+ */
+[data-team-page] {
+  --paper: var(--team-paper);
+  --panel: var(--team-panel);
+  --panel-2: var(--team-panel-2);
+  --line: var(--team-line);
+  --hover: color-mix(in oklab, var(--fg) 5%, var(--panel));
+  --sel: color-mix(in oklab, var(--team) 10%, var(--panel));
+  /*
+   * The team's ink and edge are fitted on the palette's neutral grounds; a league style's panels sit a
+   * little apart from those, so both lean a touch toward the text colour, which is always the far end
+   * from the ground, to keep 4.5:1 and 3:1 on every surface of the page.
+   */
+  /* 85%: PAGE_INK_SHARE in lib/teamTheme.ts, which picks --on-team-ink on this colour as drawn. */
+  --page-ink: color-mix(in oklab, var(--team-ink) 85%, var(--fg));
+  --page-edge: color-mix(in oklab, var(--team) 85%, var(--fg));
+  --cobalt: var(--page-ink);
+  --on-cobalt: var(--on-team-ink);
+  --cobalt-soft: var(--team-soft);
+  --lg-accent-ink: var(--page-ink);
+  --lg-accent: var(--page-ink);
+  --lg-on-accent: var(--on-team-ink);
+  --lg-second-ink: var(--page-ink);
+  --lg-structure: var(--page-edge);
+  background: var(--paper);
+  /* The page's own ink, kept for what sits on a disc of the page's panel inside the band. */
+  --page-fg: var(--fg);
+  --page-fg-2: var(--fg-2);
+  --page-fg-3: var(--fg-3);
+  --page-line: var(--line);
+  --page-ring: var(--ring);
+
+  /* The hero band: Vivid floods it with the team's fill, edged in the second colour. */
+  --page-hero-bg: var(--team-fill);
+  --page-hero-fg: var(--on-team);
+  /* The band's ink is fitted to 4.5:1 and no more for some colours, so the sub-line is the same ink. */
+  --page-hero-sub: var(--on-team);
+  --page-hero-edge: inset 0 -4px 0 var(--team-2);
+  --page-hero-line: color-mix(in oklab, var(--on-team) 45%, transparent);
+  --page-hero-light: var(--shine-band);
+  --page-ghost: var(--on-team);
+  --page-ghost-opacity: 0.09;
+}
+/* Subtle: the neutral panel, the team's colour as a rule along the top. */
+:root[data-intensity='subtle'] [data-team-page] {
+  --page-hero-bg: var(--panel);
+  --page-hero-fg: var(--fg);
+  --page-hero-sub: var(--fg-2);
+  --page-hero-edge: inset 0 4px 0 var(--page-edge), inset 0 -1px 0 var(--line);
+  --page-hero-line: var(--line);
+  --page-hero-light: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--team) 9%, transparent),
+    transparent 60%
+  );
+  --page-ghost: var(--team);
+  --page-ghost-opacity: 0.06;
+}
+/* Immersive: the page itself takes the hue; the band is a glow of the team's colour over it. */
+:root[data-intensity='immersive'] [data-team-page] {
+  --page-hero-bg:
+    radial-gradient(
+      70% 150% at 8% 0%,
+      color-mix(in oklab, var(--team) 24%, transparent),
+      transparent 72%
+    ),
+    var(--paper);
+  --page-hero-fg: var(--fg);
+  /* The glow darkens (or lifts) the ground under the sub-line, so it is drawn nearer the first ink. */
+  --page-hero-sub: color-mix(in oklab, var(--fg-2) 45%, var(--fg));
+  --page-hero-edge: inset 0 -1px 0 var(--line);
+  --page-hero-line: var(--line);
+  --page-hero-light: radial-gradient(
+    40% 90% at 90% 100%,
+    color-mix(in oklab, var(--team-2) 16%, transparent),
+    transparent 70%
+  );
+  --page-ghost: var(--team);
+  --page-ghost-opacity: 0.1;
+}
+:root[data-shine='off'] [data-team-page] {
+  --page-hero-light: none;
+}
+
+/*
+ * The band's own ink: what reads on the page's ground is re-pointed at what reads on the band, so the
+ * star, the links and the facts inside it need no colour of their own.
+ */
+.page-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--page-hero-bg);
+  color: var(--page-hero-fg);
+  box-shadow: var(--page-hero-edge);
+  /* The focus ring in the band's own ink: :root's ring is fitted to the page, not to the team's fill. */
+  --ring: var(--page-hero-fg);
+  --fg: var(--page-hero-fg);
+  --fg-2: var(--page-hero-sub);
+  --fg-3: var(--page-hero-sub);
+  --line: var(--page-hero-line);
+}
+/* At full strength on the band: the base outline's half-strength ring falls under 3:1 on some fills. */
+.page-hero :focus-visible {
+  outline-color: var(--ring);
+}
+.page-hero-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--page-hero-light);
+}
+.page-ghost {
+  position: absolute;
+  pointer-events: none;
+  color: var(--page-ghost);
+  opacity: var(--page-ghost-opacity);
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+}
+.page-hero-sub {
+  color: var(--page-hero-sub);
+}
+
+/*
+ * The favourite's star on the band sits on a disc of the page's panel (the boards' round button), so
+ * the gold and the grey keep the ground they are fitted on, whatever the band's colour.
+ */
+.page-hero-chip {
+  /* The star's disc is the page's panel, so it takes the page's inks and focus ring back. */
+  --ring: var(--page-ring);
+  --fg: var(--page-fg);
+  --fg-2: var(--page-fg-2);
+  --fg-3: var(--page-fg-3);
+  --line: var(--page-line);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--page-hero-line);
+}
+
+/* A percentile or margin on the band: the page's panel, where green and red keep their contrast. */
+.page-tone-chip {
+  background: var(--panel);
+  color: var(--page-fg-2);
+}
+.page-tone-chip.text-good {
+  color: var(--good);
+}
+.page-tone-chip.text-bad {
+  color: var(--bad);
+}
+
+/*
+ * A short window (760px high and under, a laptop at 1280x720): the band and the strip draw compact, so
+ * the tabs stay in view with the trail under the nav. Less padding, a smaller portrait and figures,
+ * and the player's facts and hint kept to one line, each whole on hover.
+ */
+@media (max-height: 760px) {
+  .page-hero {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  .page-hero[data-align='end'] {
+    padding-top: 10px;
+    padding-bottom: 0;
+  }
+  .page-hero[data-align='end'] [data-hero-text],
+  .page-hero[data-align='end'] [data-hero-aside] {
+    padding-bottom: 12px;
+  }
+  .page-hero h1 {
+    font-size: 40px;
+  }
+  .page-hero [data-hero-figure='lg'] {
+    font-size: 38px;
+  }
+  .page-hero [data-hero-figure='record'],
+  .page-hero [data-hero-figure='xl'] {
+    font-size: 60px;
+  }
+  .page-hero [data-picture='portrait'] {
+    width: 172px;
+    height: 126px;
+  }
+  .page-hero [data-picture='portrait'] img {
+    width: 172px;
+    height: 122px;
+  }
+  .page-hero [data-portrait-fallback] {
+    margin-bottom: 6px;
+    transform: scale(0.8);
+    transform-origin: bottom center;
+  }
+  .page-hero [data-facts-line] {
+    flex-wrap: nowrap;
+  }
+  .page-hero [data-facts] {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-hero [data-hint] {
+    flex: 1 1 8em;
+    min-width: 6em;
+  }
+  .page-hero [data-hint] button {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-glance] {
+    padding-top: 12px;
+    padding-bottom: 10px;
+  }
+  [data-glance] > :first-child {
+    margin-bottom: 8px;
+  }
+}

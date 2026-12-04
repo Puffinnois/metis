@@ -8,7 +8,9 @@ import {
   GROUNDS,
   HERO_NEAR,
   INTENSITIES,
+  NEAR_BLACK,
   NEUTRAL,
+  PAGE_INK_SHARE,
   TEXT_MIN,
   TINTS,
   accentDistance,
@@ -18,7 +20,9 @@ import {
   distance,
   gameColours,
   hexLab,
+  mixLab,
   normalHex,
+  oklchLab,
   resolvePair,
   teamTheme,
   type ColourPair
@@ -72,7 +76,9 @@ describe('the tokens it mirrors', () => {
       const b = block(selector)
       for (const [k, v] of Object.entries(names)) {
         const want = GROUNDS[theme][k as keyof typeof names]
-        expect(b[v], `${selector} ${v}`).toBe(`oklch(${want.join(' ')})`)
+        // A surface reads its untinted ground (`--base-*`), which a team's page tints from.
+        const drawn = b[v]?.startsWith('var(--base-') ? b[b[v].slice(4, -1)] : b[v]
+        expect(drawn, `${selector} ${v}`).toBe(`oklch(${want.join(' ')})`)
       }
     }
   })
@@ -214,7 +220,7 @@ describe('a team’s theme', () => {
     const t = teamTheme(NUGGETS, 'nba', 'dark', 'immersive')
     for (const v of Object.values(t.vars)) expect(v).not.toMatch(/in oklch/)
     expect(t.vars['--team-panel']).toMatch(
-      /^color-mix\(in oklab, #[0-9a-f]{6} var\(--tint-panel\), var\(--panel\)\)$/
+      /^color-mix\(in oklab, #[0-9a-f]{6} var\(--tint-panel\), var\(--base-panel\)\)$/
     )
     const tint = t.vars['--team-panel'].match(/#([0-9a-f]{6})/)?.[1] as string
     expect(hexLab(tint)[0]).toBeCloseTo(GROUNDS.dark.panel[0], 2)
@@ -311,6 +317,9 @@ describe('every team of every league, from a real load (D56)', () => {
             const at = `${primary}/${alternate} ${theme} ${intensity}`
             if (m.accent.ratio < GRAPHIC_MIN) failures.push(`${at} accent ${m.accent.ratio}`)
             if (m.ink.ratio < TEXT_MIN) failures.push(`${at} ink ${m.ink.ratio}`)
+            // The accent as drawn (the ink leaning toward the text colour), under --on-team-ink:
+            // the tab, chip or mode that is on (T1906).
+            if (m.ink.on < TEXT_MIN) failures.push(`${at} on ink ${m.ink.on}`)
             if (m.second && m.second.ratio < GRAPHIC_MIN) failures.push(`${at} second`)
             if (m.fill.ratio < TEXT_MIN) failures.push(`${at} on fill ${m.fill.ratio}`)
             if (m.hero.ratio < HERO_NEAR) failures.push(`${at} hero ${m.hero.ratio}`)
@@ -320,6 +329,78 @@ describe('every team of every league, from a real load (D56)', () => {
       expect(failures).toEqual([])
     }
   )
+})
+
+describe('the accent as a page draws it (T1906)', () => {
+  it.each(LEAGUE_IDS)('%s: the ink on the drawn accent reads at 4.5:1 in the three themes', (l) => {
+    const failures: string[] = []
+    for (const [primary, alternate] of real[l])
+      for (const theme of ['light', 'grey', 'dark'] as const) {
+        const { vars } = teamTheme({ primary, alternate }, l, theme, 'vivid')
+        // `--page-ink` in pages.css: the ink mixed toward the theme's text colour.
+        const drawn = mixLab(
+          hexLab(vars['--team-ink'].slice(1)),
+          oklchLab(GROUNDS[theme].fg),
+          PAGE_INK_SHARE
+        )
+        const on = vars['--on-team-ink'] === 'white' ? hexLab('ffffff') : oklchLab(NEAR_BLACK)
+        const ratio = contrast(drawn, on)
+        if (ratio < TEXT_MIN) failures.push(`${primary}/${alternate} ${theme} ${ratio.toFixed(2)}`)
+      }
+    expect(failures).toEqual([])
+  })
+})
+
+describe('the accent as drawn under a league style (T1906)', () => {
+  // With league styles on, the page's accent leans toward the league's text colour, not the theme's.
+  const SELECTORS: Record<LeagueId, Record<'light' | 'grey' | 'dark', string>> = {
+    nba: {
+      light: ":root[data-league='nba']:not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark[data-league='nba']:not([data-league-styles='off'])"
+    },
+    wnba: {
+      light: ":root[data-league='wnba']:not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark[data-league='wnba']:not([data-league-styles='off'])"
+    },
+    ncaam: {
+      light:
+        ":root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])"
+    },
+    ncaaw: {
+      light:
+        ":root:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])",
+      grey: ":root[data-theme='grey'][data-league]:not([data-league-styles='off'])",
+      dark: ":root.dark:is([data-league='ncaam'], [data-league='ncaaw']):not([data-league-styles='off'])"
+    }
+  }
+  const lab = (css: string): ReturnType<typeof hexLab> => {
+    if (css.startsWith('#')) return hexLab(css.slice(1))
+    const [L, C, h] = css
+      .replace(/^oklch\(|\)$/g, '')
+      .split(/\s+/)
+      .map(Number)
+    return oklchLab([L, C, h])
+  }
+
+  it.each(LEAGUE_IDS)('%s: the ink on the accent reads at 4.5:1 in the three themes', (l) => {
+    const failures: string[] = []
+    for (const theme of ['light', 'grey', 'dark'] as const) {
+      const fg = block(SELECTORS[l][theme])['--lg-fg']
+      expect(fg, `${l} ${theme} --lg-fg`).toBeTruthy()
+      for (const [primary, alternate] of real[l]) {
+        const { vars } = teamTheme({ primary, alternate }, l, theme, 'vivid')
+        const drawn = mixLab(hexLab(vars['--team-ink'].slice(1)), lab(fg), PAGE_INK_SHARE)
+        const on = vars['--on-team-ink'] === 'white' ? hexLab('ffffff') : oklchLab(NEAR_BLACK)
+        const ratio = contrast(drawn, on)
+        if (ratio < TEXT_MIN) failures.push(`${primary}/${alternate} ${theme} ${ratio.toFixed(2)}`)
+      }
+    }
+    expect(failures).toEqual([])
+  })
 })
 
 describe('two teams on one screen', () => {
