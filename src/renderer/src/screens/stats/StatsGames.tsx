@@ -13,6 +13,7 @@ import { gameSideThemes, pairOf, type GameSideThemes } from '@/lib/stats/gameThe
 import { teamTheme } from '@/lib/teamTheme'
 import { resolveAppearance } from '@shared/appearance'
 import { fitOnGrounds, fitTeamVars, usePageGrounds } from '@/lib/pageGrounds'
+import { usePageTitle } from '@/lib/pageTitle'
 import {
   BOX_HEAD,
   boxQueries,
@@ -151,6 +152,11 @@ export function StatsGames({
     named && named.date === date && rail.some((r) => r.id === named.id)
       ? named
       : (games?.find((g) => g.id === rail[0]?.id && g.date === date) ?? null)
+  // The history's trail and list name the page by the game (T1914).
+  usePageTitle(
+    game ? `game:${game.id}` : null,
+    game ? `${game.away.code} @ ${game.home.code}` : null
+  )
   useNoteContext(
     'game',
     game ? { label: `${game.away.code} @ ${game.home.code}`, data: { id: game.id } } : null

@@ -1,4 +1,5 @@
 import type { AppearancePatch, StoredAppearance } from './appearance'
+import type { KeptPlaces } from './places'
 import type { LeagueId } from './leagues'
 import type { PictureCounts, PicturesState } from './pictures'
 import type { DevNote, NewNote, NoteError, NoteStatus } from './devNotes'
@@ -86,6 +87,17 @@ export interface Api {
     kept(): Promise<StoredAppearance>
     /** Keeps the options given; what is kept after. */
     set(patch: AppearancePatch): Promise<StoredAppearance>
+  }
+  /**
+   * Where each league was left (D59, T1914). `initial` is what the preload read synchronously as the
+   * page started (nothing where it could not be read), so the first screen is the one left; `keep`
+   * writes one league's place.
+   */
+  places: {
+    initial(): KeptPlaces
+    keep(league: LeagueId, place: unknown): Promise<void>
+    /** The same, synchronously, for a page about to go (`pagehide`); false when it failed. */
+    keepNow(league: LeagueId, place: unknown): boolean
   }
   /** The developer tools; only the mode itself works when it is off. */
   dev: {
@@ -347,5 +359,8 @@ export const IPC = {
   picturesClear: 'pictures:clear',
   picturesChanged: 'pictures:changed',
   appearanceInitial: 'appearance:initial',
-  appearanceSet: 'appearance:set'
+  appearanceSet: 'appearance:set',
+  placesInitial: 'places:initial',
+  placesKeep: 'places:keep',
+  placesKeepNow: 'places:keep-now'
 } as const
