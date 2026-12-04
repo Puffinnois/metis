@@ -48,6 +48,7 @@ import { fullDay } from '@/lib/stats/scope'
 import { keepFavouritesDay, SessionContext } from '@/lib/stats/session'
 import type { NavLocation } from '@/lib/navHistory'
 import { cn } from '@/lib/utils'
+import { useLinkRest, type LinkTarget } from '@/lib/linkRest'
 import type { Favourite } from '@shared/favourites'
 import { LEAGUE_IDS, LEAGUES, type LeagueId } from '@shared/leagues'
 
@@ -204,12 +205,23 @@ interface PlayerRowData {
 }
 
 /** The game on a card: the result and the score, opening the game. */
-function GameChip({ words, onOpen }: { words: string; onOpen: () => void }): React.JSX.Element {
+function GameChip({
+  words,
+  link,
+  onOpen
+}: {
+  words: string
+  /** The game the chip opens, for the pointer resting on it. */
+  link: LinkTarget
+  onOpen: () => void
+}): React.JSX.Element {
   const result = words.startsWith('W ') ? 'W' : words.startsWith('L ') ? 'L' : null
+  const rest = useLinkRest(link)
   return (
     <button
       type="button"
       title="Open this game"
+      {...rest}
       onClick={onOpen}
       className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-[var(--lg-pill)] bg-panel-2 px-2.5 text-[12px] font-semibold whitespace-nowrap text-fg hover:bg-hover"
     >
@@ -238,6 +250,7 @@ function Card({
   state,
   cells,
   foot,
+  league,
   onOpen
 }: {
   kind: 'player' | 'team'
@@ -249,8 +262,11 @@ function Card({
   state: string
   cells: React.ReactNode
   foot?: string | null
+  /** The league whose page the name opens. */
+  league: LeagueId
   onOpen: () => void
 }): React.JSX.Element {
+  const rest = useLinkRest({ kind, id, league })
   return (
     <article
       role="row"
@@ -272,6 +288,7 @@ function Card({
                 textTransform: 'var(--lg-name-case)' as React.CSSProperties['textTransform']
               }}
               title={kind === 'player' ? `Open ${name}’s page` : `Open the ${name}`}
+              {...rest}
               onClick={onOpen}
             >
               {name}
@@ -298,6 +315,8 @@ function Chip({
   picture,
   state,
   title,
+  league,
+  gameId,
   onOpen,
   onOpenGame
 }: {
@@ -307,10 +326,18 @@ function Chip({
   picture: React.ReactNode
   state: string | null
   title?: string
+  /** The league whose pages the chip opens; without it, its links are not read ahead. */
+  league?: LeagueId
+  /** The day's game `onOpenGame` opens. */
+  gameId?: string
   onOpen?: () => void
   /** The day's game, when there is one without a line yet: its state opens it. */
   onOpenGame?: () => void
 }): React.JSX.Element {
+  const pageRest = useLinkRest(onOpen && league ? { kind, id, league } : null)
+  const gameRest = useLinkRest(
+    onOpenGame && league && gameId ? { kind: 'game', id: gameId, league } : null
+  )
   return (
     <div
       role="row"
@@ -324,6 +351,7 @@ function Chip({
       {onOpen ? (
         <button
           type="button"
+          {...pageRest}
           onClick={onOpen}
           className="cursor-pointer text-[13px] font-semibold hover:underline"
         >
@@ -337,6 +365,7 @@ function Chip({
           <button
             type="button"
             title="Open this game"
+            {...gameRest}
             onClick={onOpenGame}
             className="cursor-pointer text-[12px] text-fg-2 hover:text-fg hover:underline"
             data-open-game=""
@@ -429,6 +458,8 @@ export function PlayerItem({
         }
         state={s.kind === 'pending' ? PENDING : s.kind === 'nobox' ? NO_BOX : 'No game'}
         title={s.kind === 'pending' ? PENDING_TITLE : s.kind === 'nobox' ? NO_BOX_TITLE : undefined}
+        league={section.league}
+        gameId={game?.id}
         onOpen={openPage}
         onOpenGame={
           game
@@ -451,6 +482,7 @@ export function PlayerItem({
   const gameChip = game ? (
     <GameChip
       words={gameWords(game, teamId)}
+      link={{ kind: 'game', id: game.id, league: section.league }}
       onOpen={() =>
         open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
       }
@@ -469,6 +501,7 @@ export function PlayerItem({
         state="Did not play"
         cells={null}
         foot={s.reason}
+        league={section.league}
         onOpen={openPage}
       />
     )
@@ -486,6 +519,7 @@ export function PlayerItem({
       sub={sub}
       game={gameChip}
       state={minutes !== null ? `Played · ${Math.round(minutes)} min` : 'Played'}
+      league={section.league}
       onOpen={openPage}
       cells={
         <div
@@ -582,6 +616,8 @@ export function TeamItem({
         }
         state={game ? (game.played ? NO_BOX : PENDING) : 'No game'}
         title={game ? (game.played ? NO_BOX_TITLE : PENDING_TITLE) : undefined}
+        league={section.league}
+        gameId={game?.id}
         onOpen={openPage}
         onOpenGame={
           game
@@ -638,6 +674,7 @@ export function TeamItem({
       kind="team"
       id={fav.id}
       name={fav.name}
+      league={section.league}
       onOpen={openPage}
       picture={
         <span className="flex size-11 flex-none items-center justify-center rounded-[10px] bg-white p-[5px] shadow-[0_0_0_1px_var(--line)]">
@@ -654,6 +691,7 @@ export function TeamItem({
       game={
         <GameChip
           words={gameWords(game, fav.id)}
+          link={{ kind: 'game', id: game.id, league: section.league }}
           onOpen={() =>
             open({ ...base, screen: 'games', game: game.id, season: section.season?.season })
           }

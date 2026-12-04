@@ -51,6 +51,7 @@ import {
   metricItems
 } from '@/lib/stats/filters'
 import { useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { favouriteEdge, favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { currentLeague } from '@/lib/stats/league'
 import { TeamChooser } from '@/components/stats/TeamChooser'
@@ -609,6 +610,7 @@ function Ready({
   const { entity } = state
   const isPlayer = entity === 'player'
   const favourites = useFavourites()
+  const league = useLeague().id
   const X = info(axes.x)
   const Y = info(axes.y)
   const s = scales(view.domain, { x: X?.direction === 'lower', y: Y?.direction === 'lower' })
@@ -737,6 +739,7 @@ function Ready({
             <span className="font-mono text-[11.5px] text-fg-3">{i + 1}</span>
             <button
               type="button"
+              {...linkRest({ kind: entity, id: d.id, league })}
               onClick={(e) => (e.shiftKey ? onPick(d) : onOpen(d))}
               className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-medium text-fg hover:text-cobalt"
             >

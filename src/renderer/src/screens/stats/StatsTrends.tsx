@@ -39,7 +39,8 @@ import { useStatsQueries, useStatsQuery, type StatsData } from '@/lib/stats/useS
 import { TeamChooser } from '@/components/stats/TeamChooser'
 import { teamChoices } from '@/lib/stats/teamSearch'
 import { cn } from '@/lib/utils'
-import { currentLeague, seasonLabel } from '@/lib/stats/league'
+import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { coverageReason } from '@shared/stats/coverage'
 
 const FRESH = { keepLast: false }
@@ -112,6 +113,7 @@ export function StatsTrends({
   const entity = subjectNow?.entity ?? state.entity
   const id = subjectNow?.id ?? null
   const isPlayer = entity === 'player'
+  const league = useLeague().id
   // A choice here keeps the subject shown (a new metric is theirs), even if the dashboards move on.
   const set = (next: Partial<TrendsState>): void =>
     onState((s) => ({ ...s, subject: subjectNow, ...next }))
@@ -268,6 +270,7 @@ export function StatsTrends({
               </h1>
               <button
                 type="button"
+                {...linkRest({ kind: entity, id, league })}
                 onClick={() => (isPlayer ? onOpenPlayer(id) : onOpenTeam(id))}
                 className="cursor-pointer text-[12px] font-medium text-cobalt hover:underline"
               >

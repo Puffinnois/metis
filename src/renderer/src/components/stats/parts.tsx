@@ -2,6 +2,7 @@ import { FavouriteName } from '@/components/stats/FavouriteStar'
 import { FAV_GUTTER_EDGE, useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
 import { onPress } from '@/lib/press'
+import { linkRest, type LinkTarget } from '@/lib/linkRest'
 
 /** The dashboards' small pieces: loading lines, section heads, mono tables. */
 
@@ -27,6 +28,8 @@ export interface MiniRow {
   cells: React.ReactNode[]
   /** Makes the whole row a button: a game, or a player. */
   onOpen?: () => void
+  /** The page `onOpen` opens, for the pointer resting on the row (T1909). */
+  link?: LinkTarget | null
   title?: string
   /** A total under the rows. */
   strong?: boolean
@@ -106,6 +109,7 @@ export function MiniTable({
             type="button"
             role="row"
             title={r.title}
+            {...linkRest(r.link ?? null)}
             onClick={r.onOpen}
             className={cn(style, 'w-full cursor-pointer text-left hover:bg-hover')}
             style={{ gridTemplateColumns: columns }}

@@ -20,6 +20,7 @@ import { homeWord, leaderLine, teamsByCode } from '@/lib/stats/home'
 import { useScreenState } from '@/lib/stats/session'
 import { scopeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
 import { useLeague } from '@/lib/stats/league'
+import { useLinkRest } from '@/lib/linkRest'
 import { useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { cn } from '@/lib/utils'
 import type { LeagueId } from '@shared/leagues'
@@ -51,6 +52,7 @@ function LeaderRow({
   onOpen: () => void
 }): React.JSX.Element {
   const favourite = useFavourites().isFavourite(entity, row.id)
+  const rest = useLinkRest({ kind: entity, id: row.id, league })
   const logo = (size: number, tile: boolean): React.JSX.Element => (
     <TeamLogo
       league={league}
@@ -64,6 +66,7 @@ function LeaderRow({
   return (
     <button
       type="button"
+      {...rest}
       onClick={onOpen}
       className={cn(
         'mx-[-16px] mt-2 mb-1.5 grid w-[calc(100%+32px)] cursor-pointer grid-cols-[58px_minmax(0,1fr)] items-center gap-x-3.5 px-4 py-2.5 text-left hover:bg-hover',
@@ -140,9 +143,11 @@ function Row({
 }): React.JSX.Element {
   // A favourite keeps its rank and figure; the gold is the edge and the mark (T1601.2).
   const favourite = useFavourites().isFavourite(entity, row.id)
+  const rest = useLinkRest({ kind: entity, id: row.id, league })
   return (
     <button
       type="button"
+      {...rest}
       onClick={onOpen}
       className={cn(
         'mx-[-16px] grid w-[calc(100%+32px)] cursor-pointer grid-cols-[16px_20px_minmax(0,1fr)_auto] items-center gap-x-[9px] border-t border-line-2 px-4 py-[5px] text-left hover:bg-hover',

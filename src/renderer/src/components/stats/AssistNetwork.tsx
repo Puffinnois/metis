@@ -13,6 +13,8 @@ import {
 import type { StatsScope } from '@/lib/stats/scope'
 import { useFavourites } from '@/lib/stats/favourites'
 import { useAssists } from '@/lib/stats/useStats'
+import { useLeague } from '@/lib/stats/league'
+import { linkRest } from '@/lib/linkRest'
 import { Loading, MiniTable, SectionHead, TABLE_SCROLL } from './parts'
 import { FavouriteName } from './FavouriteStar'
 
@@ -93,6 +95,7 @@ function PairList({
   onOpenPlayer: (player: string) => void
 }): React.JSX.Element {
   const favourites = useFavourites()
+  const league = useLeague().id
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, ASSIST_LIMIT)
   const head = team ? TEAM_ASSIST_HEAD : PLAYER_ASSIST_HEAD
@@ -100,6 +103,7 @@ function PairList({
     <button
       type="button"
       title={`Open ${label}’s dashboard`}
+      {...linkRest({ kind: 'player', id: who, league })}
       onClick={() => onOpenPlayer(who)}
       className="flex max-w-full min-w-0 cursor-pointer font-sans text-[13px] font-medium hover:text-cobalt"
     >

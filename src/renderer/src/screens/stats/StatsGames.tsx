@@ -78,7 +78,8 @@ import {
   useFavourites
 } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
-import { currentLeague, inLeague, seasonLabel } from '@/lib/stats/league'
+import { currentLeague, inLeague, seasonLabel, useLeague } from '@/lib/stats/league'
+import { linkRest, useLinkRest } from '@/lib/linkRest'
 import type { GameType, StatsGame, StatsTeam } from '@shared/stats/types'
 
 /** A day's games on a date rail, and a game: its header, scores by period, comparison and box score. */
@@ -311,6 +312,7 @@ function RailItem({
 }): React.JSX.Element {
   const { teams } = useFavourites()
   const league = currentLeague().id
+  const rest = useLinkRest({ kind: 'game', id: g.id, league })
   const favourite = gameHasFavourite(
     teams,
     [g.awayId, g.homeId].filter((t) => t !== null)
@@ -343,6 +345,7 @@ function RailItem({
       type="button"
       role="listitem"
       aria-current={on ? 'true' : undefined}
+      {...rest}
       onClick={onClick}
       // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
       style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
@@ -618,10 +621,12 @@ function GamePairs({
   side: GamePairSide
   onOpenPlayer: (id: string) => void
 }): React.JSX.Element {
+  const league = useLeague().id
   const person = (id: string, name: string, extra: string | null): React.JSX.Element => (
     <button
       type="button"
       title={`Open ${name}’s dashboard`}
+      {...linkRest({ kind: 'player', id, league })}
       onClick={() => onOpenPlayer(id)}
       className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left font-sans text-[13px] font-medium hover:text-cobalt"
     >
@@ -840,6 +845,7 @@ function HeaderSideCard({
   onOpenTeam: (team: string) => void
 }): React.JSX.Element {
   const league = currentLeague().id
+  const rest = useLinkRest(s.id ? { kind: 'team', id: s.id, league } : null)
   // The name at 30 px where its longest word fits the room the side leaves it, smaller where not:
   // a glyph of the widest display type (the WNBA’s, tracked) takes about 1.1 em.
   const longest = Math.max(4, ...s.name.split(/\s+/).map((w) => w.length))
@@ -872,6 +878,7 @@ function HeaderSideCard({
             <button
               type="button"
               title={`Open the ${s.name} dashboard`}
+              {...rest}
               onClick={() => s.id && onOpenTeam(s.id)}
               className={cn(
                 'lg-display line-clamp-3 min-w-0 cursor-pointer text-[30px] leading-[0.95] uppercase hover:underline',
@@ -1061,12 +1068,14 @@ function Box({
 }): React.JSX.Element {
   const league = currentLeague().id
   const favourites = useFavourites()
+  const teamRest = useLinkRest(side.id ? { kind: 'team', id: side.id, league } : null)
   const player = (
     r: BoxSide['starters'][number]
   ): React.ComponentProps<typeof MiniTable>['rows'][number] => ({
     key: r.id,
     title: `Open ${r.name}’s dashboard`,
     onOpen: () => onOpenPlayer(r.id),
+    link: { kind: 'player', id: r.id, league },
     favourite: favourites.isFavourite('player', r.id),
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
@@ -1112,6 +1121,7 @@ function Box({
         {side.id ? (
           <button
             type="button"
+            {...teamRest}
             onClick={() => side.id && onOpenTeam(side.id)}
             className="lg-display cursor-pointer text-[17px] leading-none hover:underline"
           >

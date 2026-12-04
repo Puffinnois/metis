@@ -23,6 +23,8 @@ import type {
   StatsTeam
 } from '@shared/stats/types'
 import { onPress } from '@/lib/press'
+import { linkRest } from '@/lib/linkRest'
+import { useLeague } from '@/lib/stats/league'
 
 // A shaded cell takes the full ink: the second ink falls under 4.5:1 on the deepest dark shades.
 const HEAT: Record<Heat, string> = {
@@ -127,6 +129,24 @@ export function LeaderTable({
 
   const nameSorted = board.sort.by === 'name'
   const favourites = useFavourites()
+  const screenLeague = useLeague().id
+  // A name's press opens its page and its rest reads it ahead: both want the press, so they share it.
+  const nameLink = (
+    id: string,
+    open: () => void
+  ): React.ButtonHTMLAttributes<HTMLButtonElement> => {
+    const rest = linkRest({ kind: board.entity, id, league: league ?? screenLeague })
+    const press = onPress<HTMLButtonElement>(open, { stop: true })
+    return {
+      onPointerMove: rest.onPointerMove,
+      onPointerLeave: rest.onPointerLeave,
+      onPointerDown: (e) => {
+        rest.onPointerDown()
+        press.onPointerDown(e)
+      },
+      onClick: press.onClick
+    }
+  }
   return (
     <table className="min-w-full border-separate border-spacing-0">
       <thead>
@@ -277,7 +297,7 @@ export function LeaderTable({
                       <button
                         type="button"
                         title={`Open ${r.name}’s dashboard`}
-                        {...onPress(() => onOpen(r.id), { stop: true })}
+                        {...nameLink(r.id, () => onOpen(r.id))}
                         className="cursor-pointer truncate text-left text-[13px] leading-[1.1] font-medium hover:text-cobalt"
                       >
                         {r.name}
