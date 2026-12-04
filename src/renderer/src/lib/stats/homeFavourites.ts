@@ -1,7 +1,9 @@
+import type { Favourite } from '@shared/favourites'
 import type { StatsGame } from '@shared/stats/types'
 import {
   counts,
   gameWords,
+  NOT_COUNTED,
   playerState,
   recordAfter,
   teamOn,
@@ -18,6 +20,12 @@ import {
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
+/** "Dec 1": a game's day as its result names it; the schedule's date, read as a calendar day. */
+export function monthDay(date: string): string {
+  const [, m, d] = date.split('-').map(Number)
+  return `${MONTHS[m - 1]} ${d}`
+}
+
 /** "Fri, Dec 5": a game's day, short; the schedule's date, read as a calendar day. */
 export function shortDay(date: string): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -26,6 +34,28 @@ export function shortDay(date: string): string {
 }
 
 const plays = (g: StatsGame, team: string): boolean => g.home.id === team || g.away.id === team
+
+/**
+ * How many cards fit in one row of the given width: the row is never taller than one card. Each card
+ * is at least `min` wide with `gap` between; at least one fits. A width not known yet (0) shows `n`.
+ */
+export function cardsThatFit(width: number, n: number, min = 250, gap = 12): number {
+  if (width <= 0) return n
+  return Math.max(1, Math.min(n, Math.floor((width + gap) / (min + gap))))
+}
+
+/**
+ * The order of the row: the Favourites page's (players, then teams, each in the order they were
+ * starred). Not by the day's state as the page also sorts, since that is known only once the row's
+ * read answers, and the cards would change places under the reader.
+ */
+export function rowOrder(favourites: readonly Favourite[]): Favourite[] {
+  const starred = (a: Favourite, b: Favourite): number => a.starredAt.localeCompare(b.starredAt)
+  return [
+    ...favourites.filter((f) => f.kind === 'player').sort(starred),
+    ...favourites.filter((f) => f.kind === 'team').sort(starred)
+  ]
+}
 
 /**
  * The team's last game played in the season, through the data's date where it has one; with `withBox`,
@@ -119,10 +149,13 @@ export function lineWords(values: Record<string, number | null>): string {
  * and their line in it or why there is none. The team is the one they were on that day (a traded player's new team).
  */
 export function playerCard(
-  lines: readonly GameLine[],
+  allLines: readonly GameLine[],
   games: readonly StatsGame[],
   through: string | null
 ): PlayerCardData {
+  // Only games that count: an All-Star Game (the source files some as regular season; the game table
+  // gives them their own type, D27) or a preseason game is never a favourite's last game.
+  const lines = allLines.filter((l) => !NOT_COUNTED.includes(l.type))
   const day = through ?? lines.at(-1)?.date ?? null
   if (day === null) return { kind: 'none' }
   const team = teamOn(lines, day)

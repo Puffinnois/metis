@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cardsThatFit,
   lastTeamGame,
   lineWords,
+  monthDay,
   nextTeamGame,
   playerCard,
+  rowOrder,
   shortDay,
   teamCard
 } from '@/lib/stats/homeFavourites'
 import type { GameLine } from '@/lib/stats/favouritesPage'
+import type { Favourite } from '@shared/favourites'
 import type { StatsGame } from '@shared/stats/types'
 
 const BOS = { id: '10', code: 'BOS', name: 'Boston Celtics' }
@@ -56,6 +60,36 @@ describe('the home’s row of favourites (T1912)', () => {
   it('writes a game’s day short, from the calendar date', () => {
     expect(shortDay('2025-12-05')).toBe('Fri, Dec 5')
     expect(shortDay('2026-03-01')).toBe('Sun, Mar 1')
+    expect(monthDay('2025-12-01')).toBe('Dec 1')
+  })
+
+  it('fits the cards one row holds, never a second row', () => {
+    // Cards of at least 250 with gaps of 12: four need 1036.
+    expect(cardsThatFit(1036, 12)).toBe(4)
+    expect(cardsThatFit(1035, 12)).toBe(3)
+    expect(cardsThatFit(1300, 12)).toBe(5)
+    expect(cardsThatFit(1300, 2)).toBe(2)
+    expect(cardsThatFit(200, 12)).toBe(1)
+    // Before the width is measured (the first render), every card read.
+    expect(cardsThatFit(0, 12)).toBe(12)
+  })
+
+  it('orders the row as the Favourites page does: players, then teams, each as starred', () => {
+    const f = (kind: 'player' | 'team', id: string, at: string): Favourite => ({
+      league: 'nba',
+      kind,
+      id,
+      name: id,
+      starredAt: at,
+      from: null
+    })
+    const order = rowOrder([
+      f('team', 'T1', '2026-01-01'),
+      f('player', 'P2', '2026-01-03'),
+      f('player', 'P1', '2026-01-02'),
+      f('team', 'T0', '2025-12-01')
+    ]).map((x) => x.id)
+    expect(order).toEqual(['P1', 'P2', 'T0', 'T1'])
   })
 
   it('takes a team’s last game played and its next on the schedule, counted games only', () => {
@@ -125,6 +159,44 @@ describe('the home’s row of favourites (T1912)', () => {
     const noBox = GAMES.map((g) => ({ ...g, hasBox: false }))
     const c = playerCard([line('g1', '2025-11-01', { pts: 20 })], noBox, '2025-11-06')
     expect(c.kind).toBe('nobox')
+  })
+
+  it('never takes an All-Star Game as the last game, even one after the last real game', () => {
+    // The source files some All-Star Games as regular season; the game table gives them their own type.
+    const EAST = { id: '901', code: 'EST', name: 'Team East' }
+    const WEST = { id: '902', code: 'WST', name: 'Team West' }
+    const withStar = [
+      ...GAMES.filter((g) => g.played),
+      game('asg', '2025-11-06', EAST, WEST, [150, 140], { type: 'all-star' })
+    ]
+    const lines: GameLine[] = [
+      line('g3', '2025-11-05', { pts: 31, reb: 8, ast: 5 }),
+      { ...line('asg', '2025-11-06', { pts: 40, reb: 2, ast: 1 }), type: 'all-star', team: '901' }
+    ]
+    const c = playerCard(lines, withStar, '2025-11-07')
+    expect(c).toMatchObject({ kind: 'played', line: '31 PTS · 8 REB · 5 AST', team: '10' })
+    expect(c.kind === 'played' && c.game.id).toBe('g3')
+    expect(lastTeamGame('901', withStar, '2025-11-07')).toBeNull()
+  })
+
+  it('takes a playoff game as the last when it is the latest that counts, and its record in it', () => {
+    const playoffs = [
+      ...GAMES.filter((g) => g.played),
+      game('po1', '2025-11-06', BOS, MIN, [100, 90], { type: 'playoffs' })
+    ]
+    const c = teamCard('10', playoffs, '2025-11-07')
+    expect(c.last?.id).toBe('po1')
+    expect(c.last?.type).toBe('playoffs')
+    expect(c.record).toBe('1-0')
+  })
+
+  it('shows a traded player’s last game with their new team, the team on the badge the same', () => {
+    const lines: GameLine[] = [
+      { ...line('g1', '2025-11-01', { pts: 20, reb: 5, ast: 3 }), team: '20' },
+      line('g3', '2025-11-05', { pts: 12, reb: 2, ast: 1 })
+    ]
+    const c = playerCard(lines, GAMES, '2025-11-06')
+    expect(c).toMatchObject({ kind: 'played', team: '10', line: '12 PTS · 2 REB · 1 AST' })
   })
 
   it('has nothing to show for a player with no game in the season', () => {

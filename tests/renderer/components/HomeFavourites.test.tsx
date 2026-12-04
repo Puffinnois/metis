@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { api } from '@/lib/api'
-import { HomeFavourites, ROW_MAX } from '@/components/stats/HomeFavourites'
+import { HomeFavourites, READ_MAX } from '@/components/stats/HomeFavourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { forgetKeptSections } from '@/lib/stats/favouritesSection'
 import { emptyFavourites, type Favourite } from '@shared/favourites'
@@ -96,6 +97,27 @@ const provider = (list: Favourite[]): Favourites => {
   }
 }
 
+/** A provider whose star really removes, as the app's does: the row follows without a reload. */
+function Live({ start }: { start: Favourite[] }): React.JSX.Element {
+  const [list, setList] = useState(start)
+  const value = {
+    ...provider(list),
+    isFavourite: (kind: string, id: string) => list.some((f) => f.kind === kind && f.id === id),
+    toggle: (kind: string, id: string) =>
+      setList((l) => l.filter((f) => !(f.kind === kind && f.id === id)))
+  } as Favourites
+  return (
+    <FavouritesContext.Provider value={value}>
+      <HomeFavourites league="nba" season={2026} version="v1" onOpenPage={vi.fn()} />
+    </FavouritesContext.Provider>
+  )
+}
+
+/** The row's width, as the layout would measure it. */
+const widthOf = (px: number): void => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+}
+
 const draw = (list: Favourite[], open = vi.fn()): ReturnType<typeof vi.fn> => {
   render(
     <FavouritesContext.Provider value={provider(list)}>
@@ -133,14 +155,16 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  // jsdom lays nothing out: its width is 0, which shows every card read.
+  widthOf(0)
   vi.clearAllMocks()
   forgetKeptSections()
 })
 
 describe('the home’s row of favourites (T1912)', () => {
-  it('with no favourite in the league, says how to star a team and reads nothing', () => {
+  it('with no favourite in the league, says how to star a team or a player and reads nothing', () => {
     draw([])
-    expect(screen.getByText(/No NBA favourites yet\. Star a team with/)).toBeTruthy()
+    expect(screen.getByText(/No NBA favourites yet\. Star a team or a player with/)).toBeTruthy()
     expect(api.stats.seasons).not.toHaveBeenCalled()
   })
 
@@ -150,7 +174,16 @@ describe('the home’s row of favourites (T1912)', () => {
     const team = await screen.findByRole('article', { name: 'Boston Celtics' })
     expect(within(team).getByText('1-0')).toBeTruthy()
     expect(within(team).getByText('Next: Wed, Nov 5 vs LAL')).toBeTruthy()
-    fireEvent.click(within(team).getByTitle(/^Open this game/))
+    // The result says its day: each favourite's last game is on a day of its own.
+    const result = within(team).getByTitle(/^Open this game/)
+    expect(result.textContent).toBe('Nov 1 ·W110–100 vs LAL')
+    // Each control is one Tab stop, a native button with the app's focus ring.
+    for (const b of within(team).getAllByRole('button')) {
+      expect(b.tagName).toBe('BUTTON')
+      expect(b.getAttribute('tabindex')).toBeNull()
+      expect(b.className).toMatch(/focus-visible:shadow/)
+    }
+    fireEvent.click(result)
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'games', game: 'g1' }))
     fireEvent.click(within(team).getByRole('button', { name: 'Boston Celtics' }))
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'team', team: '10' }))
@@ -181,19 +214,48 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(within(card).getByText('No game in 2025-26')).toBeTruthy()
   })
 
-  it('shows at most the row’s cards, and the rest one step away', async () => {
-    const many = Array.from({ length: ROW_MAX + 3 }, (_, i) =>
-      fav('player', String(100 + i), `Player ${i}`)
+  it('shows the cards one row holds, in the Favourites page’s order, and the rest one step away', async () => {
+    widthOf(1036)
+    const twelve = Array.from({ length: 12 }, (_, i) =>
+      i < 2
+        ? fav('team', String(10 + i * 10), i ? 'Los Angeles Lakers' : 'Boston Celtics')
+        : fav('player', String(100 + i), `Player ${i}`)
     )
-    const open = draw(many)
-    expect(document.querySelectorAll('[data-home-fav-placeholder]')).toHaveLength(ROW_MAX)
-    fireEvent.click(screen.getByRole('button', { name: `All ${ROW_MAX + 3} favourites →` }))
+    const open = draw(twelve)
+    expect(document.querySelectorAll('[data-home-fav-placeholder]')).toHaveLength(4)
+    const cards = await screen.findAllByRole('article')
+    // Players first, as the Favourites page lists them: the two teams do not fit in four.
+    expect(cards.map((c) => c.getAttribute('aria-label'))).toEqual([
+      'Player 2',
+      'Player 3',
+      'Player 4',
+      'Player 5'
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'All 12 favourites →' }))
     expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ screen: 'favourites' }))
+    // A row reads at most READ_MAX favourites, whatever the width.
+    expect(READ_MAX).toBeGreaterThanOrEqual(cards.length)
+  })
+
+  it('lets the card’s star remove the favourite, the row following; the last leaves the empty line', async () => {
+    render(
+      <Live start={[fav('team', '10', 'Boston Celtics'), fav('player', '1', 'Jayson Tatum')]} />
+    )
+    const player = await screen.findByRole('article', { name: 'Jayson Tatum' })
+    fireEvent.click(within(player).getByRole('button', { name: /Remove Jayson Tatum/ }))
+    expect(screen.queryByRole('article', { name: 'Jayson Tatum' })).toBeNull()
+    const team = await screen.findByRole('article', { name: 'Boston Celtics' })
+    fireEvent.click(within(team).getByRole('button', { name: /Remove Boston Celtics/ }))
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(screen.getByText(/No NBA favourites yet/)).toBeTruthy()
   })
 
   it('says what failed when the favourites cannot be read', async () => {
     vi.mocked(api.stats.games).mockRejectedValue(new Error('worker gone'))
     draw([fav('team', '10', 'Boston Celtics')])
     expect(await screen.findByText(/Your favourites could not be read: worker gone/)).toBeTruthy()
+    // One plain line, no empty band of cards or placeholders.
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(document.querySelector('[data-home-fav-placeholder]')).toBeNull()
   })
 })

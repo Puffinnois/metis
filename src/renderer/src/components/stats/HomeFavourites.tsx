@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Star } from 'lucide-react'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
@@ -10,7 +10,8 @@ import { useFavourites } from '@/lib/stats/favourites'
 import { gameWords, sectionSeason } from '@/lib/stats/favouritesPage'
 import { useFavouritesSection, type SectionData } from '@/lib/stats/favouritesSection'
 import { pairOf } from '@/lib/stats/gameTheme'
-import { playerCard, teamCard } from '@/lib/stats/homeFavourites'
+import { cardsThatFit, monthDay, playerCard, rowOrder, teamCard } from '@/lib/stats/homeFavourites'
+import { typeLabel } from '@/lib/stats/scope'
 import { fmtDate } from '@/lib/stats/ratingHistory'
 import { teamTheme } from '@/lib/teamTheme'
 import { cn } from '@/lib/utils'
@@ -19,10 +20,23 @@ import type { Favourite } from '@shared/favourites'
 import { leagueOf, type LeagueId } from '@shared/leagues'
 import type { StatsGame } from '@shared/stats/types'
 
-/** The cards the row shows; the rest are one step away on the Favourites page. */
-export const ROW_MAX = 8
+/**
+ * The favourites the row reads: more than fit in one row on the widest window, so a wider window shows
+ * more without another read. The rest are one step away on the Favourites page.
+ */
+export const READ_MAX = 12
 
-const linkClass = 'min-w-0 cursor-pointer truncate text-left hover:underline'
+/** A card's least width and the gap between cards, in pixels: the grid's and `cardsThatFit`'s. */
+const CARD_MIN = 250
+const CARD_GAP = 12
+
+/** One Tab stop each, with the ring the app's other controls show. */
+const focusRing = 'rounded-[3px] outline-none focus-visible:shadow-[0_0_0_2px_var(--ring)]'
+const linkClass = cn('min-w-0 cursor-pointer truncate text-left hover:underline', focusRing)
+
+/** "Playoffs · ": the game's type where it is not the regular season, in the league's words. */
+const typeTag = (g: StatsGame): string =>
+  g.type === 'regular' || g.type === 'preseason' ? '' : `${typeLabel(g.type)} · `
 
 /**
  * The home's row of the reader's favourites of the league (T1912): each team's last game, record and
@@ -42,10 +56,21 @@ export function HomeFavourites({
   onOpenPage?: (to: NavLocation) => void
 }): React.JSX.Element | null {
   const { all, ready } = useFavourites()
-  const mine = useMemo(() => {
-    const here = all[league] ?? []
-    return [...here.filter((f) => f.kind === 'team'), ...here.filter((f) => f.kind === 'player')]
-  }, [all, league])
+  const mine = useMemo(() => rowOrder(all[league] ?? []), [all, league])
+  // The row's width, measured before the first paint and on every resize: it shows the cards that fit
+  // in one row, so it is never taller than one card.
+  const hasRow = ready && mine.length > 0
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [hasRow])
   // After the first frame, so the boards are painted before the row asks for anything.
   const [painted, setPainted] = useState(false)
   useEffect(() => {
@@ -58,18 +83,18 @@ export function HomeFavourites({
       if (timer) clearTimeout(timer)
     }
   }, [])
-  const shown = mine.slice(0, ROW_MAX)
+  const read = useMemo(() => mine.slice(0, READ_MAX), [mine])
   const section = useFavouritesSection(
     league,
-    shown,
-    painted && shown.length > 0,
+    read,
+    painted && read.length > 0,
     version,
     season,
     true
   )
   useEffect(() => {
-    if (section.status === 'ready' && shown.length) performance.mark('home-favourites-ready')
-  }, [section.status, shown.length])
+    if (section.status === 'ready' && read.length) performance.mark('home-favourites-ready')
+  }, [section.status, read.length])
   if (!ready) return null
   const name = leagueOf(league).name
   const open = (to: NavLocation): void => onOpenPage?.(to)
@@ -79,12 +104,14 @@ export function HomeFavourites({
         data-home-favourites="empty"
         className="m-0 flex items-center gap-1.5 px-8 pt-4 text-[13px] text-fg-2"
       >
-        No {name} favourites yet. Star a team with
+        No {name} favourites yet. Star a team or a player with
         <Star aria-label="the star" className="size-3.5 text-fg-3" strokeWidth={2} />
-        beside its name, on any board or page, to follow it here.
+        beside their name, on any board or page, to follow them here.
       </p>
     )
   }
+  const cols = cardsThatFit(width, read.length, CARD_MIN, CARD_GAP)
+  const shown = read.slice(0, cols)
   const latest = section.through !== null && section.season?.season === season
   return (
     <section
@@ -106,18 +133,25 @@ export function HomeFavourites({
         <button
           type="button"
           onClick={() => open({ league, screen: 'favourites', team: null, player: null })}
-          className="ml-auto cursor-pointer text-[12px] font-semibold whitespace-nowrap text-[var(--lg-second-ink)] hover:underline"
+          className={cn(
+            'ml-auto cursor-pointer text-[12px] font-semibold whitespace-nowrap text-[var(--lg-second-ink)] hover:underline',
+            focusRing
+          )}
         >
-          {mine.length > ROW_MAX ? `All ${mine.length} favourites →` : 'All favourites →'}
+          {mine.length > shown.length ? `All ${mine.length} favourites →` : 'All favourites →'}
         </button>
       </div>
-      {section.status === 'error' ? (
-        <p className="m-0 text-[12.5px] text-bad">
-          Your favourites could not be read: {section.error}
-        </p>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(250px,100%),1fr))] gap-3">
-          {shown.map((f) =>
+      <div
+        ref={gridRef}
+        className="grid gap-3"
+        data-home-fav-cols={cols}
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(1, cols)}, minmax(0, 1fr))`,
+          display: section.status === 'error' ? 'none' : undefined
+        }}
+      >
+        {section.status !== 'error' &&
+          shown.map((f) =>
             section.status !== 'ready' ? (
               <Placeholder key={`${f.kind}:${f.id}`} />
             ) : f.kind === 'team' ? (
@@ -126,7 +160,11 @@ export function HomeFavourites({
               <PlayerCard key={`p:${f.id}`} fav={f} section={section} open={open} />
             )
           )}
-        </div>
+      </div>
+      {section.status === 'error' && (
+        <p className="m-0 text-[12.5px] text-bad" data-home-favourites-error="">
+          Your favourites could not be read: {section.error}
+        </p>
       )}
     </section>
   )
@@ -234,6 +272,7 @@ function GameLink({
     <button
       type="button"
       title={`Open this game, ${fmtDate(game.date)}`}
+      aria-label={`${typeTag(game)}${fmtDate(game.date)}: ${words}`}
       data-open-game={game.id}
       onClick={() =>
         open({
@@ -245,8 +284,12 @@ function GameLink({
           season: game.season
         })
       }
-      className="inline-flex h-[22px] max-w-full cursor-pointer items-center gap-1 rounded-[var(--lg-pill)] bg-panel-2 px-2 text-[12px] font-semibold whitespace-nowrap hover:bg-hover"
+      className="inline-flex h-[22px] max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-[var(--lg-pill)] bg-panel-2 px-2 text-[12px] font-semibold whitespace-nowrap outline-none hover:bg-hover focus-visible:shadow-[0_0_0_2px_var(--ring)]"
     >
+      <span className="flex-none text-fg-2" data-game-day="">
+        {typeTag(game)}
+        {monthDay(game.date)} ·
+      </span>
       {result && (
         <span className={cn('font-extrabold', result === 'W' ? 'text-good' : 'text-bad')}>
           {result}
@@ -308,7 +351,7 @@ function TeamCard({
         <span className="text-[12px] text-fg-2">No game played in {label}</span>
       )}
       <span className="truncate text-[12px] text-fg-2" data-next="">
-        {c.nextWords ? `Next: ${c.nextWords}` : 'No next game on the schedule'}
+        {c.next ? `Next: ${typeTag(c.next)}${c.nextWords}` : 'No next game on the schedule'}
       </span>
     </Shell>
   )
