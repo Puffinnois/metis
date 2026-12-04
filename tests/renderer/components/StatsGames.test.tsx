@@ -286,13 +286,13 @@ describe('the games screen', () => {
     expect(home.style.getPropertyValue('--team-hero-bg')).not.toBe('')
     // From the header: the home side's name opens its team.
     fireEvent.click(within(home).getByRole('button', { name: 'Boston Celtics' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
     cleanup()
     // From the box score, on the game opened again.
     await openGames()
     const box = within(await screen.findByRole('region', { name: 'BOS box score' }))
     fireEvent.click(box.getByRole('button', { name: 'Boston Celtics' }))
-    expect(await screen.findByRole('heading', { level: 1, name: 'BOS' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Boston Celtics' })).toBeTruthy()
   })
 
   it('labels the sides home and away with their codes, and neither at a neutral site', async () => {

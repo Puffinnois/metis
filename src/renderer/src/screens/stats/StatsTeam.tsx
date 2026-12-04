@@ -6,7 +6,7 @@ import { MetricHead } from '@/components/stats/MetricCard'
 import { ShotChart } from '@/components/stats/ShotChart'
 import { useScreenState } from '@/lib/stats/session'
 import { shotRequest } from '@/lib/stats/shotChart'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Segmented } from '@/components/stats/controls'
 import { GameChart } from '@/components/stats/GameChart'
@@ -23,6 +23,17 @@ import {
   TABLE_SCROLL
 } from '@/components/stats/parts'
 import { ScopeBar } from '@/components/stats/ScopeBar'
+import {
+  GlanceStrip,
+  PageHero,
+  PageToolbar,
+  ResultsStrip,
+  TeamPage,
+  ToneChip
+} from '@/components/stats/PageHero'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
+import { useLeague } from '@/lib/stats/league'
 import { StatSection } from '@/components/stats/StatLines'
 import { LineupsTab } from './StatsLineups'
 import { TeamOnOff } from './StatsOnCourt'
@@ -99,7 +110,6 @@ import { coachLines, tagsById } from '@/lib/stats/availability'
 import { useFavourites } from '@/lib/stats/favourites'
 import { TeamChooser } from '@/components/stats/TeamChooser'
 import { teamChoices } from '@/lib/stats/teamSearch'
-import { cn } from '@/lib/utils'
 import type { BoardMode, StatsResult } from '@shared/stats/types'
 
 /** The dashboard is about one team: never another team's answers while its own load. */
@@ -167,6 +177,16 @@ export function StatsTeam({
   useNoteContext('team', { label: code, data: { team, code, tab } })
   const inScope = games ? gamesInScope(games, scope) : []
   const anyPlayed = inScope.some((g) => g.played)
+  // The ratings read once for the page: the first section is the summary above the tabs, the rest
+  // stay in the Overview.
+  // The query hook keys on the query's text, so a new object each render reads nothing again.
+  const rq = anyPlayed ? teamPoolQuery(OVERVIEW_METRICS, scope, mode) : null
+  const ratings = useStatsQuery(rq, data.version, FRESH)
+  const views = ratings.result
+    ? sectionViews([RATINGS_SECTION, STRENGTH_SECTION], ratings.result, team, data.byId, mode, null)
+    : null
+  // The team's colours in the season in scope: a franchise that moved wears each city's (D56).
+  const colours = pairOf(seasonTeam(data.seasons, scope.season, { id: team }))
   const props: TabProps = {
     data,
     scope,
@@ -179,7 +199,7 @@ export function StatsTeam({
     onOpenGame
   }
   return (
-    <div className="flex flex-col gap-5 px-8 pt-[22px] pb-8">
+    <TeamPage pair={colours} className="flex shrink-0 grow flex-col">
       <Header
         data={data}
         scope={scope}
@@ -191,72 +211,103 @@ export function StatsTeam({
         games={games}
         // The place reads the standings, which count the league's default games: every game in college.
         place={scope.seasonType === defaultType() ? teamPlace(standings, team) : null}
-        onOpenGame={onOpenGame}
         onCompare={onCompare && (() => onCompare([{ entity: 'team', id: team }]))}
+        colours={colours}
       />
-      <TabRow label="Team dashboard" tabs={TEAM_DASH_TABS} value={tab} onChange={onTab}>
-        <div className="mb-2 flex shrink-0 items-center gap-4">
-          {onTrend && (
+      {/* Held at its height while the games or the ratings are read, so the tabs stay put; a
+          failed read of the games ends the wait and says so. */}
+      {(anyPlayed || !games) && (
+        <GlanceStrip
+          title="At a glance"
+          note={[
+            views?.[0]?.note,
+            `Bar: percentile among the ${ratings.result?.rows.length ?? 0} teams, better to the right. Right: rank.`
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          lines={views?.[0]?.lines ?? null}
+          error={ratings.error ?? gamesError}
+        />
+      )}
+      <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />
+      <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
+        <TabRow label="Team dashboard" tabs={TEAM_DASH_TABS} value={tab} onChange={onTab}>
+          <div className="mb-2 flex shrink-0 items-center gap-4">
+            {onTrend && (
+              <button
+                type="button"
+                onClick={() => onTrend()}
+                className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
+              >
+                Trends →
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onTrend()}
+              onClick={onOpenLeaderboard}
               className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
             >
-              Trends →
+              Team leaderboards →
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onOpenLeaderboard}
-            className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
-          >
-            Team leaderboards →
-          </button>
+          </div>
+        </TabRow>
+        <div className="-mt-3 border-b border-line">
+          <CategoryTabs
+            categories={categories}
+            value={category ?? ''}
+            withOverview={false}
+            label="Stats by category"
+            onChange={(id) => onTab(categoryTab(id))}
+          />
         </div>
-      </TabRow>
-      <div className="-mt-3 border-b border-line">
-        <CategoryTabs
-          categories={categories}
-          value={category ?? ''}
-          withOverview={false}
-          label="Stats by category"
-          onChange={(id) => onTab(categoryTab(id))}
-        />
-      </div>
-      {gamesError && <div className="text-[12.5px] text-bad">{gamesError}</div>}
-      {games && !anyPlayed && (
-        <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
-          {noGamesNote(name, exists, scope)}
-        </div>
-      )}
-      {(tab === 'overview' ||
-        category !== null ||
-        tab === 'players' ||
-        tab === 'on_off' ||
-        tab === 'lineups' ||
-        tab === 'splits') &&
-        (anyPlayed || !games) && (
-          <div className="self-start">
-            <Segmented
-              label="Totals or rates"
-              value={mode}
-              options={dashboardModes()}
-              onChange={setMode}
-            />
+        {gamesError && <div className="text-[12.5px] text-bad">{gamesError}</div>}
+        {games && !anyPlayed && (
+          <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
+            {noGamesNote(name, exists, scope)}
           </div>
         )}
-      {tab === 'overview' && <Overview {...props} anyPlayed={anyPlayed} />}
-      {category && anyPlayed && <CategoryTab key={category} {...props} category={category} />}
-      {tab === 'players' && anyPlayed && <Players {...props} />}
-      {tab === 'on_off' && anyPlayed && (
-        <TeamOnOff data={data} scope={scope} team={team} onOpenPlayer={onOpenPlayer} />
-      )}
-      {tab === 'lineups' && (anyPlayed || !games) && (
-        <LineupsTab data={data} scope={scope} team={team} mode={mode} onOpenPlayer={onOpenPlayer} />
-      )}
-      {tab === 'splits' && anyPlayed && <TeamSplits {...props} />}
-      {tab === 'schedule' && <Schedule {...props} />}
-    </div>
+        {(tab === 'overview' ||
+          category !== null ||
+          tab === 'players' ||
+          tab === 'on_off' ||
+          tab === 'lineups' ||
+          tab === 'splits') &&
+          (anyPlayed || !games) && (
+            <div className="self-start">
+              <Segmented
+                label="Totals or rates"
+                value={mode}
+                options={dashboardModes()}
+                onChange={setMode}
+              />
+            </div>
+          )}
+        {tab === 'overview' && (
+          <Overview
+            {...props}
+            anyPlayed={anyPlayed}
+            views={views ? views.slice(1) : null}
+            viewsError={ratings.error}
+          />
+        )}
+        {category && anyPlayed && <CategoryTab key={category} {...props} category={category} />}
+        {tab === 'players' && anyPlayed && <Players {...props} />}
+        {tab === 'on_off' && anyPlayed && (
+          <TeamOnOff data={data} scope={scope} team={team} onOpenPlayer={onOpenPlayer} />
+        )}
+        {tab === 'lineups' && (anyPlayed || !games) && (
+          <LineupsTab
+            data={data}
+            scope={scope}
+            team={team}
+            mode={mode}
+            onOpenPlayer={onOpenPlayer}
+          />
+        )}
+        {tab === 'splits' && anyPlayed && <TeamSplits {...props} />}
+        {tab === 'schedule' && <Schedule {...props} />}
+      </div>
+    </TeamPage>
   )
 }
 
@@ -270,8 +321,8 @@ function Header({
   onTeam,
   games,
   place,
-  onOpenGame,
-  onCompare
+  onCompare,
+  colours
 }: {
   data: StatsData
   scope: StatsScope
@@ -282,131 +333,93 @@ function Header({
   onTeam: (team: string) => void
   games: TeamGame[] | null
   place: string | null
-  onOpenGame: (id: string) => void
   onCompare?: () => void
+  colours: ReturnType<typeof pairOf>
 }): React.JSX.Element {
+  const league = useLeague().id
+  const tile = useLogoTile()
   const teams = seasonOf(data.seasons, scope.season)?.teams ?? []
   const inScope = games ? gamesInScope(games, scope) : []
-  // Until the team's games arrive, no tile shows another team's record.
+  // Until the team's games arrive, the band shows no other team's record.
   const rec = games ? teamRecord(inScope) : null
+  const line = recordLine(rec)
   const { value: staff } = useCoaches(team, scope.season, data.version)
   const coaches = coachLines(staff)
-  const cards = resultCards(inScope)
-  // The strip reads toward now: where it has to scroll, it starts at the latest games.
-  const strip = useRef<HTMLDivElement | null>(null)
-  const latest = cards.at(-1)?.key
-  useEffect(() => {
-    if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth
-  }, [latest])
   const i = teams.findIndex((t) => t.id === team)
   const step = (d: number): void => {
     if (teams.length) onTeam(teams[(Math.max(i, 0) + d + teams.length) % teams.length].id)
   }
-  const tiles: [string, string, string?][] = [
-    ['Record', rec?.record ?? '—'],
-    ['Points / game', rec?.pointsPerGame ?? '—'],
-    ['Allowed / game', rec?.allowedPerGame ?? '—'],
-    ['Margin', rec?.margin ?? '—', rec?.tone ?? undefined]
-  ]
   return (
-    <header className="flex flex-col gap-4">
-      <div className="flex items-end justify-between gap-6">
-        <div className="flex min-w-0 flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <NavButton title="Previous team" onClick={() => step(-1)}>
-              <ChevronLeft className="size-3.5" />
-            </NavButton>
-            <TeamChooser
-              title="Team"
-              value={team}
-              choices={teamChoices(teams)}
-              // A franchise with no team that season stays selected, so a move back returns to it.
-              label={code}
-              onChange={onTeam}
-              className="h-[26px] font-mono"
-            />
-            <NavButton title="Next team" onClick={() => step(1)}>
-              <ChevronRight className="size-3.5" />
-            </NavButton>
-            <span className="ml-2 truncate text-[12.5px] text-fg-3">
-              {name}
-              {place ? ` · ${place}` : ''} · {rangeLabel(scope, 'team')}
+    <>
+      <PageHero
+        ghost={code}
+        media={
+          <TeamLogo
+            league={league}
+            teamId={team}
+            name={name || code}
+            code={code}
+            size={tile ? 112 : 104}
+            color={colours.primary}
+            alternate={colours.alternate}
+            tile={tile}
+          />
+        }
+        kicker={place ?? undefined}
+        title={name || code}
+        star={<FavouriteStar kind="team" id={team} name={name || code} size="lg" />}
+        sub={
+          <>
+            <span>{rangeLabel(scope, 'team')}</span>
+            {/* Only the head coach on the band; the assistants are the Overview's staff line. */}
+            {staff && (
+              <span className="block">
+                {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
+              </span>
+            )}
+          </>
+        }
+        aside={
+          <div className="flex flex-col items-end gap-1" data-record="">
+            <span
+              title="Record"
+              data-hero-figure="record"
+              className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
+            >
+              {/* No games in scope: a dash, not "0-0", over the line that says so. */}
+              {rec && line?.margin ? rec.record : '—'}
             </span>
+            {line && (
+              <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                <span className="lg-display text-[13px] leading-none text-fg-2">{line.lead}</span>
+                {line.margin && <ToneChip tone={line.tone}>{line.margin}</ToneChip>}
+              </span>
+            )}
           </div>
-          <div className="flex items-end gap-[22px]">
-            <div className="flex items-center gap-1.5">
-              <h1 className="m-0 font-sans text-[52px] leading-[0.85] font-bold tracking-[-0.04em]">
-                {code}
-              </h1>
-              <FavouriteStar kind="team" id={team} name={name || code} size="lg" />
-            </div>
-            <div className="flex gap-px overflow-hidden rounded-[8px] bg-line shadow-[0_0_0_1px_var(--line)]">
-              {tiles.map(([label, value, tone]) => (
-                <div key={label} className="flex flex-col gap-[5px] bg-panel px-3.5 py-2">
-                  <span className="text-[11px] leading-none font-medium text-fg-3">{label}</span>
-                  <span
-                    className={cn(
-                      'font-cond text-[24px] leading-[0.9] font-extrabold tabular-nums',
-                      tone === 'good' && 'text-good',
-                      tone === 'bad' && 'text-bad'
-                    )}
-                  >
-                    {value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          {staff && (
-            <span className="max-w-[760px] text-[12px] leading-[1.4] text-fg-3">
-              {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
-              {coaches.assistants ? ` · Assistants ${coaches.assistants}` : ''}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+        }
+      />
+      <PageToolbar>
+        <NavButton title="Previous team" onClick={() => step(-1)}>
+          <ChevronLeft className="size-3.5" />
+        </NavButton>
+        <TeamChooser
+          title="Team"
+          value={team}
+          choices={teamChoices(teams)}
+          // A franchise with no team that season stays selected, so a move back returns to it.
+          label={code}
+          onChange={onTeam}
+          className="h-[26px] font-mono"
+        />
+        <NavButton title="Next team" onClick={() => step(1)}>
+          <ChevronRight className="size-3.5" />
+        </NavButton>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {onCompare && <CompareButton onClick={onCompare} />}
           <ScopeBar scope={scope} seasons={data.seasons} entity="team" onChange={onScope} />
         </div>
-      </div>
-      {cards.length > 0 && (
-        <div
-          ref={strip}
-          className="flex gap-1.5 overflow-x-auto pb-1"
-          role="list"
-          aria-label="Results"
-        >
-          {cards.map((c) => (
-            <button
-              key={c.key}
-              type="button"
-              role="listitem"
-              title="Open this game"
-              onClick={() => onOpenGame(c.key)}
-              className="flex min-w-[76px] shrink-0 cursor-pointer flex-col items-center gap-1 rounded-[7px] bg-panel px-1 pt-[7px] pb-1.5 shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
-            >
-              <span className="font-mono text-[10.5px] leading-none text-fg-3">{c.date}</span>
-              <span className="font-mono text-[12px] leading-none font-semibold whitespace-nowrap">
-                {c.opponent}
-              </span>
-              {c.score ? (
-                <span
-                  className={cn(
-                    'rounded-[4px] px-[5px] py-0.5 font-mono text-[10.5px] leading-none font-semibold whitespace-nowrap',
-                    c.result === 'W' && 'bg-good-s text-good',
-                    c.result === 'L' && 'bg-bad-s text-bad'
-                  )}
-                >
-                  {c.score.replace(/ \d?OT$/, '')}
-                </span>
-              ) : (
-                <span className="font-mono text-[10.5px] leading-none text-fg-3">Next</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </header>
+      </PageToolbar>
+    </>
   )
 }
 
@@ -432,24 +445,22 @@ function Overview({
   team,
   name,
   games,
-  mode,
   onOpenPlayer,
   onOpenGame,
-  anyPlayed
-}: TabProps & { anyPlayed: boolean }): React.JSX.Element {
-  const rq = useMemo(
-    () => (anyPlayed ? teamPoolQuery(OVERVIEW_METRICS, scope, mode) : null),
-    [anyPlayed, scope, mode]
-  )
-  const ratings = useStatsQuery(rq, data.version, FRESH)
+  anyPlayed,
+  views,
+  viewsError
+}: TabProps & {
+  anyPlayed: boolean
+  /** The page's ratings read, less the summary above the tabs. */
+  views: ReturnType<typeof sectionViews> | null
+  viewsError: string | null
+}): React.JSX.Element {
   const sq = useMemo(() => (anyPlayed ? scorersQuery(team, scope) : null), [anyPlayed, team, scope])
   const scorers = useStatsQuery(sq, data.version, FRESH)
   const through = data.status?.through?.date ?? null
   const next = nextGame(games, through)
   const inScope = gamesInScope(games, scope)
-  const views = ratings.result
-    ? sectionViews([RATINGS_SECTION, STRENGTH_SECTION], ratings.result, team, data.byId, mode, null)
-    : null
   const favourites = useFavourites()
   const rows = scorerRows(scorers.result, data.byId)
   const tq = useMemo(
@@ -457,10 +468,21 @@ function Overview({
     [anyPlayed, team, scope]
   )
   const trend = forecastTrend(useStatsQuery(tq, data.version, FRESH).result, inScope)
+  const { value: staff } = useCoaches(team, scope.season, data.version)
+  const coaches = coachLines(staff)
   return (
-    <div className="flex flex-col gap-7">
+    <div className="@container flex flex-col gap-7">
+      {staff && (coaches.head || coaches.assistants) && (
+        <p data-staff="" className="m-0 -mb-2 max-w-[960px] text-[12.5px] leading-[1.5] text-fg-2">
+          <span className="lg-display mr-2 text-[13px] text-fg">Staff</span>
+          {coaches.head ? `Head coach ${coaches.head}` : 'No head coach listed'}
+          {coaches.assistants ? ` · Assistants ${coaches.assistants}` : ''}
+        </p>
+      )}
       {anyPlayed && (
-        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-9">
+        // A stat line needs 442px (StatLines' Line), which the narrower right column has from 1000px of
+        // page; under that the two columns stack, rather than the ratings run past the window.
+        <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-9 @max-[1000px]:grid-cols-1">
           <section className="flex flex-col gap-2.5">
             <SectionHead title="Who scores" note="Per game · share of the team’s points" />
             {scorers.result ? (
@@ -518,7 +540,7 @@ function Overview({
             {views ? (
               views.map((v) => <StatSection key={v.title} section={v} />)
             ) : (
-              <Loading error={ratings.error} />
+              <Loading error={viewsError} />
             )}
             <section className="flex flex-col gap-2.5">
               <SectionHead title="Margin by game" note={rangeLabel(scope, 'team')} />

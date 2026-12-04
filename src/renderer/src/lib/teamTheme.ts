@@ -171,7 +171,7 @@ export function labRgb([L, A, B]: Lab): Rgb {
   ]
 }
 
-const oklchLab = ([L, C, h]: Oklch): Lab => [
+export const oklchLab = ([L, C, h]: Oklch): Lab => [
   L,
   C * Math.cos((h * Math.PI) / 180),
   C * Math.sin((h * Math.PI) / 180)
@@ -335,7 +335,11 @@ export interface ThemeMeasure {
   source: ColourSource
   /** The accent's move and its least contrast against the surfaces it sits on. */
   accent: { k: number; ratio: number }
-  ink: { k: number; ratio: number }
+  /**
+   * `on`: `--on-team-ink` on the accent as drawn (`PAGE_INK_SHARE` of the ink, the rest the text
+   * colour), the fill of a chip, the tab or the mode that is on.
+   */
+  ink: { k: number; ratio: number; on: number }
   second: { k: number; ratio: number } | null
   fill: { k: number; toward: 'white' | 'black'; on: 'white' | 'near-black'; ratio: number }
   hero: { nearGround: boolean; ratio: number }
@@ -388,17 +392,26 @@ export function clearCaches(): void {
 const NEAR_BLACK_LAB = oklchLab(NEAR_BLACK)
 const NEAR_BLACK_CSS = `oklch(${NEAR_BLACK.join(' ')})`
 
+/**
+ * The share of the team's ink in the accent a page draws (`--page-ink` in assets/pages.css, leaning
+ * the rest toward the text colour for the league styles' panels). The ink set on that accent as a
+ * fill is chosen and measured on the colour as drawn, not on the ink alone.
+ */
+export const PAGE_INK_SHARE = 0.85
+
+/** White or near-black on a colour, whichever reads better, and how well. */
+function inkOn(c: Lab): { on: 'white' | 'near-black'; ratio: number } {
+  const w = contrast(c, WHITE)
+  const b = contrast(c, NEAR_BLACK_LAB)
+  return w >= b ? { on: 'white', ratio: w } : { on: 'near-black', ratio: b }
+}
+
 /** The fill and its ink: the published colour where white or near-black reaches 4.5:1 on it. */
 function fillOf(
   hex: string,
   paper: Lab,
   dark: boolean
 ): { fill: Moved; on: 'white' | 'near-black'; ratio: number; near: boolean; heroRatio: number } {
-  const inkOn = (c: Lab): { on: 'white' | 'near-black'; ratio: number } => {
-    const w = contrast(c, WHITE)
-    const b = contrast(c, NEAR_BLACK_LAB)
-    return w >= b ? { on: 'white', ratio: w } : { on: 'near-black', ratio: b }
-  }
   let fill = move(hex, 'white', 0)
   if (inkOn(fill.lab).ratio < TEXT_MIN) {
     // The least move either way that lets one ink read: deepened under white, or lifted under near-black.
@@ -451,16 +464,21 @@ function buildTheme(r: ResolvedPair, theme: Theme, intensity: Intensity): TeamTh
     ? fit(r.alternate, toward, (c) => least(c, grounds) >= GRAPHIC_MIN)
     : null
   const f = fillOf(r.primary, tinted.paper, dark)
+  // The accent as the page draws it: the tab, chip or mode that is on is filled with this.
+  const drawnInk = inkOn(mixLab(ink.lab, oklchLab(g.fg), PAGE_INK_SHARE))
   const flood = intensity !== 'subtle'
   const secondCss = second?.css ?? 'var(--fg-2)'
+  // Over the theme's surfaces before any intensity's tint (`--base-*`, the league style's where it has
+  // one): on a team's page the team's hue takes the league's place, never both.
   const mixVar = (s: Surface): string =>
-    `color-mix(in oklab, #${tints[s]} var(--tint-${CSS_NAME[s]}), var(--${CSS_NAME[s]}))`
+    `color-mix(in oklab, #${tints[s]} var(--tint-${CSS_NAME[s]}), var(--base-${CSS_NAME[s]}))`
   const vars: Record<string, string> = {
     '--team': accent.css,
     '--team-ink': ink.css,
     '--team-2': secondCss,
     '--team-fill': f.fill.css,
     '--on-team': f.on === 'white' ? 'white' : NEAR_BLACK_CSS,
+    '--on-team-ink': drawnInk.on === 'white' ? 'white' : NEAR_BLACK_CSS,
     '--team-soft': 'color-mix(in oklab, var(--team) 14%, transparent)',
     '--team-paper': mixVar('paper'),
     '--team-panel': mixVar('panel'),
@@ -477,7 +495,7 @@ function buildTheme(r: ResolvedPair, theme: Theme, intensity: Intensity): TeamTh
     measure: {
       source: r.source,
       accent: { k: accent.k, ratio: least(accent.lab, grounds) },
-      ink: { k: ink.k, ratio: least(ink.lab, grounds) },
+      ink: { k: ink.k, ratio: least(ink.lab, grounds), on: drawnInk.ratio },
       second: second ? { k: second.k, ratio: least(second.lab, grounds) } : null,
       fill: { k: f.fill.k, toward: f.fill.toward, on: f.on, ratio: f.ratio },
       hero: { nearGround: f.near, ratio: f.heroRatio },

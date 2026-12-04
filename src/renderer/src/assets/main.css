@@ -6,6 +6,8 @@
 @import '@fontsource/barlow-condensed/800.css';
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource/graduate/400.css';
+/* The team and player pages' rules (T1906), kept in their own file. */
+@import './pages.css';
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -14,10 +16,18 @@
  */
 :root {
   --radius: 0.5rem;
-  --paper: oklch(0.993 0.002 250);
-  --panel: oklch(1 0 0);
-  --panel-2: oklch(0.972 0.004 250);
-  --line: oklch(0.915 0.005 250);
+  /*
+   * The theme's surfaces before any tint, under their own names: a team's page tints these (pages.css),
+   * whatever the league or the intensity has done to --paper. Every theme defines all four.
+   */
+  --base-paper: oklch(0.993 0.002 250);
+  --base-panel: oklch(1 0 0);
+  --base-panel-2: oklch(0.972 0.004 250);
+  --base-line: oklch(0.915 0.005 250);
+  --paper: var(--base-paper);
+  --panel: var(--base-panel);
+  --panel-2: var(--base-panel-2);
+  --line: var(--base-line);
   --line-2: oklch(0.945 0.004 250);
   --ink: oklch(0.17 0.01 60);
   --hover: oklch(0.975 0.006 255);
@@ -73,10 +83,14 @@
 }
 
 .dark {
-  --paper: oklch(0.165 0.008 255);
-  --panel: oklch(0.19 0.009 255);
-  --panel-2: oklch(0.22 0.01 255);
-  --line: oklch(0.28 0.01 255);
+  --base-paper: oklch(0.165 0.008 255);
+  --base-panel: oklch(0.19 0.009 255);
+  --base-panel-2: oklch(0.22 0.01 255);
+  --base-line: oklch(0.28 0.01 255);
+  --paper: var(--base-paper);
+  --panel: var(--base-panel);
+  --panel-2: var(--base-panel-2);
+  --line: var(--base-line);
   --line-2: oklch(0.235 0.01 255);
   --ink: oklch(0.95 0.005 85);
   --hover: oklch(0.215 0.012 255);
@@ -118,10 +132,14 @@
  * values were drawn on the design canvas and measured in the app (docs/reference/league-styles.md).
  */
 :root[data-theme='grey'] {
-  --paper: oklch(0.9 0.003 248);
-  --panel: oklch(0.946 0.002 248);
-  --panel-2: oklch(0.915 0.003 248);
-  --line: oklch(0.82 0.005 258);
+  --base-paper: oklch(0.9 0.003 248);
+  --base-panel: oklch(0.946 0.002 248);
+  --base-panel-2: oklch(0.915 0.003 248);
+  --base-line: oklch(0.82 0.005 258);
+  --paper: var(--base-paper);
+  --panel: var(--base-panel);
+  --panel-2: var(--base-panel-2);
+  --line: var(--base-line);
   --line-2: oklch(0.866 0.004 248);
   --ink: oklch(0.169 0.011 53);
   --hover: oklch(0.966 0.003 248);
