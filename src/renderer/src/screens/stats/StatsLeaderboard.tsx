@@ -13,7 +13,7 @@ import { CategoryTabs, ViewChips } from '@/components/stats/CategoryBar'
 import { ColumnPicker } from '@/components/stats/ColumnPicker'
 import { FiltersControl } from '@/components/stats/FiltersControl'
 import { CheckToggle, Segmented, StatsButton, StatsSelect } from '@/components/stats/controls'
-import { HEAD_PX, HeatLegend, LeaderTable } from '@/components/stats/LeaderTable'
+import { HeatLegend, LeaderTable } from '@/components/stats/LeaderTable'
 import { ScopeBar } from '@/components/stats/ScopeBar'
 import { ViewsMenu } from '@/components/stats/ViewsMenu'
 import { api } from '@/lib/api'
@@ -75,6 +75,7 @@ import {
   countWords,
   removalToast,
   sameBoard,
+  sameQuestion,
   scopeChange,
   scopeChangeKey,
   whatWords,
@@ -292,8 +293,6 @@ export function StatsLeaderboard({
   const toTop = (): void => {
     if (boardBox.current) boardBox.current.scrollTop = 0
   }
-  const question = (b: LeaderboardBoard): string =>
-    JSON.stringify({ ...b, columns: undefined, view: undefined })
 
   /** Every change of the board goes through here, and each is a step Ctrl+Z takes back (D59). */
   const update = (patch: Partial<LeaderboardBoard>, label?: string, toast?: string): void => {
@@ -312,7 +311,7 @@ export function StatsLeaderboard({
         ...(key ? { key } : {})
       })
     }
-    if (question(next) !== question(board)) toTop()
+    if (!sameQuestion({ board: next }, { board })) toTop()
     setBoard(next)
   }
   /** The scope, changed from the board's line, is a step too. */
@@ -327,7 +326,7 @@ export function StatsLeaderboard({
   useUndoHandler(place, async (data) => {
     const step = data as BoardStep
     if (step.kind === 'board') {
-      if (question(step.board) !== question(board)) toTop()
+      if (!sameQuestion({ board: step.board }, { board })) toTop()
       setBoard(step.board, step.view)
     } else {
       toTop()
@@ -375,6 +374,9 @@ export function StatsLeaderboard({
   const openView = (v: StatsView): void => {
     const step: BoardStep = { kind: 'board', board, view: viewId }
     pushUndo(place, `opening “${v.name}”`, step)
+    // A view is a question of its own: its answer is read from the top. Its undo, like any board
+    // step's, goes back to the top only if the board it puts back asks something else.
+    toTop()
     onOpenView(v)
   }
   const revert = (): void => {
@@ -789,7 +791,6 @@ export function StatsLeaderboard({
       <div
         ref={boardBox}
         data-keep-scroll="board"
-        style={{ scrollPaddingTop: HEAD_PX }}
         className="relative min-h-0 flex-1 overflow-auto rounded-[var(--lg-radius)] border border-line bg-panel data-[slow]:opacity-60"
       >
         {result && (

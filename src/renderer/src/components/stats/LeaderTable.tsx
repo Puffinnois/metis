@@ -75,13 +75,6 @@ export function HeatLegend(): React.JSX.Element {
 
 const arrow = (dir: 'asc' | 'desc'): string => (dir === 'asc' ? '▲' : '▼')
 
-/**
- * The sticky head's height: its two rows (24 and 28 px) and the rule under them. The screen gives its
- * scroller this much `scroll-padding-top`, so a row the browser scrolls to (Tab, a peek's Space) stops
- * below the head, not under it.
- */
-export const HEAD_PX = 53
-
 /** A row's height before it is measured: 31 px, as drawn. */
 const ROW_PX = 31
 
@@ -277,7 +270,11 @@ export function LeaderTable({
           <th className="sticky top-6 z-[2] w-full border-b border-fg-3 bg-panel" />
         </tr>
       </thead>
-      <tbody ref={body} {...virtual.focusProps}>
+      {/* The sticky head is 53 px (rows of 24 and 28, and the rule under them). A row's controls keep
+          that much `scroll-margin-top`, so a row the browser scrolls to (Tab, a peek's Space) stops
+          below the head, not under it. On the rows, not the scroller's padding: the head's own buttons
+          are then never scrolled to, and Tab onto them leaves the board where it is. */}
+      <tbody ref={body} {...virtual.focusProps} className="[&_button]:scroll-mt-[53px]">
         {virtual.rows.map(({ index: i, gap }) => {
           const r = rows[i]
           // The row's NQ: below the sorted metric's own minimum where it has the NBA's, else the tab's.

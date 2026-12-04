@@ -138,7 +138,8 @@ describe('useVirtualRows (T1909)', () => {
     expect(drawn()).not.toContain(3)
   })
 
-  it('keeps the focused row and its neighbours drawn, and keeps them over a window switch', async () => {
+  /** Row 3 focused, the list scrolled to row 600: the row is drawn only for its focus. */
+  const focusAndScroll = async (): Promise<HTMLElement> => {
     layOut()
     render(<List count={1000} />)
     const row = screen.getByRole('button', { name: 'Row 3' })
@@ -149,16 +150,36 @@ describe('useVirtualRows (T1909)', () => {
       fireEvent.scroll(scroller)
       await new Promise((r) => setTimeout(r, 50))
     })
+    return row
+  }
+
+  it('keeps the focused row and its neighbours drawn, and keeps them over a window switch', async () => {
+    const row = await focusAndScroll()
     // Tab and Shift+Tab from row 3 land on rows 4 and 2.
     expect(drawn()).toEqual(expect.arrayContaining([2, 3, 4, 600]))
-    // Another window takes the focus: the blur names no new target and the document has no focus.
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    // Another window takes the focus: the document has none, and the row really loses it (the page
+    // reads the body as focused), as a browser shows it while the window is in the background.
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
     await act(async () => {
-      fireEvent.blur(row, { relatedTarget: null })
-      fireEvent.focusOut(row, { relatedTarget: null })
+      row.blur()
       await new Promise((r) => setTimeout(r, 10))
     })
+    expect(document.activeElement).toBe(document.body)
     expect(drawn()).toContain(3)
+    away.mockRestore()
+  })
+
+  it('lets the row go when the focus leaves it inside the window', async () => {
+    const row = await focusAndScroll()
+    // The same loss of focus with the window still focused: a press on a spot that takes none.
+    const here = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    await act(async () => {
+      row.blur()
+      await new Promise((r) => setTimeout(r, 10))
+    })
+    expect(document.activeElement).toBe(document.body)
+    expect(drawn()).not.toContain(3)
+    here.mockRestore()
   })
 
   it('lets a row go when a search takes it away with the focus on it', async () => {
