@@ -86,7 +86,9 @@ const merge = (results: StatsResult[]): StatsResult | null =>
  * was read at once and reads nothing (D58: what was read is kept for the way back). The last few only.
  * A kept section is read again when the screen's data version is new to it: neither the build time
  * its own status read gave, nor the version the screen gave when it was read. So a league switch,
- * whose screen still gives the old league's version for a moment, reads once, not twice.
+ * whose screen still gives the old league's version for a moment, reads once, not twice. A failed
+ * read is tried again when the version changes (a refresh). Whether to read is judged again after
+ * every answer, so versions that changed while a read was under way are not missed.
  */
 const kept = new Map<string, SectionData>()
 const KEEP = 8
@@ -120,11 +122,11 @@ export function useFavouritesSection(
   const current = held && held.key === key ? held.data : keep ? kept.get(key) : undefined
   const stale =
     current !== undefined &&
-    current.status === 'ready' &&
     version !== null &&
-    version !== current.builtAt &&
-    version !== current.asked
-  const needsRead = !keep || current === undefined || stale
+    version !== current.asked &&
+    (current.status === 'error' || (current.status === 'ready' && version !== current.builtAt))
+  // Without `keep` the key holds the version, so a new version is a new key.
+  const needsRead = current === undefined || (keep && stale)
   useEffect(() => {
     if (!enabled || !needsRead) return
     let alive = true
@@ -195,7 +197,10 @@ export function useFavouritesSection(
         setHeld({ key, data })
       } catch (err) {
         if (alive) {
-          setHeld({ key, data: { ...empty(league), status: 'error', error: errorMessage(err) } })
+          setHeld({
+            key,
+            data: { ...empty(league), status: 'error', error: errorMessage(err), asked: version }
+          })
         }
       }
     })()
@@ -203,8 +208,9 @@ export function useFavouritesSection(
       alive = false
     }
     // `key` holds the league, the ids and the season asked for, and the version where nothing is kept.
+    // `current` changes with each answer, so whether to read is judged again then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, enabled, needsRead])
+  }, [key, enabled, needsRead, current])
   // A read for other ids or another league shows as loading until it answers; a kept section read
   // again for a refresh stays on screen meanwhile.
   return current ?? empty(league)

@@ -565,6 +565,8 @@ interface GameRow {
   date: string
   played: boolean
   has_box: boolean
+  home_box: boolean | null
+  away_box: boolean | null
   overtimes: number | null
   home_id: number | null
   home_code: string | null
@@ -581,12 +583,15 @@ const side = (
   code: string | null,
   name: string | null,
   score: number | null,
-  played: boolean
+  played: boolean,
+  box: boolean | null = null
 ): GameSide => ({
   id: id === null ? null : String(id),
   code: code ?? 'TBD',
   name: name ?? code ?? 'To be decided',
-  score: played ? score : null
+  score: played ? score : null,
+  // Only where the read can tell, and only for a side that is a team.
+  ...(box !== null && id !== null ? { hasBox: box } : {})
 })
 
 /**
@@ -609,6 +614,12 @@ export async function readGames(
     : `CASE WHEN coalesce(b.box, 0) > 0
             THEN greatest(0, round((b.seconds / 60.0 - ${regulation}) / ${overtime}))::INTEGER END`
   if (!have.tables.has('game') || !have.tables.has('team_game')) return []
+  // Each side's own box score, where team_game names the team (a build always does): one team's box
+  // score can be in while the other's is not, and a player on that other team has no line yet.
+  const perTeam = have.columns.get('team_game')?.has('team_id') ?? false
+  const sideBox = perTeam
+    ? `SELECT game_id, team_id, sum(box_games) AS box FROM team_game WHERE season = $1 GROUP BY 1, 2`
+    : `SELECT NULL::VARCHAR AS game_id, NULL::BIGINT AS team_id, NULL::BIGINT AS box WHERE false`
   const n = 'src_nba_schedule'
   const e = 'src_espn_schedule'
   const nba = have.tables.has(n)
@@ -627,9 +638,11 @@ export async function readGames(
     `WITH box AS (
        SELECT game_id, sum(box_games) AS box, max(seconds) AS seconds FROM team_game
        WHERE season = $1 GROUP BY 1
-     ), nba AS (${nba}), espn AS (${espn})
+     ), side_box AS (${sideBox}), nba AS (${nba}), espn AS (${espn})
      SELECT g.game_id, g.season, g.game_type, g.game_date::VARCHAR AS date, g.played,
             coalesce(b.box, 0) > 0 AS has_box,
+            ${perTeam ? 'coalesce(hb.box, 0) > 0' : 'NULL::BOOLEAN'} AS home_box,
+            ${perTeam ? 'coalesce(ab.box, 0) > 0' : 'NULL::BOOLEAN'} AS away_box,
             ${overtimes} AS overtimes,
             g.home_team_id AS home_id, coalesce(h.code, n.home_code, e.home_code) AS home_code,
             coalesce(h.name, n.home_name, e.home_name) AS home_name, g.home_score,
@@ -639,6 +652,8 @@ export async function readGames(
      LEFT JOIN team h ON h.team_id = g.home_team_id AND h.season = g.season
      LEFT JOIN team a ON a.team_id = g.away_team_id AND a.season = g.season
      LEFT JOIN box b ON b.game_id = g.game_id
+     LEFT JOIN side_box hb ON hb.game_id = g.game_id AND hb.team_id = g.home_team_id
+     LEFT JOIN side_box ab ON ab.game_id = g.game_id AND ab.team_id = g.away_team_id
      LEFT JOIN nba n ON n.game_id = g.nba_game_id
      LEFT JOIN espn e ON e.game_id = g.espn_game_id
      WHERE g.season = $1
@@ -653,8 +668,8 @@ export async function readGames(
     played: r.played,
     hasBox: r.has_box,
     overtimes: r.overtimes,
-    home: side(r.home_id, r.home_code, r.home_name, r.home_score, r.played),
-    away: side(r.away_id, r.away_code, r.away_name, r.away_score, r.played)
+    home: side(r.home_id, r.home_code, r.home_name, r.home_score, r.played, r.home_box),
+    away: side(r.away_id, r.away_code, r.away_name, r.away_score, r.played, r.away_box)
   }))
 }
 

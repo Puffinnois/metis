@@ -390,6 +390,55 @@ describe('the home’s row of favourites (T1912)', () => {
     expect(api.stats.games).toHaveBeenCalledTimes(2)
   })
 
+  it('tries a failed read again when the data changes, while the home stays open', async () => {
+    vi.mocked(api.stats.games).mockRejectedValueOnce(new Error('worker gone'))
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    const { rerender } = render(at('v1'))
+    expect(await screen.findByText(/could not be read: worker gone/)).toBeTruthy()
+    rerender(at('v2'))
+    expect(await screen.findByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+    expect(api.stats.games).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads again after a read during which the version changed twice', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'built-1'
+    } as never)
+    let answer: (g: StatsGame[]) => void = () => undefined
+    vi.mocked(api.stats.games).mockImplementationOnce(
+      () => new Promise<StatsGame[]>((r) => (answer = r))
+    )
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    const { rerender } = render(at('built-1'))
+    await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(1))
+    // Two refreshes land while the first read is under way.
+    rerender(at('built-2'))
+    rerender(at('built-3'))
+    await act(async () => answer(GAMES))
+    // The answer was built at built-1, older than built-3: read again.
+    await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+  })
+
+  it('says none is in the data yet on the latest season before its first game, as its cards look ahead', async () => {
+    vi.mocked(api.stats.status).mockResolvedValue({ through: null } as never)
+    draw([fav('team', '10', 'Boston Celtics')])
+    const card = await screen.findByRole('article', { name: 'Boston Celtics' })
+    expect(screen.getByText('Last games · none in the data yet')).toBeTruthy()
+    expect(card.querySelector('[data-next]')).toBeTruthy()
+  })
+
   it('says what failed when the favourites cannot be read', async () => {
     vi.mocked(api.stats.games).mockRejectedValue(new Error('worker gone'))
     draw([fav('team', '10', 'Boston Celtics')])

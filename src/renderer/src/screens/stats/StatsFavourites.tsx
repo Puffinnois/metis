@@ -79,6 +79,8 @@ const LOWER = new Set(['tov', 'opp_pts', 'team_tov'])
 /** A game on the schedule that day with no result in the data loaded (D31: no live data). */
 const PENDING = 'Not loaded yet'
 const PENDING_TITLE = 'The game is on the schedule for this day and not in the data yet'
+const NO_BOX = 'No box score yet'
+const NO_BOX_TITLE = 'The game is played; its box score for this team is not in the data yet'
 
 const fmt = (v: number | null, id: string): string => {
   if (v === null) return ''
@@ -395,7 +397,10 @@ export function PlayerItem({
   const teamId = data.team
   const team = teams.find((t) => t.id === teamId)
   const code = team?.code ?? ''
-  const game = s.kind === 'played' || s.kind === 'dnp' || s.kind === 'pending' ? s.game : null
+  const game =
+    s.kind === 'played' || s.kind === 'dnp' || s.kind === 'pending' || s.kind === 'nobox'
+      ? s.game
+      : null
   const base = { league: section.league, team: null, player: null } as const
   const openPage = (): void =>
     open({
@@ -413,7 +418,7 @@ export function PlayerItem({
       size={22}
     />
   ) : undefined
-  if (s.kind === 'nogame' || s.kind === 'pending') {
+  if (s.kind === 'nogame' || s.kind === 'pending' || s.kind === 'nobox') {
     return (
       <Chip
         kind="player"
@@ -422,8 +427,8 @@ export function PlayerItem({
         picture={
           <PlayerHeadshot league={section.league} playerId={fav.id} name={fav.name} size={24} />
         }
-        state={s.kind === 'pending' ? PENDING : 'No game'}
-        title={s.kind === 'pending' ? PENDING_TITLE : undefined}
+        state={s.kind === 'pending' ? PENDING : s.kind === 'nobox' ? NO_BOX : 'No game'}
+        title={s.kind === 'pending' ? PENDING_TITLE : s.kind === 'nobox' ? NO_BOX_TITLE : undefined}
         onOpen={openPage}
         onOpenGame={
           game

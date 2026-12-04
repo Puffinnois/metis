@@ -568,6 +568,11 @@ export interface GameSide {
   code: string
   name: string
   score: number | null
+  /**
+   * This side's own box score is held. One team's can be in while the other's is not; absent where
+   * the read cannot tell, which then goes by the game's `hasBox`.
+   */
+  hasBox?: boolean
 }
 
 /** A game on the schedule, played or not. */

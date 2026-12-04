@@ -91,6 +91,32 @@ describe('a season’s games', () => {
     expect(tbd?.home).toEqual({ id: null, code: 'TBD', name: 'To be decided', score: null })
   })
 
+  it('says whose box score it holds, side by side: one team’s can be in before the other’s', async () => {
+    await addSchedule()
+    // A build's team_game names each team's row.
+    await db.exec(`DROP TABLE team_game`)
+    await db.exec(`CREATE TABLE team_game (game_id VARCHAR, season INTEGER, team_id BIGINT,
+      box_games INTEGER, seconds INTEGER)`)
+    await db.exec(`INSERT INTO team_game VALUES
+      ('late', 2026, ${BOS}, 1, 14400), ('late', 2026, ${OKC}, 0, NULL),
+      ('ot', 2026, ${OKC}, 1, 17400), ('ot', 2026, ${BOS}, 1, 17400)`)
+    const games = await readGames(db, 2026)
+    const late = games.find((g) => g.id === 'late')!
+    expect(late.hasBox).toBe(true)
+    expect(late.home).toMatchObject({ id: String(BOS), hasBox: true })
+    expect(late.away).toMatchObject({ id: String(OKC), hasBox: false })
+    const ot = games.find((g) => g.id === 'ot')!
+    expect([ot.home.hasBox, ot.away.hasBox]).toEqual([true, true])
+    // A game not played yet has neither.
+    expect(games.find((g) => g.id === 'next')?.home.hasBox).toBe(false)
+  })
+
+  it('leaves a side’s box score unsaid where team_game names no team', async () => {
+    await addSchedule()
+    const late = (await readGames(db, 2026)).find((g) => g.id === 'late')!
+    expect(late.home.hasBox).toBeUndefined()
+  })
+
   it('is empty before the tables are built', async () => {
     await expect(readGames(db, 2026)).resolves.toEqual([])
   })
