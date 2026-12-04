@@ -156,7 +156,7 @@
     "shot": "menu-10-data-from-button"
   },
   {
-    "eval": "(async () => { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await sleep(800); trigger().focus(); trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(600); return document.documentElement.classList.contains('dark') ? 'dark, menu open' : 'MISMATCH not dark' })()"
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'dark'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; await sleep(800); trigger().focus(); trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(600); return document.documentElement.classList.contains('dark') ? 'dark, menu open' : 'MISMATCH not dark' })()"
   },
   {
     "shot": "menu-07-open-dark"
@@ -165,6 +165,6 @@
     "key": ["Escape", "Escape", 27, 0]
   },
   {
-    "eval": "(async () => { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await sleep(500); await nav('Leaderboards'); const w = await switchTo('WNBA'); return check('left on the WNBA, for the relaunch', w === 'WNBA' && localStorage.getItem('metis.league') === 'wnba', { league: w, saved: localStorage.getItem('metis.league') }) })()"
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'light'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; await sleep(500); await nav('Leaderboards'); const w = await switchTo('WNBA'); return check('left on the WNBA, for the relaunch', w === 'WNBA' && localStorage.getItem('metis.league') === 'wnba', { league: w, saved: localStorage.getItem('metis.league') }) })()"
   }
 ]

@@ -5,7 +5,14 @@
  * Pictures are D57's own switch (`pictures` in `app_settings`), not part of these.
  */
 
-export const THEME_CHOICES = ['light', 'dark', 'system'] as const
+/**
+ * The themes as drawn: Light, Grey (T1911, a light theme on a light grey ground) and Dark. Grey is
+ * chosen, never followed: the system's setting chooses between Light and Dark only.
+ */
+export const THEMES = ['light', 'grey', 'dark'] as const
+export type Theme = (typeof THEMES)[number]
+
+export const THEME_CHOICES = ['light', 'grey', 'dark', 'system'] as const
 export type ThemeChoice = (typeof THEME_CHOICES)[number]
 
 export const INTENSITY_CHOICES = ['subtle', 'vivid', 'immersive'] as const
@@ -87,9 +94,12 @@ export interface SystemPrefs {
   reducedMotion: boolean
 }
 
-/** The options as applied: every one with a value, motion null while the system's is followed. */
+/**
+ * The options as applied: every one with a value, motion null while the system's is followed. The
+ * theme is the one drawn, the system's already resolved; only `dark` puts the root's class `dark`.
+ */
 export interface AppliedAppearance {
-  dark: boolean
+  theme: Theme
   intensity: IntensityChoice
   shine: boolean
   motion: MotionChoice | null
@@ -102,7 +112,15 @@ export function resolveAppearance(
 ): AppliedAppearance {
   const theme = stored.theme ?? DEFAULT_THEME
   return {
-    dark: theme === 'system' ? system.dark : theme === 'dark',
+    theme:
+      theme === 'system'
+        ? system.dark
+          ? 'dark'
+          : 'light'
+        : // A value this build does not know (one a later build wrote) draws the default.
+          (THEMES as readonly string[]).includes(theme)
+          ? theme
+          : DEFAULT_THEME,
     intensity: stored.intensity ?? DEFAULT_INTENSITY,
     shine: stored.shine ?? DEFAULT_SHINE,
     motion: stored.motion,
@@ -118,6 +136,7 @@ export function effectiveMotion(stored: StoredAppearance, system: SystemPrefs): 
 /** The root's attributes for the applied options; a null removes the attribute. */
 export function rootAttributes(a: AppliedAppearance): Record<string, string | null> {
   return {
+    'data-theme': a.theme,
     'data-intensity': a.intensity,
     'data-shine': a.shine ? 'on' : 'off',
     'data-motion': a.motion,
@@ -181,9 +200,10 @@ export function startingAppearance(
   return withPatch(stored, { theme })
 }
 
-/** The nav's toggle: the other of the two themes as shown now, chosen outright. */
-export function toggledTheme(stored: StoredAppearance, system: SystemPrefs): 'light' | 'dark' {
-  return resolveAppearance(stored, system).dark ? 'light' : 'dark'
+/** The nav's toggle: the next of Light, Grey and Dark after the theme shown now, chosen outright. */
+export function toggledTheme(stored: StoredAppearance, system: SystemPrefs): Theme {
+  const shown = resolveAppearance(stored, system).theme
+  return THEMES[(THEMES.indexOf(shown) + 1) % THEMES.length]
 }
 
 /** The stored options with a change applied, before the main process answers. */

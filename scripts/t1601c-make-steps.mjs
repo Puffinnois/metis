@@ -23,8 +23,8 @@ window.railRow = (name) => [...(rail()?.querySelectorAll('button') ?? [])].find(
 window.input = () => document.querySelector('input[aria-label="Search players"]');
 window.typeIn = (text) => { const i = input(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, text); i.dispatchEvent(new Event('input', { bubbles: true })) };
 window.searchRail = async (name) => { for (const text of [name, name.split(' ').slice(-1)[0]]) { typeIn(text); if (await until(() => railRow(name), 10000)) return true } return false };
-window.themeNow = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-window.toTheme = async (want) => { if (themeNow() !== want) document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800); return themeNow() };
+window.themeNow = () => document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+window.toTheme = async (want) => { for (let i = 0; i < 3 && themeNow() !== want; i++) { document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800) } return themeNow() };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
 // Every row's cells' left edges, and for a favourite row the edge bar's place and its room before the
 // first cell's text.

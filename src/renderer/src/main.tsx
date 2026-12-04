@@ -17,7 +17,7 @@ applyLeague()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppearanceProvider initial={initial}>
+    <AppearanceProvider initial={initial} keptAtStart={api.appearance.kept}>
       <App />
     </AppearanceProvider>
   </StrictMode>

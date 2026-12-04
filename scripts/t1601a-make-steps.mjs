@@ -35,8 +35,8 @@ window.rows = () => [...document.querySelectorAll('tbody tr')];
 window.rowOf = (name) => rows().find((tr) => tr.querySelector('button[aria-pressed]')?.getAttribute('aria-label')?.includes(name));
 window.tableState = () => { const rs = rows(); const heights = [...new Set(rs.map((r) => Math.round(r.getBoundingClientRect().height)))]; const on = rs.filter((r) => r.querySelector('button[aria-pressed=true]')).map((r) => r.querySelector('button[aria-pressed]').getAttribute('aria-label')); const firstOff = rs.find((r) => r.querySelector('button[aria-pressed=false]')); return { rows: rs.length, heights, on, offStar: starState(firstOff?.querySelector('button[aria-pressed]')), nameLeft: [...new Set(rs.slice(0, 20).map((r) => Math.round(r.querySelector('td div div button, td div div span')?.getBoundingClientRect().left ?? -1)))] } };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
-window.themeNow = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-window.toTheme = async (want) => { if (themeNow() !== want) document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800); return themeNow() };
+window.themeNow = () => document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+window.toTheme = async (want) => { for (let i = 0; i < 3 && themeNow() !== want; i++) { document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800) } return themeNow() };
 'helpers ready'`
 
 const ev = (js) => ({ eval: js })
