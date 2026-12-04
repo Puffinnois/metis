@@ -198,6 +198,7 @@ export function StatsLeaderboard({
   const filtered = useStatsQuery(fquery, data.version)
   const result = fquery ? filtered.result : unfiltered.result
   const loading = unfiltered.loading || (fquery !== null && filtered.loading)
+  const slow = unfiltered.slow || (fquery !== null && filtered.slow)
   const error = unfiltered.error ?? (fquery ? filtered.error : null)
   // The favourites filter (T1601.3): the league's favourites at their rank on the whole board. Those
   // the board did not fetch (past its 1,000 rows) are placed by the engine (`placesFor`).
@@ -781,8 +782,9 @@ export function StatsLeaderboard({
       <div
         data-keep-scroll="board"
         className={cn(
-          'relative min-h-0 flex-1 overflow-auto rounded-[var(--lg-radius)] border border-line bg-panel transition-opacity duration-150',
-          loading && result && 'opacity-60'
+          'relative min-h-0 flex-1 overflow-auto rounded-[var(--lg-radius)] border border-line bg-panel',
+          // The rows stay while the next arrive; dimmed only for a slow read (D58, T1909).
+          slow && result && 'opacity-60'
         )}
       >
         {result && (

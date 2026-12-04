@@ -193,7 +193,7 @@ function Board({
 }): React.JSX.Element {
   const league = useLeague().id
   const info = data.byId.get(board.metric)
-  const { result, loading, error } = useStatsQuery(
+  const { result, slow, error } = useStatsQuery(
     info ? boardQuery(board, scope, perGame, info.aggregation) : null,
     data.version
   )
@@ -233,8 +233,9 @@ function Board({
       </div>
       <div
         className={cn(
-          'flex flex-col transition-opacity duration-150',
-          loading && view && 'opacity-60'
+          'flex flex-col',
+          // The rows stay while the next arrive; dimmed only for a slow read (D58, T1909).
+          slow && view && 'opacity-60'
         )}
       >
         {error ? (

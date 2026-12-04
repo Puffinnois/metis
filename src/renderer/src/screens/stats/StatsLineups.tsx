@@ -29,6 +29,7 @@ import { lineupColumns } from '@shared/stats/lineups'
 import type { BoardMode } from '@shared/stats/types'
 import { cn } from '@/lib/utils'
 import { DerivedUnits } from './StatsOnCourt'
+import { onPress } from '@/lib/press'
 
 const GROUP_OPTIONS = LINEUP_GROUPS.map((g) => ({ value: g.id, label: g.label }))
 type Source = 'published' | 'derived'
@@ -190,7 +191,7 @@ function UnitTable({
       type="button"
       key={by}
       title={title}
-      onClick={() => sortBy(by)}
+      {...onPress(() => sortBy(by))}
       className={cn(
         'inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap hover:text-fg',
         sort.by === by && 'font-semibold text-fg'

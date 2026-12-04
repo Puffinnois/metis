@@ -31,6 +31,7 @@ import {
 } from '@/lib/stats/useStats'
 import { useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
+import { onPress } from '@/lib/press'
 
 const UNIT_LIMIT = 15
 const FLOORS = MIN_POSSESSIONS.map((m) => ({
@@ -111,7 +112,7 @@ export function DerivedUnits({
                     type="button"
                     key={c.label}
                     title={c.title}
-                    onClick={() => sortBy(i)}
+                    {...onPress(() => sortBy(i))}
                     className={cn(
                       'inline-flex cursor-pointer items-center gap-0.5 whitespace-nowrap hover:text-fg',
                       sort.by === i && 'font-semibold text-fg'

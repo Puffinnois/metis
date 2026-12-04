@@ -1,6 +1,7 @@
 import { FavouriteName } from '@/components/stats/FavouriteStar'
 import { FAV_GUTTER_EDGE, useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
+import { onPress } from '@/lib/press'
 
 /** The dashboards' small pieces: loading lines, section heads, mono tables. */
 
@@ -223,7 +224,7 @@ export function TabRow<T extends string>({
             type="button"
             role="tab"
             aria-selected={t.id === value}
-            onClick={() => onChange(t.id)}
+            {...onPress(() => onChange(t.id))}
             className={cn(
               'h-8 cursor-pointer text-[13.5px] leading-none whitespace-nowrap',
               t.id === value

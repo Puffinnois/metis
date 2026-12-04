@@ -113,7 +113,26 @@ export interface QueryState {
   /** The last answer: it stays on screen while the next one loads, unless `keepLast` is off. */
   result: StatsResult | null
   loading: boolean
+  /** Loading for longer than `SLOW_MS`: only then are the rows held on screen dimmed (D58). */
+  slow: boolean
   error: string | null
+}
+
+/** How long a read may take before the rows it replaces are dimmed: a quicker one is not marked. */
+export const SLOW_MS = 200
+
+/**
+ * True once `key` has been loading for `SLOW_MS`. A state, not a transition: the dim appears at once
+ * when it is due and goes with the answer (T1908 owns motion).
+ */
+export function useSlow(key: string | null, loading: boolean): boolean {
+  const [slowKey, setSlowKey] = useState<string | null>(null)
+  useEffect(() => {
+    if (!loading || key === null) return
+    const timer = setTimeout(() => setSlowKey(key), SLOW_MS)
+    return () => clearTimeout(timer)
+  }, [key, loading])
+  return loading && key !== null && slowKey === key
 }
 
 /**
@@ -154,12 +173,15 @@ export function useStatsQuery(
     // `key` holds the league, the version and the text; `kept` only says whether to read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, kept === undefined])
-  if (kept !== undefined) return { result: kept, loading: false, error: null }
-  const current = done !== null && done.key === key
+  const current = kept !== undefined || (done !== null && done.key === key)
+  const loading = key !== null && !current
+  const slow = useSlow(key, loading)
+  if (kept !== undefined) return { result: kept, loading: false, slow: false, error: null }
   return {
     result: keepLast || current ? (done?.result ?? null) : null,
-    loading: key !== null && !current,
-    error: current ? done.error : null
+    loading,
+    slow,
+    error: current && done ? done.error : null
   }
 }
 

@@ -58,6 +58,7 @@ import { teamIn } from '@/lib/stats/team'
 import { ALL_TEAMS, teamChoices } from '@/lib/stats/teamSearch'
 import { cn } from '@/lib/utils'
 import type { MetricInfo } from '@shared/stats/types'
+import { onPress } from '@/lib/press'
 
 export interface ChartProps {
   data: StatsData
@@ -697,7 +698,7 @@ function Ready({
           <button
             type="button"
             role="columnheader"
-            onClick={() => onSort('name')}
+            {...onPress(() => onSort('name'))}
             className="cursor-pointer text-left hover:text-fg"
           >
             {isPlayer ? 'Player' : 'Team'}
@@ -709,7 +710,7 @@ function Ready({
               key={c.by}
               type="button"
               role="columnheader"
-              onClick={() => onSort(c.by)}
+              {...onPress(() => onSort(c.by))}
               className={cn(
                 'cursor-pointer truncate text-right hover:text-fg',
                 state.sort.by === c.by && 'text-fg'

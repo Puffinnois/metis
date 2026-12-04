@@ -20,6 +20,7 @@ import { TeamChooser } from '@/components/stats/TeamChooser'
 import { ALL_TEAMS, teamChoices } from '@/lib/stats/teamSearch'
 import { cn, scrollToNearest } from '@/lib/utils'
 import type { BoardMode, MetricInfo, StatsFilter, StatsTeam } from '@shared/stats/types'
+import { onPress } from '@/lib/press'
 
 /** Rows the rail shows at first, and each "Show more" adds. */
 const PAGE = 25
@@ -321,7 +322,7 @@ export function PlayerRail({
                 ref={on ? selectedRef : undefined}
                 type="button"
                 aria-current={on ? 'true' : undefined}
-                onClick={() => onSelect(r.id)}
+                {...onPress(() => onSelect(r.id))}
                 className={cn(
                   'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
                   // The player on show: their team's tint and a 3px edge in its colour, the
