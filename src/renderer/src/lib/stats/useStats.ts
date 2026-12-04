@@ -113,8 +113,6 @@ export interface QueryState {
   /** The last answer: it stays on screen while the next one loads, unless `keepLast` is off. */
   result: StatsResult | null
   loading: boolean
-  /** Loading for longer than `SLOW_MS`: only then are the rows held on screen dimmed (D58). */
-  slow: boolean
   error: string | null
 }
 
@@ -122,17 +120,21 @@ export interface QueryState {
 export const SLOW_MS = 200
 
 /**
- * True once `key` has been loading for `SLOW_MS`. A state, not a transition: the dim appears at once
- * when it is due and goes with the answer (T1908 owns motion).
+ * Marks `ref`'s element `data-slow` once a read has been loading for `SLOW_MS`, and unmarks it when
+ * the read ends: its held rows are dimmed by CSS (`data-[slow]:opacity-60`). A state, not a
+ * transition (T1908 owns motion). Written on the element, not through React: a render of the board
+ * to dim it would hold up the answer's own paint by as long (T1909).
  */
-export function useSlow(key: string | null, loading: boolean): boolean {
-  const [slowKey, setSlowKey] = useState<string | null>(null)
+export function useSlowMark(ref: React.RefObject<HTMLElement | null>, loading: boolean): void {
   useEffect(() => {
-    if (!loading || key === null) return
-    const timer = setTimeout(() => setSlowKey(key), SLOW_MS)
-    return () => clearTimeout(timer)
-  }, [key, loading])
-  return loading && key !== null && slowKey === key
+    const el = ref.current
+    if (!loading || !el) return
+    const timer = setTimeout(() => el.setAttribute('data-slow', ''), SLOW_MS)
+    return () => {
+      clearTimeout(timer)
+      el.removeAttribute('data-slow')
+    }
+  }, [ref, loading])
 }
 
 /**
@@ -173,15 +175,12 @@ export function useStatsQuery(
     // `key` holds the league, the version and the text; `kept` only says whether to read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, kept === undefined])
-  const current = kept !== undefined || (done !== null && done.key === key)
-  const loading = key !== null && !current
-  const slow = useSlow(key, loading)
-  if (kept !== undefined) return { result: kept, loading: false, slow: false, error: null }
+  if (kept !== undefined) return { result: kept, loading: false, error: null }
+  const current = done !== null && done.key === key
   return {
     result: keepLast || current ? (done?.result ?? null) : null,
-    loading,
-    slow,
-    error: current && done ? done.error : null
+    loading: key !== null && !current,
+    error: current ? done.error : null
   }
 }
 

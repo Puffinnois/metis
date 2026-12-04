@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { onPress } from '@/lib/press'
-import { SLOW_MS, useSlow } from '@/lib/stats/useStats'
+import { SLOW_MS, useSlowMark } from '@/lib/stats/useStats'
 
 afterEach(() => {
   cleanup()
@@ -78,22 +78,24 @@ describe('acting on the press (D58, T1909)', () => {
 })
 
 describe('a slow read (D58, T1909)', () => {
-  it('is marked only past SLOW_MS, and the mark goes with the answer', () => {
+  it('is marked only past SLOW_MS, on the element, and the mark goes with the answer', () => {
     vi.useFakeTimers()
-    const { result, rerender } = renderHook(({ key, loading }) => useSlow(key, loading), {
-      initialProps: { key: 'a' as string | null, loading: true }
+    const el = document.createElement('div')
+    const ref = { current: el }
+    const { rerender } = renderHook(({ loading }) => useSlowMark(ref, loading), {
+      initialProps: { loading: true }
     })
-    expect(result.current).toBe(false)
     act(() => vi.advanceTimersByTime(SLOW_MS - 1))
-    expect(result.current).toBe(false)
+    expect(el.hasAttribute('data-slow')).toBe(false)
     act(() => vi.advanceTimersByTime(1))
-    expect(result.current).toBe(true)
-    rerender({ key: 'a', loading: false })
-    expect(result.current).toBe(false)
-    // A new read starts its own wait.
-    rerender({ key: 'b', loading: true })
-    expect(result.current).toBe(false)
+    expect(el.hasAttribute('data-slow')).toBe(true)
+    rerender({ loading: false })
+    expect(el.hasAttribute('data-slow')).toBe(false)
+    // A quick read is never marked.
+    rerender({ loading: true })
+    act(() => vi.advanceTimersByTime(SLOW_MS / 2))
+    rerender({ loading: false })
     act(() => vi.advanceTimersByTime(SLOW_MS))
-    expect(result.current).toBe(true)
+    expect(el.hasAttribute('data-slow')).toBe(false)
   })
 })

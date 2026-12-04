@@ -180,8 +180,21 @@ export function pendingKept(
 }
 
 /** How much is kept: for the dev notes and the measures. */
-export function keptSize(): { entries: number; bytes: number } {
-  return { entries: order.size, bytes }
+export function keptSize(): {
+  entries: number
+  bytes: number
+  leagues: Record<string, { builtAt: string; entries: number }>
+} {
+  const each: Record<string, { builtAt: string; entries: number }> = {}
+  for (const [id, store] of leagues)
+    each[id] = { builtAt: store.version, entries: store.entries.size }
+  return { entries: order.size, bytes, leagues: each }
+}
+
+// Read-only, for the drives that measure the app (scripts/drive.mjs's eval steps): what is kept, per
+// league and build time. It hands out counts, never the answers.
+if (typeof window !== 'undefined') {
+  Object.defineProperty(window, '__metisKept', { value: keptSize, configurable: true })
 }
 
 /**

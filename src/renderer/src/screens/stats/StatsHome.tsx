@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import { HomeFavourites } from '@/components/stats/HomeFavourites'
 import type { NavLocation } from '@/lib/navHistory'
@@ -21,7 +22,7 @@ import { useScreenState } from '@/lib/stats/session'
 import { scopeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
 import { useLeague } from '@/lib/stats/league'
 import { useLinkRest } from '@/lib/linkRest'
-import { useStatsQuery, type StatsData } from '@/lib/stats/useStats'
+import { useSlowMark, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { cn } from '@/lib/utils'
 import type { LeagueId } from '@shared/leagues'
 import type { StatsTeam, StatsView } from '@shared/stats/types'
@@ -198,11 +199,13 @@ function Board({
 }): React.JSX.Element {
   const league = useLeague().id
   const info = data.byId.get(board.metric)
-  const { result, slow, error } = useStatsQuery(
+  const { result, loading, error } = useStatsQuery(
     info ? boardQuery(board, scope, perGame, info.aggregation) : null,
     data.version
   )
   const view = result && info ? boardView(result, info, perGame) : null
+  const rowsBox = useRef<HTMLDivElement>(null)
+  useSlowMark(rowsBox, loading && view !== null)
   return (
     <section
       className="relative flex min-w-0 flex-col overflow-hidden bg-panel px-4 pt-[13px] pb-2"
@@ -236,13 +239,8 @@ function Board({
         <div className="mb-[3px] h-[3px] bg-[var(--lg-structure)]" />
         <div className="h-[3px] bg-[var(--lg-structure)]" />
       </div>
-      <div
-        className={cn(
-          'flex flex-col',
-          // The rows stay while the next arrive; dimmed only for a slow read (D58, T1909).
-          slow && view && 'opacity-60'
-        )}
-      >
+      {/* The rows stay while the next arrive; dimmed only for a slow read (D58, T1909). */}
+      <div ref={rowsBox} className="flex flex-col data-[slow]:opacity-60">
         {error ? (
           <div className="py-6 text-center text-[12.5px] text-bad">{error}</div>
         ) : !view ? (
