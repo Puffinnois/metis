@@ -63,7 +63,9 @@ Switching back gives the first league everything as it was left, the same player
 - the picture, the name, the team and position, and the scope, in the team's colours as the team page's band draws them at every intensity;
 - the season line, per game: points, rebounds and assists with the games played; for a team, the record, points scored and allowed, and the margin;
 - three percentile bars, from the same queries, the same pool and the same percentile as the player's page;
-- the star, Compare (which adds to today's picks; "In Compare" opens it) and Open page.
+- the star, Compare and Open page.
+
+**Compare** never drops a pick. It adds to today's picks with a toast ("Added to Compare · 2 of 3") and then reads "In Compare", which opens it. When Compare is full, or holds the other kind (teams for a player), the button is disabled and says why ("Compare is full", "Compare holds teams").
 
 **Which bars:**
 
@@ -75,9 +77,10 @@ Switching back gives the first league everything as it was left, the same player
 
 - a player below every bar's sample shows the line with their games, empty tracks and "Not ranked: below the qualifying sample, on N games";
 - one below some bars' minimums gets them named ("PTS and TS% not ranked: below the league's minimum for these stats");
+- a qualified player outside the 1,000 with the most minutes, which the rankings read, gets "Not ranked here: outside the 1,000 players with the most minutes, which the rankings read", not a claim about their sample;
 - a college team the league does not rank shows its record and "Not ranked: not among the N teams the league ranks".
 
-**Scope:** the screen's. A name on a box score reads its game's season, from the nearest `data-season`.
+**Scope:** the screen's. A name on a box score reads its game's season and season type, whole season, from the nearest `data-season` and `data-season-type`. When that is not the screen's scope the header names it ("2024-25 · Playoffs"). Open page does what pressing the name does; when the page will open on another season than the card shows, the button says so ("Open page · 2026-27").
 
 **Opening and closing:**
 
@@ -87,16 +90,23 @@ Switching back gives the first league everything as it was left, the same player
 - It closes when its name leaves the page, or when the name's element is drawn for someone else by a re-sort.
 - J, K and the arrows never open it, and a key moving through a list closes a card the pointer opened.
 - A press on the name closes the card, and the press goes on to open the page.
+- A press anywhere, a change of page or the window losing focus cancels a card still waiting.
+- A change of page closes the card, and so does any scroll of the page or of a panel holding the name.
+- Moving back from the card onto its name keeps it open.
 
 **Focus:**
 
-- Focus stays on the row; Tab goes into the card (star, Compare, Open page).
+- Focus stays on the row. Tab goes into the card (star, Compare, Open page) only when Space opened it from that row; a card the pointer opened changes nothing about Tab.
 - Shift+Tab, or Tab past the last control, leaves the card and closes it; Escape closes it and gives focus back.
 - A screen reader hears it as a dialog named "Name, season", with a status line carrying the same facts.
 
+**Keys and buttons:** a card the pointer opened blocks no key and no mouse button. The undo guard and the history guard (Alt+Left and Right, the mouse's back and forward buttons) read their overlay selectors from `lib/overlays.ts`, which leaves the card out. A card Tabbed into is a panel of the page: Ctrl+Z still undoes the board unless the focus is in a text field.
+
 **Placement:** the card opens below or above the name's row, never over it, starting past the name's cell so it covers figures rather than the next names, and always inside the window.
 
-**Wiring:** Space is one listener on the document, which reads `data-link` from the focused element or its row. The card's reads go through the renderer's store under the pages' own keys, so a name read ahead answers its card and the page opened from the card reads nothing again.
+**Space** opens a card only when the focused element is a player's or team's name link, a row holding one, or a list whose selected row is marked (the rail's selected player). On any other control Space is that control's, and on the page's body it scrolls. Nothing is prevented until a card is certain to open, so another league's row keeps its Space. Space held down does not toggle the card again.
+
+**Wiring:** Space is one listener on the document, which reads `data-link` from the focused element, its row or the list's selected row. The card's reads go through the renderer's store under the pages' own keys, so a name read ahead answers its card and the page opened from the card reads nothing again.
 
 **No card:** game links, links into another league, the rail's rows from the other league, Explore's chart dots (they keep their own hover card), and the team page's previous and next buttons. The logic is in `lib/stats/peek.ts`, the card in `components/stats/Peek.tsx`.
 

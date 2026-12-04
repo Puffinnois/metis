@@ -348,6 +348,16 @@ Milliseconds from the rest to the card painted.
 
 The card never covered its row and stayed inside the window in every case driven. J, K and the arrows through the rail and the full leaderboard (10 keys each, in all four leagues) opened no card. The console logged no errors.
 
+**The band's contrast, read off the screen** (WCAG ratio of the computed ink on the band's computed ground, 2026-12-04, load average 17 to 31 while other sessions built). In Vivid the band is the team's fill, so Light, Grey and Dark read almost the same. Across all 32 NBA teams the least ratio of the name and of the line under it was 4.53, in every theme. The name and the line under it read the same on each band. The three lightest bands:
+
+| Team                   | Band         | Light | Grey | Dark  |
+| ---------------------- | ------------ | ----- | ---- | ----- |
+| Golden State Warriors  | 253, 185, 39 | 10.69 | 9.64 | 10.69 |
+| Charlotte Hornets      | 0, 140, 168  | 4.68  | 4.68 | 4.68  |
+| Portland Trail Blazers | 220, 54, 59  | 4.53  | 4.53 | 4.53  |
+
+Subtle (one card): the name 15.77 and the line 7.86. Immersive (one card, Kevin Durant): 8.42 and 6.57.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".
