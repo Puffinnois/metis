@@ -6,6 +6,7 @@ interface ViewRow {
   id: number
   name: string
   board_json: string
+  created_at: string
   updated_at: string
 }
 
@@ -78,7 +79,9 @@ function toView(r: ViewRow): StatsView | null {
   } catch {
     return null
   }
-  return isBoard(board) ? { id: r.id, name: r.name, board, updatedAt: r.updated_at } : null
+  return isBoard(board)
+    ? { id: r.id, name: r.name, board, createdAt: r.created_at, updatedAt: r.updated_at }
+    : null
 }
 
 /** A league's saved views, by name (D35: each league keeps its own). */
@@ -86,7 +89,7 @@ export function listStatsViews(db: Db, league: LeagueId): StatsView[] {
   return (
     db
       .prepare(
-        `SELECT id, name, board_json, updated_at FROM stats_views WHERE league = ?
+        `SELECT id, name, board_json, created_at, updated_at FROM stats_views WHERE league = ?
          ORDER BY name COLLATE NOCASE`
       )
       .all(league) as unknown as ViewRow[]
@@ -113,7 +116,7 @@ export function saveStatsView(
        VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(league, name) DO UPDATE SET name = excluded.name, board_json = excluded.board_json,
          updated_at = excluded.updated_at
-       RETURNING id, name, board_json, updated_at`
+       RETURNING id, name, board_json, created_at, updated_at`
     )
     .get(league, trimmed, JSON.stringify(board), now, now) as unknown as ViewRow
   return toView(row)!

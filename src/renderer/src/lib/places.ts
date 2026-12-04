@@ -32,6 +32,11 @@ export interface KeptPlace {
   exploreTab: ExploreTab
   /** The leaderboard's board, its sort and filters; null for the default. */
   board: LeaderboardBoard | null
+  /**
+   * The saved view that board stands for (T1915), by id and when it was first saved, so it comes back saying whether it was
+   * changed; null for a board opened from no view, and in a place kept before it.
+   */
+  view: string | null
 }
 
 /** How long a change waits before it is written: a run of changes writes once. */
@@ -106,7 +111,8 @@ export function readPlace(raw: unknown): KeptPlace | null {
     exploreTab: (['chart', 'compare', 'trends'].includes(p.exploreTab as string)
       ? p.exploreTab
       : 'chart') as ExploreTab,
-    board: readBoard(p.board)
+    board: readBoard(p.board),
+    view: typeof p.view === 'string' && p.view.length <= 120 ? p.view : null
   }
 }
 
@@ -122,7 +128,7 @@ export function sessionFromPlace(place: KeptPlace): LeagueSession {
     teamTab: place.teamTab,
     games: { date: null, game: place.game },
     exploreTab: place.exploreTab,
-    open: place.board ? { board: place.board, selected: null, nonce: 1 } : null
+    open: place.board ? { board: place.board, selected: null, nonce: 1, view: place.view } : null
   }
 }
 

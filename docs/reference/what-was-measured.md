@@ -301,6 +301,28 @@ The rule at 0.10 (NBA, WNBA, NCAA Men, NCAA Women): kept both 2,333, 382, 14,697
 
 **Not checked here:** any screen (T1905 to T1907 draw with these tokens); the league colours, which are the canvas's third-party values marked unconfirmed until T1905.
 
+## The full leaderboard as one line (Stage 19, T1915)
+
+Driven on the built app with `scripts/drive.mjs` at 1280×720, Grey, on the NBA player board of the full four-league database (`t1903-main`), 2026-12-04. Before is main at 91027e0 (1.4's controls with T1907's look), after is T1915.
+
+|                                             | Before | After  |
+| ------------------------------------------- | ------ | ------ |
+| Controls (header's foot to the table's top) | 211 px | 56 px  |
+| Table height                                | 284 px | 456 px |
+| Tab stops before the first row              | 48     | 14     |
+
+| Change                            | Pointer before | Pointer after | Keys before         | Keys after                        |
+| --------------------------------- | -------------- | ------------- | ------------------- | --------------------------------- |
+| The season                        | 2              | 2             | 3 (Tab×2, an arrow) | 3 (Tab×2, an arrow)               |
+| The category, Scoring to Shooting | 1              | 2             | 12                  | 9 (Tab×6, Enter, an arrow, Enter) |
+| The category, Overview to Fantasy | 1              | 2             | 22 (Tab×21, Enter)  | 9 (Tab×6, Enter, End, Enter)      |
+| One filter (the panel open)       | 1              | 1             | 27                  | 10 (Tab×9, Enter)                 |
+| The mode to Per 36                | 1              | 2             | 39                  | 9 (Tab×7, ArrowDown×2)            |
+
+Each part was changed by real key presses in that order. The header was driven with the longest player title ("2026-27 forward results and strength leaderboard") with no view and with a view Edited: nothing clipped and no page scroll at 1280×720 or 1500×950. Edited at 1280, the view's name truncates to 184 px and the title to 436 px, each whole on hover.
+
+Views saved by the 1.4.1 build (tag v1.4.1, built and run on a throwaway copy of the profile with refresh paused) open in this build, after migrating that `metis.db`, to the same row count and the same first 20 rows: four views, two leagues, players and teams, with a filter, shrunk rates, z-scores and a moment among them.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

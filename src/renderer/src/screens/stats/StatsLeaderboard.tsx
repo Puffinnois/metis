@@ -1,8 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Download, Search } from 'lucide-react'
+import {
+  AddCondition,
+  ConditionPart,
+  Joiner,
+  Part,
+  PartGroup,
+  SelectPart,
+  ViewState
+} from '@/components/stats/BoardLine'
 import { CategoryTabs, ViewChips } from '@/components/stats/CategoryBar'
 import { ColumnPicker } from '@/components/stats/ColumnPicker'
-import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
+import { FiltersControl } from '@/components/stats/FiltersControl'
 import { CheckToggle, Segmented, StatsButton, StatsSelect } from '@/components/stats/controls'
 import { HeatLegend, LeaderTable } from '@/components/stats/LeaderTable'
 import { ScopeBar } from '@/components/stats/ScopeBar'
@@ -33,12 +42,13 @@ import {
   unlistedNote,
   type LeaderboardOpen,
   modeWords,
+  normalizeBoard,
   rankedForBoard,
   shrunkPatch,
   tabOf,
   tabsOf
 } from '@/lib/stats/leaderboard'
-import { rangeLabel, scopeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
+import { moveToSeason, rangeLabel, seasonOf, type StatsScope } from '@/lib/stats/scope'
 import { momentsIn } from '@/lib/stats/splits'
 import { useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { TeamChooser } from '@/components/stats/TeamChooser'
@@ -49,20 +59,65 @@ import { cn } from '@/lib/utils'
 import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
 import {
   attributeItems,
+  conditionId,
+  conditionKey,
+  conditionText,
   filteredQuery,
   filterNote,
+  isComplete,
   itemsByKey,
   metricItems,
   rankFiltered
 } from '@/lib/stats/filters'
+import {
+  boardChange,
+  boardChangeKey,
+  countWords,
+  removalToast,
+  sameBoard,
+  scopeChange,
+  scopeChangeKey,
+  whatWords,
+  whenWords,
+  whoWords,
+  type BoardWords
+} from '@/lib/stats/boardLine'
+import { pushUndo, useUndoHandler } from '@/lib/undo'
+import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
+import { viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { favouritesEmpty, useFavourites } from '@/lib/stats/favourites'
 import { leaderboardQualifier } from '@/lib/stats/qualifying'
-import type { Entity, LeaderboardBoard, StatsView } from '@shared/stats/types'
+import type { Entity, LeaderboardBoard, StatsFilter, StatsView } from '@shared/stats/types'
 
 /** Rows rendered at a time; "Show more" adds as many. */
 const PAGE = 50
 
 export type { LeaderboardOpen }
+
+/** The board as the reader left it, for the board opened (`nonce`), and the saved view it stands for. */
+interface OwnBoard {
+  nonce: number | null
+  board: LeaderboardBoard
+  /** The saved view, by id and when it was first saved; null or absent for a board from no view. */
+  view?: ViewRef | null
+}
+
+/** What an undo step of the board puts back (D59); a saved view's steps are the league's (`viewSteps`). */
+type BoardStep =
+  | { kind: 'board'; board: LeaderboardBoard; view: ViewRef | null }
+  | { kind: 'scope'; scope: StatsScope }
+
+/** Every setting a saved view may leave out, at its default: Revert replaces the board with the view. */
+const ABSENT: Partial<LeaderboardBoard> = {
+  shrunk: false,
+  zScores: false,
+  favourites: false,
+  team: null,
+  split: null,
+  category: '',
+  view: '',
+  filters: []
+}
 
 /**
  * A tab per category (D52) over the position groups or a team's side, a category's presets as chips,
@@ -86,24 +141,36 @@ export function StatsLeaderboard({
   onScope: (scope: StatsScope) => void
   open: LeaderboardOpen | null
   views: StatsView[]
-  onSaveView: (name: string, board: LeaderboardBoard) => Promise<void>
+  /** Saves under a name (the same name replaces that view) and gives the view as saved. */
+  onSaveView: (name: string, board: LeaderboardBoard) => Promise<StatsView>
   onDeleteView: (view: StatsView) => Promise<void>
   onOpenView: (view: StatsView) => void
   /** A name opens its dashboard. */
   onOpenRow?: (id: string) => void
 }): React.JSX.Element {
-  // The board on screen: the one opened (until the user changes it), else the default tab's.
-  const [own, setOwn] = useScreenState<{ nonce: number | null; board: LeaderboardBoard } | null>(
-    entity === 'player' ? 'players' : 'teams',
-    'board',
-    null
-  )
+  const screen = entity === 'player' ? 'players' : 'teams'
+  // The board on screen: the one opened (until the user changes it), else the default tab's. With it,
+  // the saved view it stands for (D59), so a board changed since it was opened can say so.
+  const [own, setOwn] = useScreenState<OwnBoard | null>(screen, 'board', null)
   const opened = open && open.board.entity === entity ? open : null
+  const mine = own && own.nonce === (opened?.nonce ?? null) ? own : null
   const board =
-    own && own.nonce === (opened?.nonce ?? null)
-      ? own.board
-      : (opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId))
-  const setBoard = (b: LeaderboardBoard): void => setOwn({ nonce: opened?.nonce ?? null, board: b })
+    mine?.board ?? opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId)
+  // The view as opened, and what it is now, should undo have put the view back (T1915).
+  useViewLinks()
+  const viewId = resolveView(mine ? (mine.view ?? null) : (opened?.view ?? null))
+  const setBoard = (b: LeaderboardBoard, view: ViewRef | null = viewId): void =>
+    setOwn({ nonce: opened?.nonce ?? null, board: b, view })
+  // Found in place, not through a helper given `viewId`: the compiler would take a call for a change to it.
+  const savedView = viewId === null ? null : (views.find((v) => viewRef(v) === viewId) ?? null)
+  const savedBoard = useMemo(
+    () => (savedView ? normalizeBoard(savedView.board, data.byId) : null),
+    [savedView, data.byId]
+  )
+  const edited = savedBoard !== null && !sameBoard(board, savedBoard)
+  const league = useLeague()
+  const place = `${screen}|${league.id}`
+  const viewPlace = viewsPlace(league.id)
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ nonce: number | null; id: string } | null>(null)
   const selected =
@@ -121,7 +188,6 @@ export function StatsLeaderboard({
   )
   // The filters (T1701.2, D51): the engine answers the rows that pass; the board's own rows stay the
   // pool their shading is read against, so a filtered row keeps its league percentile.
-  const league = useLeague()
   const filterItems = useMemo(
     () => [...attributeItems(league, entity), ...metricItems(data.catalogue, tab)],
     [league, entity, data.catalogue, tab]
@@ -200,15 +266,128 @@ export function StatsLeaderboard({
     : !same(defaultBoard(entity, board.tab, data.byId).columns)
   const teams = seasonOf(data.seasons, scope.season)?.teams ?? []
 
-  const update = (patch: Partial<LeaderboardBoard>): void => {
+  // The words that name the board's parts and changes (D59): the line's, and the undo toast's.
+  const presetLabel = (key: string): string | null => {
+    for (const p of presets) {
+      if (p.key === key) return p.label
+      const child = p.children?.find((c) => c.key === key)
+      if (child) return child.label
+    }
+    return null
+  }
+  const words: BoardWords = {
+    metric: (id) => data.byId.get(id)?.label ?? id,
+    category: (id) => categories.find((c) => c.id === id)?.label ?? id,
+    view: presetLabel,
+    team: (id) => teamIn(data.seasons, scope.season, id).code,
+    filter: (f: StatsFilter) =>
+      conditionText(
+        f,
+        itemOf.get(conditionKey(f)),
+        f.metric ? data.byId.get(f.metric) : undefined,
+        board.mode
+      )
+  }
+
+  /** Every change of the board goes through here, and each is a step Ctrl+Z takes back (D59). */
+  const update = (patch: Partial<LeaderboardBoard>, label?: string, toast?: string): void => {
     const next = { ...board, ...patch }
     // The sorted column was removed: sort as the engine now does.
     if (next.sort.by !== 'name' && !next.columns.includes(next.sort.by)) {
       const { metric, dir } = engineSort(next, data.byId)
       next.sort = { by: metric, dir }
     }
+    if (!sameBoard(board, next)) {
+      const named = label ?? boardChange(board, next, words)
+      const step: BoardStep = { kind: 'board', board, view: viewId }
+      const key = label ? undefined : boardChangeKey(board, next)
+      pushUndo(place, named, step, {
+        toast: toast ?? removalToast(named),
+        ...(key ? { key } : {})
+      })
+    }
     setBoard(next)
     setLimit(PAGE)
+  }
+  /** The scope, changed from the board's line, is a step too. */
+  const changeScope = (next: StatsScope): void => {
+    if (JSON.stringify(next) === JSON.stringify(scope)) return
+    const step: BoardStep = { kind: 'scope', scope }
+    const key = scopeChangeKey(scope, next)
+    pushUndo(place, scopeChange(scope, next, entity), step, key ? { key } : {})
+    onScope(next)
+  }
+  useUndoHandler(place, async (data) => {
+    const step = data as BoardStep
+    if (step.kind === 'board') {
+      setBoard(step.board, step.view)
+      setLimit(PAGE)
+    } else onScope(step.scope)
+  })
+
+  /** Saves the board under a name; one of that name is replaced, and the step puts it back. */
+  const saveAs = async (name: string): Promise<void> => {
+    const trimmed = name.trim()
+    const before = views.find(
+      (v) => v.name.localeCompare(trimmed, undefined, { sensitivity: 'base' }) === 0
+    )
+    const saved = await onSaveView(trimmed, board)
+    const step: ViewStep = before
+      ? {
+          kind: 'view-saved-over',
+          name: before.name,
+          board: before.board,
+          ref: viewRef(saved),
+          prev: before.updatedAt,
+          updatedAt: saved.updatedAt
+        }
+      : {
+          kind: 'view-added',
+          ref: viewRef(saved),
+          name: saved.name,
+          updatedAt: saved.updatedAt,
+          from: viewId
+        }
+    pushUndo(viewPlace, before ? `saving over “${before.name}”` : `saving “${saved.name}”`, step, {
+      kind: 'lasting',
+      ...(before ? { toast: `Saved over “${before.name}”` } : {})
+    })
+    setBoard(board, viewRef(saved))
+  }
+  const deleteView = async (v: StatsView): Promise<void> => {
+    await onDeleteView(v)
+    const step: ViewStep = { kind: 'view-deleted', view: v }
+    pushUndo(viewPlace, `deleting “${v.name}”`, step, {
+      kind: 'lasting',
+      toast: `Deleted “${v.name}”`
+    })
+  }
+  const openView = (v: StatsView): void => {
+    const step: BoardStep = { kind: 'board', board, view: viewId }
+    pushUndo(place, `opening “${v.name}”`, step)
+    onOpenView(v)
+  }
+  const revert = (): void => {
+    if (!savedView || !savedBoard) return
+    // The view as saved, every setting it leaves out at its default: a revert replaces the board.
+    update(
+      { ...ABSENT, ...savedBoard },
+      `reverting to “${savedView.name}”`,
+      `Reverted to “${savedView.name}”`
+    )
+  }
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const lineRef = useRef<HTMLDivElement>(null)
+  /** The condition whose words opened the Filters panel, for focus to go back to. */
+  const openedFrom = useRef<HTMLElement | null>(null)
+  /** After a condition is removed by its cross, focus goes to the one now in its place, or "+ Condition". */
+  const focusCondition = (i: number): void => {
+    requestAnimationFrame(() => {
+      const line = lineRef.current
+      if (!line) return
+      const edits = line.querySelectorAll<HTMLElement>('[data-chip] > button:first-child')
+      ;(edits[i] ?? line.querySelector<HTMLElement>('[data-part="filters"]'))?.focus()
+    })
   }
   const sortBy = (by: string): void => {
     const dir =
@@ -305,59 +484,275 @@ export function StatsLeaderboard({
   const sortLabel =
     board.sort.by === 'name' ? 'name' : (data.byId.get(board.sort.by)?.label ?? board.sort.by)
 
+  // Who: the position or a team's side, and favourites only.
+  const sides = entity === 'player' || !category || hasSides(tab, category)
+  const sideLabel = (id: string): string =>
+    entity === 'team' && category
+      ? id === 'offense'
+        ? 'Team'
+        : 'Opponents'
+      : tabOf(entity, id).label
+  const who = whoWords(
+    board,
+    words,
+    entity === 'team' ? (sides ? sideLabel(tab.id) : 'Teams') : undefined
+  )
+  const filters = board.filters ?? []
+  const finished = filters.filter(isComplete).length
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5 px-8 pt-[22px] pb-4">
-      <header className="flex items-end justify-between gap-6">
-        <div className="flex min-w-0 flex-col gap-[7px]">
-          <h1 className="m-0 truncate text-[26px] leading-[1.1] font-semibold tracking-[-0.025em] first-letter:uppercase">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-6 gap-y-3.5">
+        <header className="order-1 flex min-w-0 grow basis-0 flex-col gap-[7px]">
+          <h1
+            title={title}
+            className="m-0 truncate text-[26px] leading-[1.1] font-semibold tracking-[-0.025em] first-letter:uppercase"
+          >
             {title}
           </h1>
-          <div className="text-[13px] text-fg-3">
-            {scopeLabel(scope, entity)} · {qualifyNote}
-            {board.shrunk ? ' · Shrunk rates (S) rank every row' : ''}
-            {board.zScores ? ' · Z-scores' : ''} · Shading is percentile within{' '}
-            {entity === 'player' ? 'position' : 'the league'}
+          {/* What the line does not say (T1915): the qualifying rule in full, what shrinking does
+              and the shading. Contained, so its length never widens the header past its title. */}
+          <div className="text-[13px] text-fg-3 [contain:inline-size]">
+            {qualifyNote}
+            {board.shrunk ? ' · Shrunk rates (S) rank every row' : ''} · Shading is percentile
+            within {entity === 'player' ? 'position' : 'the league'}
           </div>
-        </div>
-        <ScopeBar scope={scope} seasons={data.seasons} entity={entity} onChange={onScope} />
-      </header>
+        </header>
 
-      <div className="flex flex-col gap-2.5">
-        <div className="border-b border-line">
-          <CategoryTabs categories={categories} value={category} onChange={pickCategory} />
-        </div>
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
-            {(entity === 'player' || !category || hasSides(tab, category)) && (
-              <Segmented
-                label={entity === 'player' ? 'Position' : 'Team or opponents'}
-                value={tab.id}
-                options={tabsOf(entity).map((t) => ({
-                  value: t.id,
-                  // A team's category reads its own columns or its opponents'; Overview keeps the
-                  // ends it always had.
-                  label:
-                    entity === 'team' && category
-                      ? t.id === 'offense'
-                        ? 'Team'
-                        : 'Opponents'
-                      : t.label
-                }))}
-                onChange={pickTab}
+        {/* The board as one line (D59): when, who, in what, how counted, where. */}
+        <div
+          ref={lineRef}
+          className="order-3 flex min-w-0 basis-full items-start justify-between gap-4"
+          data-board-line=""
+        >
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-2">
+            <SelectPart
+              id="season"
+              title="Season"
+              value={scope.season}
+              options={data.seasons.map((s) => ({ value: s.season, label: seasonLabel(s.season) }))}
+              onChange={(s) => changeScope(moveToSeason(scope, s, data.seasons))}
+            />
+            <Part id="when" label="When" words={whenWords(scope, board)} width={470}>
+              <ScopeBar
+                scope={scope}
+                seasons={data.seasons}
+                entity={entity}
+                labelled
+                withSeason={false}
+                arrows
+                onChange={changeScope}
               />
+              <PartGroup label="Moments of the game">
+                <StatsSelect
+                  title="Moments of the game"
+                  value={board.split ?? ''}
+                  options={momentsIn()}
+                  onChange={(split) => update({ split: split || null })}
+                  className="w-[200px]"
+                />
+              </PartGroup>
+            </Part>
+            <Joiner>·</Joiner>
+            <Part id="who" label="Who" words={who} width={entity === 'player' ? 330 : 280}>
+              {sides && (
+                <PartGroup label={entity === 'player' ? 'Position' : 'Team or opponents'}>
+                  <Segmented
+                    label={entity === 'player' ? 'Position' : 'Team or opponents'}
+                    value={tab.id}
+                    options={tabsOf(entity).map((t) => ({ value: t.id, label: sideLabel(t.id) }))}
+                    onChange={pickTab}
+                    arrows
+                  />
+                </PartGroup>
+              )}
+              <PartGroup label="Only">
+                <div>
+                  <CheckToggle
+                    on={board.favourites ?? false}
+                    onChange={(on) => update({ favourites: on })}
+                    title="Only your favourites, each at its rank on the whole board"
+                  >
+                    Favourites
+                  </CheckToggle>
+                </div>
+              </PartGroup>
+            </Part>
+            {entity === 'player' && (
+              <>
+                <Joiner>on</Joiner>
+                <TeamChooser
+                  title="Team"
+                  value={board.team ?? ''}
+                  choices={[ALL_TEAMS, ...teamChoices(teams)]}
+                  // A team with none that season still narrows the board: it is named, never "All teams".
+                  label={
+                    board.team ? teamIn(data.seasons, scope.season, board.team).code : undefined
+                  }
+                  onChange={(t) => update({ team: t || null })}
+                  className="h-[26px] gap-[5px] rounded-[7px] border-0 px-[9px] text-[13px] font-medium shadow-[0_0_0_1px_var(--line)] hover:bg-hover"
+                />
+              </>
             )}
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* T1701's Filters control, first of the board's tools (D51). */}
+            <Joiner>in</Joiner>
+            <Part
+              id="what"
+              label="What"
+              words={whatWords(
+                categories.find((c) => c.id === category)?.label ?? 'Overview',
+                view?.label ?? null,
+                custom
+              )}
+              width={540}
+            >
+              <PartGroup label="Category">
+                <CategoryTabs
+                  categories={categories}
+                  value={category}
+                  onChange={pickCategory}
+                  arrows
+                />
+              </PartGroup>
+              {category && presets.length === 0 && (
+                <div className="text-[12.5px] text-fg-3" data-view-empty="">
+                  No {tab.id === 'defense' ? "opponents'" : "team's own"} metrics in{' '}
+                  {categories.find((c) => c.id === category)?.label}.
+                </div>
+              )}
+              {(presets.length > 0 || custom) && (
+                <PartGroup label="Preset">
+                  <ViewChips
+                    views={presets}
+                    active={view?.key ?? null}
+                    parent={parent}
+                    custom={custom}
+                    onPick={pickView}
+                  />
+                </PartGroup>
+              )}
+            </Part>
+            <Joiner>·</Joiner>
+            <SelectPart
+              id="mode"
+              title="Totals or rates"
+              value={board.mode}
+              options={boardModes()}
+              onChange={(mode) => update({ mode })}
+            />
+            <Part
+              id="count"
+              label="How counted"
+              words={countWords(board, tab.qualifier !== undefined && tab.qualifier !== null)}
+              width={300}
+            >
+              <div className="flex flex-col items-start gap-1.5">
+                {tab.qualifier && (
+                  <CheckToggle
+                    on={board.qualifiedOnly}
+                    onChange={(qualifiedOnly) => update({ qualifiedOnly })}
+                    title={leaderboardQualifier()}
+                  >
+                    Qualified only
+                  </CheckToggle>
+                )}
+                <CheckToggle
+                  on={board.shrunk ?? false}
+                  onChange={(on) => update(shrunkPatch(on))}
+                  title="Each rate with a measured prior pulled toward the league by it, so a small sample can rank. Hover a value for its raw figure."
+                >
+                  Shrunk rates
+                </CheckToggle>
+                <CheckToggle
+                  on={board.zScores ?? false}
+                  onChange={(on) => update({ zScores: on })}
+                  title={Z_SCORE_HELP}
+                >
+                  Z-scores
+                </CheckToggle>
+              </div>
+            </Part>
+            {filters.length > 0 && <Joiner>where</Joiner>}
+            {filters.map((f, i) => {
+              const item = itemOf.get(conditionKey(f))
+              const text = words.filter(f)
+              return (
+                <ConditionPart
+                  key={`${conditionId(f)}-${i}`}
+                  id={conditionId(f)}
+                  text={text}
+                  off={!isComplete(f) || Boolean(item?.reason)}
+                  title={item?.reason ?? text}
+                  onOpen={(el) => {
+                    openedFrom.current = el
+                    setFiltersOpen(true)
+                  }}
+                  onRemove={() => {
+                    update({ filters: filters.filter((_, j) => j !== i) })
+                    focusCondition(i)
+                  }}
+                />
+              )
+            })}
+            {/* T1701's Filters panel (D51), opened from "+ Condition" or a condition's words. */}
             <FiltersControl
+              boardPanel
               items={filterItems}
-              filters={board.filters ?? []}
+              filters={filters}
               byId={data.byId}
               mode={board.mode}
               seasons={query?.scope.seasons ?? []}
-              onChange={(filters) => update({ filters })}
+              onChange={(next) => update({ filters: next })}
+              align="start"
+              open={filtersOpen}
+              onOpenChange={(o) => {
+                if (o) openedFrom.current = null
+                setFiltersOpen(o)
+              }}
+              onCloseAutoFocus={(e) => {
+                // Opened from a condition's words: focus goes back to that condition.
+                const from = openedFrom.current
+                openedFrom.current = null
+                if (from?.isConnected) {
+                  e.preventDefault()
+                  from.focus()
+                }
+              }}
+              trigger={<AddCondition count={finished} />}
             />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <label className="flex h-7 w-[150px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
+              <Search className="size-3.5 shrink-0" />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setLimit(PAGE)
+                }}
+                placeholder={entity === 'player' ? 'Player' : 'Team'}
+                aria-label="Search"
+                className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
+              />
+            </label>
+          </div>
+        </div>
+        {/* After the line in the focus order (D59): the line is what the reader changes most; the
+            header's buttons sit beside the title by CSS order, never wrapping under it. They leave the
+            title 436 px (the scoring board's title whole at 1280): the view's name gives way first, then
+            the title, each whole on hover. */}
+        <div className="order-2 flex max-w-[calc(100%-460px)] min-w-0 shrink-0 items-center gap-3">
+          {savedView && (
+            <ViewState
+              name={savedView.name}
+              edited={edited}
+              onSave={() => saveAs(savedView.name)}
+              onSaveAsNew={saveAs}
+              onRevert={revert}
+            />
+          )}
+          <div className="flex shrink-0 items-center gap-2">
             <ColumnPicker
+              boardPanel
               tab={tab}
               catalogue={data.catalogue}
               columns={board.columns}
@@ -369,12 +764,6 @@ export function StatsLeaderboard({
               }
               category={category}
             />
-            <ViewsMenu
-              views={views}
-              onOpen={onOpenView}
-              onSave={(name) => onSaveView(name, board)}
-              onDelete={onDeleteView}
-            />
             <StatsButton
               title="Save this table as CSV"
               onClick={() => void exportCsv()}
@@ -383,99 +772,10 @@ export function StatsLeaderboard({
               <Download className="size-3.5" />
               CSV
             </StatsButton>
+            <ViewsMenu views={views} onOpen={openView} onSave={saveAs} onDelete={deleteView} />
           </div>
         </div>
-        {category && presets.length === 0 && (
-          <div className="text-[12.5px] text-fg-3" data-view-empty="">
-            No {tab.id === 'defense' ? "opponents'" : "team's own"} metrics in{' '}
-            {categories.find((c) => c.id === category)?.label}.
-          </div>
-        )}
-        <ViewChips
-          views={presets}
-          active={view?.key ?? null}
-          parent={parent}
-          custom={custom}
-          onPick={pickView}
-        />
       </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Segmented
-          label="Totals or rates"
-          value={board.mode}
-          options={boardModes()}
-          onChange={(mode) => update({ mode })}
-        />
-        <StatsSelect
-          title="Moments of the game"
-          value={board.split ?? ''}
-          options={momentsIn()}
-          onChange={(split) => update({ split: split || null })}
-          className="w-[170px]"
-        />
-        {tab.qualifier && (
-          <CheckToggle
-            on={board.qualifiedOnly}
-            onChange={(qualifiedOnly) => update({ qualifiedOnly })}
-          >
-            Qualified only
-          </CheckToggle>
-        )}
-        <CheckToggle
-          on={board.shrunk ?? false}
-          onChange={(on) => update(shrunkPatch(on))}
-          title="Each rate with a measured prior pulled toward the league by it, so a small sample can rank. Hover a value for its raw figure."
-        >
-          Shrunk rates
-        </CheckToggle>
-        <CheckToggle
-          on={board.zScores ?? false}
-          onChange={(on) => update({ zScores: on })}
-          title={Z_SCORE_HELP}
-        >
-          Z-scores
-        </CheckToggle>
-        <CheckToggle
-          on={board.favourites ?? false}
-          onChange={(on) => update({ favourites: on })}
-          title="Only your favourites, each at its rank on the whole board"
-        >
-          Favourites
-        </CheckToggle>
-        {entity === 'player' && (
-          <TeamChooser
-            title="Team"
-            value={board.team ?? ''}
-            choices={[ALL_TEAMS, ...teamChoices(teams)]}
-            // A team with none that season still narrows the board: it is named, never "All teams".
-            label={board.team ? teamIn(data.seasons, scope.season, board.team).code : undefined}
-            onChange={(t) => update({ team: t || null })}
-            className="w-[110px]"
-          />
-        )}
-        <label className="flex h-7 w-[180px] items-center gap-[7px] rounded-[var(--lg-pill)] border border-line bg-panel px-2.5 text-fg-3">
-          <Search className="size-3.5 shrink-0" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setLimit(PAGE)
-            }}
-            placeholder={entity === 'player' ? 'Player' : 'Team'}
-            aria-label="Search"
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
-          />
-        </label>
-      </div>
-
-      <FilterChips
-        filters={board.filters ?? []}
-        items={filterItems}
-        byId={data.byId}
-        mode={board.mode}
-        onChange={(filters) => update({ filters })}
-      />
 
       {/* The table scrolls inside the page: marked, so Back comes back to the row it was left on. */}
       <div

@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { moveByArrows, rovingIndex } from '@/lib/roving'
 
 /** The stats screens' controls: Geist 12–12.5px, 6–7px radius, hairline borders. */
 
@@ -43,25 +44,31 @@ export function Segmented<V extends string>({
   value,
   options,
   onChange,
-  label
+  label,
+  arrows = false
 }: {
   value: V
   options: { value: V; label: string }[]
   onChange: (value: V) => void
   label: string
+  /** One Tab stop, the arrows choosing (the full leaderboard's Who part). */
+  arrows?: boolean
 }): React.JSX.Element {
+  const anyOn = options.some((o) => o.value === value)
   return (
     <div
       role="radiogroup"
       aria-label={label}
+      onKeyDown={arrows ? moveByArrows : undefined}
       className="flex gap-0.5 rounded-[7px] bg-panel-2 p-0.5"
     >
-      {options.map((o) => (
+      {options.map((o, i) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          tabIndex={arrows ? rovingIndex(o.value === value, i === 0, anyOn) : undefined}
           onClick={() => onChange(o.value)}
           className={cn(
             'h-6 cursor-pointer rounded-[5px] px-2.5 text-[12px] font-medium whitespace-nowrap',
