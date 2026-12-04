@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { onLinkRest, REST_MS, useLinkRest, type LinkRest, type LinkTarget } from '@/lib/linkRest'
+
+const luka: LinkTarget = { kind: 'player', id: '3945274', league: 'nba' }
+
+function Link({ target }: { target: LinkTarget | null }): React.JSX.Element {
+  return (
+    <button type="button" {...useLinkRest(target)}>
+      Luka Dončić
+    </button>
+  )
+}
+
+let heard: LinkRest[] = []
+let stop = (): void => {}
+beforeEach(() => {
+  vi.useFakeTimers()
+  heard = []
+  stop = onLinkRest((r) => heard.push(r))
+})
+afterEach(() => {
+  stop()
+  cleanup()
+  vi.useRealTimers()
+})
+
+const move = (el: HTMLElement, by = 3, pointerType = 'mouse'): void => {
+  fireEvent.pointerMove(el, { movementX: by, movementY: 0, pointerType })
+}
+
+describe('the pointer resting on a link (T1909)', () => {
+  it('rests after REST_MS of the reader’s own move onto it, once, and says when it leaves', () => {
+    render(<Link target={luka} />)
+    const link = screen.getByRole('button')
+    move(link)
+    vi.advanceTimersByTime(REST_MS - 1)
+    expect(heard).toEqual([])
+    move(link)
+    vi.advanceTimersByTime(1)
+    expect(heard).toEqual([{ phase: 'rest', target: luka, element: link }])
+    move(link)
+    vi.advanceTimersByTime(REST_MS * 2)
+    expect(heard).toHaveLength(1)
+    fireEvent.pointerLeave(link)
+    expect(heard.map((r) => r.phase)).toEqual(['rest', 'leave'])
+  })
+
+  it('does nothing on a pass over, a press, a touch, or rows scrolled under a still pointer', () => {
+    render(<Link target={luka} />)
+    const link = screen.getByRole('button')
+    move(link)
+    vi.advanceTimersByTime(REST_MS - 10)
+    fireEvent.pointerLeave(link)
+    vi.advanceTimersByTime(REST_MS)
+    move(link)
+    fireEvent.pointerDown(link)
+    vi.advanceTimersByTime(REST_MS)
+    move(link, 3, 'touch')
+    vi.advanceTimersByTime(REST_MS)
+    // The browser's own move after a scroll carries no movement.
+    move(link, 0)
+    vi.advanceTimersByTime(REST_MS)
+    expect(heard).toEqual([])
+  })
+
+  it('never rests from the keyboard: focus and keys alone', () => {
+    render(<Link target={luka} />)
+    const link = screen.getByRole('button')
+    link.focus()
+    for (const key of ['j', 'k', 'ArrowDown', 'ArrowUp']) fireEvent.keyDown(link, { key })
+    vi.advanceTimersByTime(REST_MS * 3)
+    expect(heard).toEqual([])
+  })
+
+  it('a link with nothing to open does nothing; one whose target changes leaves its old rest', () => {
+    const { rerender } = render(<Link target={null} />)
+    const link = screen.getByRole('button')
+    move(link)
+    vi.advanceTimersByTime(REST_MS)
+    expect(heard).toEqual([])
+    rerender(<Link target={luka} />)
+    move(link)
+    vi.advanceTimersByTime(REST_MS)
+    const other = { ...luka, id: '1966' }
+    rerender(<Link target={other} />)
+    expect(heard.map((r) => [r.phase, r.target.id])).toEqual([
+      ['rest', luka.id],
+      ['leave', luka.id]
+    ])
+  })
+})
