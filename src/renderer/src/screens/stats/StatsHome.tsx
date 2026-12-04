@@ -84,7 +84,8 @@ function LeaderRow({
         />
       )}
       <span className="flex min-w-0 flex-col gap-[3px]">
-        <span className="flex items-baseline gap-2.5">
+        {/* The chip drops under a wide value rather than being cut at the card's edge. */}
+        <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <span
             className={cn(DISPLAY, 'leading-[0.92] text-[var(--lg-accent-figure)]')}
             style={{ fontSize: 'var(--lg-lead-figure)' }}
@@ -92,7 +93,7 @@ function LeaderRow({
             {row.value}
           </span>
           <span
-            className="lg-skew inline-flex h-5 items-center rounded-[var(--lg-pill)] px-2 text-[10.5px] font-bold tracking-[0.04em] whitespace-nowrap"
+            className="lg-skew inline-flex h-5 flex-none items-center rounded-[var(--lg-pill)] px-2 text-[10.5px] font-bold tracking-[0.04em] whitespace-nowrap"
             style={{
               backgroundColor: 'var(--lg-accent)',
               backgroundImage: 'var(--lg-gloss)',

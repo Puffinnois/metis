@@ -70,7 +70,7 @@ function Chip({
         'h-6 rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap',
         onClick ? 'cursor-pointer' : 'cursor-default',
         on
-          ? 'bg-cobalt-soft text-cobalt shadow-[0_0_0_1px_var(--cobalt)]'
+          ? 'bg-cobalt-soft text-fg shadow-[0_0_0_1.5px_var(--cobalt)]'
           : 'text-fg-2 shadow-[0_0_0_1px_var(--line)] hover:text-fg'
       )}
     >

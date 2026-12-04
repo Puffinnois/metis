@@ -12,6 +12,7 @@ import { useAppearance } from '@/lib/appearance'
 import { gameSideThemes, pairOf, type GameSideThemes } from '@/lib/stats/gameTheme'
 import { teamTheme } from '@/lib/teamTheme'
 import { resolveAppearance } from '@shared/appearance'
+import { fitOnGrounds, fitTeamVars, usePageGrounds } from '@/lib/pageGrounds'
 import {
   BOX_HEAD,
   boxQueries,
@@ -131,16 +132,21 @@ export function StatsGames({
   // Each card's edge in its home team's colour, fitted to the page (T1907, the Games board).
   const { stored, system } = useAppearance()
   const applied = resolveAppearance(stored, system)
+  const grounds = usePageGrounds()
   const homeAccent = useMemo(() => {
     const league = currentLeague().id
     const theme = applied.dark ? 'dark' : 'light'
     return new Map(
       (seasonOf(data.seasons, scope.season)?.teams ?? []).map((t) => [
         t.id,
-        teamTheme(pairOf(t), league, theme, applied.intensity).vars['--team']
+        fitOnGrounds(
+          teamTheme(pairOf(t), league, theme, applied.intensity).vars['--team'],
+          grounds,
+          applied.dark
+        )
       ])
     )
-  }, [data.seasons, scope.season, applied.dark, applied.intensity])
+  }, [data.seasons, scope.season, applied.dark, applied.intensity, grounds])
   const rail = favouritesOn ? favouriteRail(day, keptTeams) : day
   const game: StatsGame | null =
     named && named.date === date && rail.some((r) => r.id === named.id)
@@ -386,13 +392,21 @@ function GameBody({
   const seasonTeams = seasonOf(data.seasons, game.season)?.teams ?? []
   const teamOf = (id: string | null): StatsTeam | undefined =>
     id === null ? undefined : seasonTeams.find((t) => t.id === id)
-  const themes = gameSideThemes(
+  const grounds = usePageGrounds()
+  const drawn = gameSideThemes(
     { code: game.home.code, colours: pairOf(teamOf(game.home.id)) },
     { code: game.away.code, colours: pairOf(teamOf(game.away.id)) },
     currentLeague().id,
     applied.dark,
     applied.intensity
   )
+  // The accents are fitted to the neutral page; a league's tint under them is measured here (T1907).
+  const themes: GameSideThemes = {
+    ...drawn,
+    home: fitTeamVars(drawn.home, grounds, applied.dark),
+    away: fitTeamVars(drawn.away, grounds, applied.dark),
+    shared: fitTeamVars(drawn.shared, grounds, applied.dark)
+  }
   const sideVars = (id: string | null): Record<string, string> =>
     id !== null && id === game.home.id ? themes.home : themes.away
   return (
@@ -833,9 +847,7 @@ function HeaderSideCard({
           home ? 'items-end' : 'items-start'
         )}
       >
-        <span className="lg-display text-[13px] leading-none opacity-80">
-          {home ? 'Home' : 'Away'}
-        </span>
+        <span className="lg-display text-[13px] leading-none">{home ? 'Home' : 'Away'}</span>
         <span
           className={cn('flex max-w-full min-w-0 items-center gap-1.5', home && 'flex-row-reverse')}
         >
@@ -863,9 +875,7 @@ function HeaderSideCard({
           <FavouriteMark kind="team" id={s.id} className="[&_svg]:size-4" />
         </span>
         {s.record && (
-          <span className="font-mono text-[11.5px] leading-none opacity-80">
-            {s.record} before this game
-          </span>
+          <span className="font-mono text-[11.5px] leading-none">{s.record} before this game</span>
         )}
         {s.form.length > 0 && (
           <span className="flex gap-[3px]">
@@ -889,7 +899,7 @@ function HeaderSideCard({
           data-score={s.code}
           className={cn(
             'lg-display flex-none text-[92px] leading-[0.8] tabular-nums',
-            s.lost && 'opacity-[0.62]'
+            s.lost && 'opacity-[0.76]'
           )}
         >
           {s.score}

@@ -114,7 +114,7 @@ function StatCell({
         heat === 'n' ? 'bg-panel-2' : HEAT_CELL[heat]
       )}
     >
-      <span className="text-[10px] font-semibold tracking-[0.03em] text-fg-3">{label}</span>
+      <span className="text-[10px] font-semibold tracking-[0.03em] text-fg-2">{label}</span>
       <span
         className={cn(
           'font-mono text-[13px] text-fg tabular-nums',
