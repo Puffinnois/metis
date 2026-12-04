@@ -580,8 +580,8 @@ export function TeamItem({
             size={24}
           />
         }
-        state={game ? (game.played ? 'No box score for this game' : PENDING) : 'No game'}
-        title={game && !game.played ? PENDING_TITLE : undefined}
+        state={game ? (game.played ? NO_BOX : PENDING) : 'No game'}
+        title={game ? (game.played ? NO_BOX_TITLE : PENDING_TITLE) : undefined}
         onOpen={openPage}
         onOpenGame={
           game

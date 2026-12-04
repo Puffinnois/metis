@@ -345,7 +345,8 @@ export function recordAfter(team: string, game: StatsGame, games: readonly Stats
 
 /**
  * The order of a section's rows (D49): players then teams; played, then did not play, then a game not
- * in the data yet, then no game.
+ * in the data yet, then no game. "No box score yet" (`nobox`) sorts with a game not in the data yet:
+ * both are a game the team has that day whose figures the data does not hold, and both show as chips.
  */
 const STATE_ORDER: Record<string, number> = { played: 0, dnp: 1, nobox: 2, pending: 2, nogame: 3 }
 

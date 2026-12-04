@@ -426,9 +426,33 @@ describe('the home’s row of favourites (T1912)', () => {
     rerender(at('built-2'))
     rerender(at('built-3'))
     await act(async () => answer(GAMES))
-    // The answer was built at built-1, older than built-3: read again.
+    // The answer was built at built-1, older than built-3: read again, once.
     await vi.waitFor(() => expect(api.stats.games).toHaveBeenCalledTimes(2))
+    await act(async () => new Promise((r) => setTimeout(r, 50)))
+    expect(api.stats.games).toHaveBeenCalledTimes(2)
     expect(screen.getByRole('article', { name: 'Boston Celtics' })).toBeTruthy()
+  })
+
+  it('tries a read that keeps failing once per new version, then stops', async () => {
+    vi.mocked(api.stats.games).mockRejectedValue(new Error('worker gone'))
+    const list = [fav('team', '10', 'Boston Celtics')]
+    const at = (version: string): React.JSX.Element => (
+      <FavouritesContext.Provider value={provider(list)}>
+        <HomeFavourites league="nba" season={2026} version={version} onOpenPage={vi.fn()} />
+      </FavouritesContext.Provider>
+    )
+    const settle = (): Promise<void> => act(async () => new Promise((r) => setTimeout(r, 50)))
+    const { rerender } = render(at('v1'))
+    expect(await screen.findByText(/could not be read: worker gone/)).toBeTruthy()
+    await settle()
+    expect(api.stats.games).toHaveBeenCalledTimes(1)
+    rerender(at('v2'))
+    await settle()
+    expect(api.stats.games).toHaveBeenCalledTimes(2)
+    rerender(at('v3'))
+    await settle()
+    expect(api.stats.games).toHaveBeenCalledTimes(3)
+    expect(screen.getByText(/could not be read: worker gone/)).toBeTruthy()
   })
 
   it('says none is in the data yet on the latest season before its first game, as its cards look ahead', async () => {
