@@ -325,6 +325,29 @@ Each part was changed by real key presses in that order. The header was driven w
 
 Views saved by the 1.4.1 build (tag v1.4.1, built and run on a throwaway copy of the profile with refresh paused) open in this build, after migrating that `metis.db`, to the same row count and the same first 20 rows: four views, two leagues, players and teams, with a filter, shrunk rates, z-scores and a moment among them.
 
+## The peek card (Stage 19, T1913)
+
+Measured on 2026-12-04 in the built app on the T1902 copy of the four-league profile, at 1280 × 720 in Grey, Vivid, league styles on. The load average was 5.9 at the start of the run, just after a build, and 0.9 at its end (16 cores); a second run for the re-sort and Dark started at 0.5. The pointer is moved onto a name with three moves and then held still. **Rest** is the last move plus `REST_MS` (150 ms, T1909's rule of the pointer held still); **painted** is the card on screen with its figures, read in the frame the drive sees it. The card opens `CARD_AFTER_REST_MS` (150 ms) after the rest by design, so 150 ms of each figure is the card's own wait, and the rest is reading and drawing.
+
+- **Not read ahead:** the first rest on that name in the session. The read-ahead (T1909) starts at that same rest, so it has the card's 150 ms to fetch.
+- **Read ahead:** a second rest on the same name 2.5 s later. Its reads are in the renderer's store under the page's own keys.
+
+| League     | Board |       | Rail |       | Chart list |       | Box score |       |
+| ---------- | ----- | ----- | ---- | ----- | ---------- | ----- | --------- | ----- |
+|            | not   | ahead | not  | ahead | not        | ahead | not       | ahead |
+| NBA        | 269   | 183   | 179  | 193   | 186        | 177   | 182       | 169   |
+| WNBA       | 196   | 177   | 186  | 180   | 176        | 177   | 179       | 169   |
+| NCAA Men   | 255   | 174   | 173  | 176   | 194        | 184   | 180       | 175   |
+| NCAA Women | 270   | 195   | 172  | 172   | 198        | 189   | 176       | 174   |
+
+Milliseconds from the rest to the card painted.
+
+- **Read ahead:** 169 to 195 ms, which is 19 to 45 ms past the card's own wait. That is within the plan's 100 ms. In every case the figures were already there when the card opened ("read 0 ms" after the open).
+- **Not read ahead:** the first card on each league's boards took 196 to 270 ms, the NBA's under the build's load. Elsewhere the read-ahead's 150 ms head start was enough, so the two figures are close.
+- **Totals mode:** the card reads per game. Where the player page was left in totals, the read-ahead fetches the page's own totals pool, not the card's, and the card reads its pool itself. Not measured.
+
+The card never covered its row and stayed inside the window in every case driven. J, K and the arrows through the rail and the full leaderboard (10 keys each, in all four leagues) opened no card. The console logged no errors.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".
