@@ -16,6 +16,7 @@ import { createSessionStore, SessionContext } from '@/lib/stats/session'
 import { sessionFromPlace } from '@/lib/places'
 import { resetUndo, TOAST_MS } from '@/lib/undo'
 import { resetViewLinks } from '@/lib/stats/viewLinks'
+import { keepNothing } from '@/lib/stats/kept'
 import { setLeague, useLeague } from '@/lib/stats/league'
 import { UndoToast } from '@/components/UndoToast'
 import { pushUndo, undoLast, useUndoHandler } from '@/lib/undo'
@@ -172,6 +173,9 @@ const lastPlayerQuery = (): StatsQuery =>
     .at(-1)!
 
 beforeEach(() => {
+  // These tests follow each query the board asks; a step back would be answered from what the
+  // renderer keeps (T1909) and ask nothing. kept.test.ts and the re-reading test cover the keeping.
+  keepNothing()
   vi.mocked(api.stats.status).mockResolvedValue(BUILT)
   vi.mocked(api.stats.catalogue).mockResolvedValue(catalogueFixture())
   vi.mocked(api.stats.seasons).mockResolvedValue(SEASONS)

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/api'
 import { errorMessage } from '@/lib/format'
+import { keepValue, noteBuilt, peekKept, readKept } from '@/lib/stats/kept'
+import { readQuery } from '@/lib/stats/useStats'
 import type { Favourite } from '@shared/favourites'
 import type { LeagueId } from '@shared/leagues'
 import type {
@@ -82,22 +84,14 @@ const merge = (results: StatsResult[]): StatsResult | null =>
     : null
 
 /**
- * Sections read with `keep`, by their key (league, ids, season), so a screen opened again shows what
- * was read at once and reads nothing (D58: what was read is kept for the way back). The last few only.
- * A kept section is read again when the screen's data version is new to it: neither the build time
+ * Sections read with `keep` are kept in the screens' one store (kept.ts), by their ids and season under
+ * the league's build time, so a screen opened again shows what was read at once and reads nothing (D58:
+ * what was read is kept for the way back); a new build time drops them with the rest. A kept section is read again when the screen's data version is new to it: neither the build time
  * its own status read gave, nor the version the screen gave when it was read. So a league switch,
  * whose screen still gives the old league's version for a moment, reads once, not twice. A failed
  * read is tried again when the version changes (a refresh). Whether to read is judged again after
  * every answer, so versions that changed while a read was under way are not missed.
  */
-const kept = new Map<string, SectionData>()
-const KEEP = 8
-
-/** Empties the kept sections: for tests. */
-export function forgetKeptSections(): void {
-  kept.clear()
-}
-
 export function useFavouritesSection(
   league: LeagueId,
   favourites: readonly Favourite[],
@@ -119,7 +113,12 @@ export function useFavouritesSection(
   )
   const base = `${league}|${players.join(',')}|${teams.join(',')}|${seasonWanted ?? ''}`
   const key = keep ? base : `${base}|${version}`
-  const current = held && held.key === key ? held.data : keep ? kept.get(key) : undefined
+  const current =
+    held && held.key === key
+      ? held.data
+      : keep
+        ? peekKept<SectionData>(league, version, `favourites|${base}`)
+        : undefined
   const stale =
     current !== undefined &&
     version !== null &&
@@ -135,9 +134,12 @@ export function useFavouritesSection(
       try {
         const [status, seasons, catalogue] = await Promise.all([
           api.stats.status(league),
-          api.stats.seasons(league),
-          api.stats.catalogue(league)
+          readKept(league, version, 'seasons', () => api.stats.seasons(league)),
+          readKept(league, version, 'catalogue', () => api.stats.catalogue(league))
         ])
+        // The build time its own status read gives is the league's latest: what was kept under an
+        // older one goes (T1909).
+        noteBuilt(league, status.builtAt ?? null)
         const season = seasons.find((x) => x.season === seasonWanted) ?? seasons[0] ?? null
         if (!season) {
           if (alive)
@@ -153,7 +155,12 @@ export function useFavouritesSection(
             })
           return
         }
-        const games = await api.stats.games(league, season.season)
+        const games = await readKept(
+          league,
+          version,
+          `seasonGames|${version}|${season.season}`,
+          () => api.stats.games(league, season.season)
+        )
         const byGame = new Map(games.map((g) => [g.id, g]))
         const types = [...new Set(games.filter(counts).map((g) => g.type))] as GameType[]
         const known = new Set(catalogue.map((m) => m.id))
@@ -166,8 +173,8 @@ export function useFavouritesSection(
           withOut
         )
         const [p, t] = await Promise.all([
-          Promise.all(q.players.map((x) => api.stats.query(league, x))),
-          Promise.all(q.teams.map((x) => api.stats.query(league, x)))
+          Promise.all(q.players.map((x) => readQuery(league, version, x))),
+          Promise.all(q.teams.map((x) => readQuery(league, version, x)))
         ])
         const playerLogs = gameLines(merge(p), byGame, 'player')
         const teamLogs = gameLines(merge(t), byGame, 'team')
@@ -189,11 +196,7 @@ export function useFavouritesSection(
           builtAt: status.builtAt ?? null,
           asked: version
         }
-        if (keep) {
-          kept.delete(key)
-          kept.set(key, data)
-          if (kept.size > KEEP) kept.delete(kept.keys().next().value!)
-        }
+        if (keep) keepValue(league, status.builtAt ?? null, `favourites|${base}`, data)
         setHeld({ key, data })
       } catch (err) {
         if (alive) {

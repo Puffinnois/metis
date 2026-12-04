@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { api } from '@/lib/api'
 import { HomeFavourites, READ_MAX } from '@/components/stats/HomeFavourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
-import { forgetKeptSections } from '@/lib/stats/favouritesSection'
+import { forgetKept } from '@/lib/stats/kept'
 import { emptyFavourites, type Favourite } from '@shared/favourites'
 import type { StatsGame, StatsResult, StatsSeason } from '@shared/stats/types'
 
@@ -175,7 +175,7 @@ afterEach(() => {
   // jsdom lays nothing out: its width is 0, which shows every card read.
   widthOf(0)
   vi.clearAllMocks()
-  forgetKeptSections()
+  forgetKept()
 })
 
 describe('the home’s row of favourites (T1912)', () => {
@@ -214,6 +214,11 @@ describe('the home’s row of favourites (T1912)', () => {
   })
 
   it('shows what it read at once when the home opens again, and reads nothing', async () => {
+    // What was read is kept under the build time of the tables it was read from (T1909).
+    vi.mocked(api.stats.status).mockResolvedValue({
+      through: { date: '2025-11-02' },
+      builtAt: 'v1'
+    } as never)
     const list = [fav('team', '10', 'Boston Celtics')]
     draw(list)
     await screen.findByRole('article', { name: 'Boston Celtics' })
