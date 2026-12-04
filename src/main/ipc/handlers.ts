@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Db } from '@main/db/connection'
 import { readAppearance, writeAppearance } from '@main/db/repos/appearance'
+import { readPlaces, writePlace } from '@main/db/repos/places'
 import { deleteStatsView, listStatsViews, saveStatsView } from '@main/db/repos/statsViews'
 import { readFavourites, starFavourite, unstarFavourite, type PairedIds } from '@main/favourites'
 import type { LeagueControl } from '@main/stats/leagueControl'
@@ -104,6 +105,19 @@ export function registerIpcHandlers(ctx: AppContext): void {
   })
   ipcMain.handle(IPC.appearanceSet, (_e, patch: unknown): StoredAppearance =>
     writeAppearance(ctx.db, cleanPatch(patch))
+  )
+  // Where each league was left (D59): read synchronously, once, as the page starts. A read that fails
+  // answers no place, so every league starts as it would on a first run.
+  ipcMain.on(IPC.placesInitial, (e) => {
+    try {
+      e.returnValue = readPlaces(ctx.db)
+    } catch (err) {
+      console.error('places: metis.db could not be read', err)
+      e.returnValue = {}
+    }
+  })
+  ipcMain.handle(IPC.placesKeep, (_e, league: unknown, place: unknown): void =>
+    writePlace(ctx.db, league, place)
   )
   // Every stats call names its league first; the renderer holds the current league in one place.
   ipcMain.handle(IPC.statsStatus, (_e, league: LeagueId): Promise<StatsStatus> =>

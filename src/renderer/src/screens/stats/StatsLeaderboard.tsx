@@ -476,7 +476,9 @@ export function StatsLeaderboard({
         onChange={(filters) => update({ filters })}
       />
 
+      {/* The table scrolls inside the page: marked, so Back comes back to the row it was left on. */}
       <div
+        data-keep-scroll="board"
         className={cn(
           'relative min-h-0 flex-1 overflow-auto rounded-[8px] border border-line bg-panel transition-opacity duration-150',
           loading && result && 'opacity-60'

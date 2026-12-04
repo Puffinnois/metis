@@ -1,5 +1,7 @@
 import { DevChip } from '@/components/dev/DevChip'
-import { BackButton, Mark, VersionTag } from '@/components/edition'
+import { Mark, VersionTag } from '@/components/edition'
+import { HistoryButtons, type HistoryControls } from '@/components/stats/HistoryButtons'
+import type { TrailFrom } from '@/components/stats/Trail'
 import { SettingsButton } from '@/components/settings/SettingsDialog'
 import { LeagueMenu } from '@/components/stats/LeagueMenu'
 import { UpdatePill } from '@/components/UpdatePill'
@@ -10,15 +12,20 @@ import { cn } from '@/lib/utils'
 import type { StatsStatus } from '@shared/stats/types'
 import type { UpdateState } from '@shared/types'
 
+/** The history as the shell shows it (D59, T1914): Back and its list, Forward, and the trail. */
+export interface ShellHistory extends HistoryControls {
+  /** Where the page on screen was reached from; null for a screen opened from the nav. */
+  from: TrailFrom | null
+}
+
 interface StatsNavProps {
   current: StatsScreen
   onNavigate: (screen: StatsScreen) => void
   status: StatsStatus | null
   update: UpdateState
   version: string | null
-  /** Back to the page before; off when there is none. */
-  canGoBack?: boolean
-  onBack?: () => void
+  /** Back, Forward and Back's list; both greyed out without a history (a screen rendered alone). */
+  history?: ShellHistory
   onOpenUpdate: () => void
   onToggleTheme: () => void
   /** A page of any league: the league menu's move to the same player in the paired league. */
@@ -26,18 +33,19 @@ interface StatsNavProps {
 }
 
 /**
- * The nav (D58, T1905): 52px; the back arrow, the mark, "Metis" in the league's display type, the
+ * The nav (D58, T1905): 52px; the back and forward arrows (T1914), the mark, "Metis" in the league's display type, the
  * version and the league menu; the screens, the one on show underlined in the league's accent; the
  * status line (it opens the Data panel), the update pill, the theme and Settings.
  */
+const noop = (): void => undefined
+
 export function StatsNav({
   current,
   onNavigate,
   status,
   update,
   version,
-  canGoBack = false,
-  onBack,
+  history,
   onOpenUpdate,
   onToggleTheme,
   onOpenPage
@@ -49,7 +57,16 @@ export function StatsNav({
       style={{ borderBottom: 'var(--lg-rule) solid var(--line)' }}
     >
       <div className="flex shrink-0 items-center gap-2">
-        <BackButton enabled={canGoBack} onBack={onBack} />
+        <HistoryButtons
+          canGoBack={history?.canGoBack ?? false}
+          canGoForward={history?.canGoForward ?? false}
+          onBack={history?.onBack ?? noop}
+          onForward={history?.onForward ?? noop}
+          list={history?.list ?? []}
+          onGo={history?.onGo ?? noop}
+          backTo={history?.backTo}
+          forwardTo={history?.forwardTo}
+        />
         <Mark />
         <span className="lg-display text-[16px] leading-none">Metis</span>
         {/* At the narrowest windows the version gives way, so every screen's name stays in view. */}

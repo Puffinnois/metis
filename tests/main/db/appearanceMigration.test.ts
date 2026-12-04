@@ -11,7 +11,7 @@ describe('the appearance in metis.db (D58)', () => {
     const db = openDatabase(':memory:')
     expect(migrate(db, migrations.slice(0, 4))).toBe(4)
     setSetting(db, 'pictures', 'off')
-    expect(migrate(db)).toBe(6)
+    expect(migrate(db)).toBe(7)
     expect(readAppearance(db)).toEqual(NOTHING_CHOSEN)
     expect(getSetting(db, 'pictures')).toBe('off')
     const rows = db.prepare('SELECT count(*) AS n FROM appearance').get() as { n: number }
@@ -43,7 +43,7 @@ describe('the appearance in metis.db (D58)', () => {
     expect(migrate(db, migrations.slice(0, 5))).toBe(5)
     expect(() => db.prepare("UPDATE appearance SET theme = 'grey'").run()).toThrow()
     writeAppearance(db, { theme: 'dark', intensity: 'subtle', shine: false, leagueStyles: false })
-    expect(migrate(db)).toBe(6)
+    expect(migrate(db)).toBe(7)
     expect(readAppearance(db)).toEqual({
       theme: 'dark',
       intensity: 'subtle',

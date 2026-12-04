@@ -31,6 +31,7 @@ import { statusTag } from '@/lib/stats/availability'
 import { ScopeBar } from '@/components/stats/ScopeBar'
 import { StatSection, StatSections } from '@/components/stats/StatLines'
 import { useNoteContext } from '@/lib/dev/noteContext'
+import { usePageTitle } from '@/lib/pageTitle'
 import {
   dashboardModes,
   sectionMetrics,
@@ -340,6 +341,8 @@ export function StatsPlayer({
     onTab('overview')
     setSeekStrip((n) => n + 1)
   }
+  // The history's trail and list name the page by the player (T1914).
+  usePageTitle(`player:${player}`, info?.name ?? null)
   useNoteContext('player', {
     label: info?.name ?? player,
     data: { id: player, name: info?.name ?? null, position, tab }
@@ -388,7 +391,11 @@ export function StatsPlayer({
         more={more}
         elsewhere={elsewhere}
       />
-      <div className="min-w-0 flex-1 overflow-auto [scrollbar-width:thin]">
+      {/* The page scrolls here, beside the rail: marked, so Back comes back to where it was left. */}
+      <div
+        data-keep-scroll="player"
+        className="min-w-0 flex-1 overflow-auto [scrollbar-width:thin]"
+      >
         {infoError || self.error ? (
           <Loading error={infoError ?? self.error} />
         ) : !info && !infoLoading ? (

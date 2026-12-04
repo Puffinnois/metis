@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DevTools } from '@/components/dev/DevTools'
 import { PicturesProvider } from '@/components/pictures/PicturesProvider'
 import { UpdateDialog } from '@/components/UpdateDialog'
 import { api } from '@/lib/api'
-import { isBackGesture, useBackStack, type NavLocation } from '@/lib/navHistory'
+import { backList, cameFrom, historyGesture, useHistory, type NavLocation } from '@/lib/navHistory'
+import { placeWords, seasonTag } from '@/lib/pageLabel'
+import { storeAtLaunch } from '@/lib/places'
 import { currentLeague, setLeague, useLeague } from '@/lib/stats/league'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
-import { createSessionStore, SessionContext } from '@/lib/stats/session'
+import { SessionContext } from '@/lib/stats/session'
 import { toggledTheme, useAppearance } from '@/lib/appearance'
 import { useUpdateState } from '@/lib/useUpdateState'
 import { FavouritesProvider } from '@/screens/stats/FavouritesProvider'
 import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
+import type { ShellHistory } from '@/components/stats/StatsNav'
+import { leagueOf } from '@shared/leagues'
 import type { NoteContext } from '@shared/devNotes'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
@@ -33,8 +37,9 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void api.leagues.onScreen(league.id).catch(() => undefined)
   }, [league.id])
-  // Each league's session, kept here above the shell for when the league is back on screen.
-  const [sessions] = useState(createSessionStore)
+  // Each league's session, kept here above the shell for when the league is back on screen; at launch,
+  // each league starts where it was left (D59, T1914), read before the first render.
+  const [sessions] = useState(() => storeAtLaunch(api.places.initial(), currentLeague().id))
   const [focus, setFocus] = useState<StatsFocus | null>(null)
   const nonce = useRef(0)
   const open = useCallback((location: NavLocation) => {
@@ -58,37 +63,47 @@ export default function App(): React.JSX.Element {
     [open]
   )
 
+  const history = useHistory()
+  const { go, via, report, scroll } = history
+  // A switch made by a page or the history is a move; one made from the league menu is the nav's,
+  // so its page has no trail. Noted as the league changes, before the new shell reports its page.
+  const [seen, setSeen] = useState({ league: league.id, moving: false })
+  if (seen.league !== league.id) {
+    if (!seen.moving) via('nav')
+    setSeen({ league: league.id, moving: false })
+  }
+
   // A page of any league: the league switches first, so its player, team or game is that league's
-  // (D35). Back uses it, and so does a career strip's row of the other league (T1304.3).
+  // (D35). The history uses it, and so does a career strip's row of the other league (T1304.3).
   const openPage = useCallback(
     (to: NavLocation) => {
-      if (to.league !== currentLeague().id) setLeague(to.league)
+      if (to.league !== currentLeague().id) {
+        setSeen((was) => ({ ...was, moving: true }))
+        setLeague(to.league)
+      }
       open(to)
     },
     [open]
   )
-
-  const history = useBackStack()
-  const { back, leave } = history
-  const goBack = useCallback(() => {
-    const to = back()
-    if (to) openPage(to)
-  }, [back, openPage])
-  // A page opened from another: the strip's rows, the league menu's move, the search's rows. One in
-  // another season or league leaves the page on screen as it was, its scope kept for Back (T1304.5).
-  const openMove = useCallback(
-    (to: NavLocation) => {
-      if (to.season !== undefined || to.league !== currentLeague().id) leave()
-      openPage(to)
+  // Back, Forward and a page from Back's list: the page as it was left.
+  const goToEntry = useCallback(
+    (index: number) => {
+      const to = go(index)
+      if (to) openPage(to)
     },
-    [leave, openPage]
+    [go, openPage]
   )
+  const at = history.history.index
+  const goBack = useCallback(() => goToEntry(at - 1), [goToEntry, at])
+  const goForward = useCallback(() => goToEntry(at + 1), [goToEntry, at])
 
   useEffect(() => {
     const onGesture = (e: KeyboardEvent | MouseEvent): void => {
-      if (!isBackGesture(e)) return
+      const which = historyGesture(e)
+      if (!which) return
       e.preventDefault()
-      goBack()
+      if (which === 'back') goBack()
+      else goForward()
     }
     window.addEventListener('keydown', onGesture)
     window.addEventListener('mouseup', onGesture)
@@ -96,7 +111,29 @@ export default function App(): React.JSX.Element {
       window.removeEventListener('keydown', onGesture)
       window.removeEventListener('mouseup', onGesture)
     }
-  }, [goBack])
+  }, [goBack, goForward])
+
+  const shell = useMemo<ShellHistory>(() => {
+    const from = cameFrom(history.history)
+    return {
+      canGoBack: history.canGoBack,
+      canGoForward: history.canGoForward,
+      onBack: goBack,
+      onForward: goForward,
+      onGo: goToEntry,
+      list: backList(history.history).map(({ index, entry }) => ({
+        index,
+        league: entry.league,
+        leagueName: leagueOf(entry.league).name,
+        title: entry.title ?? 'A page',
+        season: seasonTag(entry)
+      })),
+      backTo: history.history.entries[history.history.index - 1]?.title ?? null,
+      forwardTo: history.history.entries[history.history.index + 1]?.title ?? null,
+      from: from ? { words: placeWords(from.entry), onGo: () => goToEntry(from.index) } : null
+    }
+  }, [history.history, history.canGoBack, history.canGoForward, goBack, goForward, goToEntry])
+  const navVia = useCallback(() => via('nav'), [via])
 
   useEffect(() => {
     void api.app
@@ -118,10 +155,11 @@ export default function App(): React.JSX.Element {
               version={version}
               onOpenUpdate={() => setUpdateOpen(true)}
               onToggleTheme={toggleTheme}
-              onLocation={history.report}
-              canGoBack={history.canGoBack}
-              onBack={goBack}
-              onOpenPage={openMove}
+              onLocation={report}
+              history={shell}
+              onNavVia={navVia}
+              onScrolled={scroll}
+              onOpenPage={openPage}
             />
           </FavouritesProvider>
         </SessionContext.Provider>

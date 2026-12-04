@@ -72,12 +72,21 @@ export interface SessionStore {
    * another league's section and Back find the page on the day it was left. Null: the latest.
    */
   favouritesDay?: string | null
+  /**
+   * The leagues that started this launch where they were left (D59): each is checked once its seasons
+   * are read, and goes to its home if the place can no longer be shown.
+   */
+  restored: Set<LeagueId>
+  /** Told when a screen's own state changes (the leaderboard's board), so the shell can keep it. */
+  listeners: Set<(key: string) => void>
 }
 
 export const createSessionStore = (): SessionStore => ({
   sessions: new Map(),
   screen: 'home',
-  onScreen: new Map()
+  onScreen: new Map(),
+  restored: new Set(),
+  listeners: new Set()
 })
 
 export const SessionContext = createContext<SessionStore | null>(null)
@@ -132,7 +141,7 @@ export function locationOf(
   }
 }
 
-const onScreenKey = (screen: StatsScreen, league: LeagueId, name: string): string =>
+export const onScreenKey = (screen: StatsScreen, league: LeagueId, name: string): string =>
   `${screen}|${league}|${name}`
 
 /**
@@ -163,7 +172,10 @@ export function useScreenState<T>(
     store?.onScreen.has(key) ? (store.onScreen.get(key) as T) : initial
   )
   useEffect(() => {
-    store?.onScreen.set(key, value)
+    if (!store) return
+    const was = store.onScreen.get(key)
+    store.onScreen.set(key, value)
+    if (was !== value) for (const heard of store.listeners) heard(key)
   }, [store, key, value])
   return [value, setValue]
 }

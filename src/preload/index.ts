@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type Api } from '@shared/ipc'
 import { appearanceAtStart, appearanceKept } from './appearance'
+import { placesAtStart } from './places'
 import type { LeagueId } from '@shared/leagues'
 import type { PicturesState } from '@shared/pictures'
 import type { UpdateState } from '@shared/types'
@@ -8,6 +9,8 @@ import type { UpdateState } from '@shared/types'
 // Before the page's own scripts: the root's marks are set as <html> is made, so the first paint
 // already has the user's appearance (D58).
 const startingAppearance = appearanceAtStart()
+// Where each league was left (D59), read once as the page starts so the first screen is that place.
+const startingPlaces = placesAtStart()
 
 const api: Api = {
   update: {
@@ -41,6 +44,10 @@ const api: Api = {
     initial: () => startingAppearance,
     kept: () => appearanceKept(),
     set: (patch) => ipcRenderer.invoke(IPC.appearanceSet, patch)
+  },
+  places: {
+    initial: () => startingPlaces,
+    keep: (league, place) => ipcRenderer.invoke(IPC.placesKeep, league, place)
   },
   dev: {
     mode: () => ipcRenderer.invoke(IPC.devMode),
