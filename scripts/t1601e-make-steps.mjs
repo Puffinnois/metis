@@ -26,8 +26,8 @@ window.page = () => ({ day: day(), sections: [...document.querySelectorAll('sect
 window.step = async (by) => { const b = document.querySelector(by < 0 ? 'button[title^="The day before"]' : 'button[title^="The day after"]'); if (!b || b.disabled) return null; b.click(); await sleep(400); await until(settled, 20000); await sleep(300); return day() };
 window.cellTitles = (name) => { const r = [...document.querySelectorAll('[role=row][data-state=played]')].find((x) => x.innerText.includes(name)); return r ? [...r.querySelectorAll('[role=cell]')].map((c) => ({ text: c.textContent.trim(), heat: c.dataset.heat ?? null, title: c.title })) : null };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
-window.themeNow = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-window.toTheme = async (want) => { if (themeNow() !== want) document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800); return themeNow() };
+window.themeNow = () => document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+window.toTheme = async (want) => { for (let i = 0; i < 3 && themeNow() !== want; i++) { document.querySelector('button[aria-label="Switch theme"]').click(); await sleep(800) } return themeNow() };
 'helpers ready'`
 
 const ev = (js) => ({ eval: js })

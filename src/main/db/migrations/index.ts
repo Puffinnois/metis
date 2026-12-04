@@ -3,6 +3,7 @@ import statsViewsSql from './002_stats_views.sql?raw'
 import leaguesSql from './003_leagues.sql?raw'
 import favouritesSql from './004_favourites.sql?raw'
 import appearanceSql from './005_appearance.sql?raw'
+import greyThemeSql from './006_grey_theme.sql?raw'
 
 export interface Migration {
   version: number
@@ -20,5 +21,6 @@ export const migrations: Migration[] = [
   { version: 2, name: 'stats_views', sql: statsViewsSql },
   { version: 3, name: 'leagues', sql: leaguesSql },
   { version: 4, name: 'favourites', sql: favouritesSql },
-  { version: 5, name: 'appearance', sql: appearanceSql }
+  { version: 5, name: 'appearance', sql: appearanceSql },
+  { version: 6, name: 'grey_theme', sql: greyThemeSql }
 ]

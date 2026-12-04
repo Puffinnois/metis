@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Dialog as DialogPrimitive, RadioGroup } from 'radix-ui'
 import { api } from '@/lib/api'
 import {
@@ -22,6 +22,7 @@ import { LEAGUE_COLOURS } from '@shared/leagues'
 
 const LABEL: Record<string, string> = {
   light: 'Light',
+  grey: 'Grey',
   dark: 'Dark',
   system: 'System',
   subtle: 'Subtle',
@@ -35,6 +36,8 @@ const LABEL: Record<string, string> = {
 const THEME_ICON: Record<string, string> = {
   light:
     'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z',
+  // Grey: a disc split down the middle, as the canvas drew it.
+  grey: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 3v18',
   dark: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   system: 'M3 5h18v11H3zM8 20h8M12 16v4'
 }
@@ -81,7 +84,9 @@ export function SettingsButton({ onOpenData }: { onOpenData: () => void }): Reac
 
 /**
  * A row of options as one radio group (Radix): one Tab stop, the arrow keys move and choose, the
- * checked option announced.
+ * checked option announced. Radix answers only a change of value, but an option never chosen shows
+ * its default checked, so a click (or Space) on the checked option writes it too: that is how the
+ * default is pinned.
  */
 function Segmented<T extends string>({
   label,
@@ -108,6 +113,9 @@ function Segmented<T extends string>({
         <RadioGroup.Item
           key={o}
           value={o}
+          onClick={() => {
+            if (o === value) onPick(o)
+          }}
           className="flex h-[30px] cursor-pointer items-center gap-[7px] rounded-[7px] px-3.5 font-medium text-fg-2 outline-offset-1 hover:text-fg data-[state=checked]:bg-panel data-[state=checked]:text-fg data-[state=checked]:shadow-[0_1px_2px_var(--shadow-c),0_0_0_1px_var(--line)]"
         >
           {icons && (
@@ -312,7 +320,14 @@ export function SettingsDialog({
   /** The control that opens it, which takes the focus back when it closes. */
   trigger?: React.ReactNode
 }): React.JSX.Element {
-  const { stored, system, set, notSaved } = useAppearance()
+  const { stored, system, set, notSaved, dismissNotSaved } = useAppearance()
+  // A "Not saved" line belongs to the visit it happened in: closed by Esc, the cross or the Data
+  // link (which closes it from outside), the dialog opens again without it.
+  useEffect(() => {
+    // Opened or closed, the dialog starts clear: a failure heard while it was shut (a save after
+    // Esc, the nav's toggle) is not news on the next opening; one while it is open still shows.
+    dismissNotSaved()
+  }, [open, dismissNotSaved])
   const pictures = usePictures()
   const applied = resolveAppearance(stored, system)
   const motion = effectiveMotion(stored, system)
@@ -377,7 +392,7 @@ export function SettingsDialog({
               <Segmented
                 label="Theme"
                 options={THEME_CHOICES}
-                value={stored.theme ?? (applied.dark ? 'dark' : 'light')}
+                value={stored.theme ?? applied.theme}
                 onPick={(theme) => set({ theme })}
                 icons={THEME_ICON}
               />
@@ -401,6 +416,10 @@ export function SettingsDialog({
                     <RadioGroup.Item
                       key={k}
                       value={k}
+                      // As in `Segmented`: a click on the shown option writes it.
+                      onClick={() => {
+                        if (on) set({ intensity: k })
+                      }}
                       className={cn(
                         'flex cursor-pointer flex-col gap-2 rounded-[12px] bg-panel px-1.5 pt-1.5 pb-2.5 text-left',
                         on ? 'shadow-[0_0_0_2px_var(--cobalt)]' : 'shadow-[0_0_0_1px_var(--line)]'

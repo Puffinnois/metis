@@ -69,13 +69,13 @@
     "shot": "t1302b-04-data-panel"
   },
   {
-    "eval": "(async () => { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await sleep(800); await nav('Players'); await sleep(1500); return document.documentElement.classList.contains('dark') && collegeReads('NCAA Women').ok ? 'dark, NCAA Women players' : 'MISMATCH ' + mainText().slice(0, 120) })()"
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'dark'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; await sleep(800); await nav('Players'); await sleep(1500); return document.documentElement.classList.contains('dark') && collegeReads('NCAA Women').ok ? 'dark, NCAA Women players' : 'MISMATCH ' + mainText().slice(0, 120) })()"
   },
   {
     "shot": "t1302b-05-ncaaw-players-dark"
   },
   {
-    "eval": "(async () => { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await sleep(500); const n = await switchTo('NBA'); const d = await window.api.leagues.downloads(); return check('back on the NBA, nothing downloaded for either college league, no file made', n === 'NBA' && d.leagues.filter((l) => l.league.startsWith('ncaa')).every((l) => !l.on && !l.hasFile), d.leagues.map((l) => [l.league, l.on, l.hasFile])) })()"
+    "eval": "(async () => { for (let i = 0; i < 3 && (document.documentElement.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light')) !== 'light'; i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await new Promise((r) => setTimeout(r, 300)) }; await sleep(500); const n = await switchTo('NBA'); const d = await window.api.leagues.downloads(); return check('back on the NBA, nothing downloaded for either college league, no file made', n === 'NBA' && d.leagues.filter((l) => l.league.startsWith('ncaa')).every((l) => !l.on && !l.hasFile), d.leagues.map((l) => [l.league, l.on, l.hasFile])) })()"
   },
   {
     "shot": "t1302b-06-nba-back"

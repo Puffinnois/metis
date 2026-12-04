@@ -1,5 +1,5 @@
 import { LEAGUE_COLOURS, type LeagueId } from '@shared/leagues'
-import type { Theme } from './theme'
+import { THEMES, type Theme } from './theme'
 
 /**
  * Team and league theming (D56): two published colours, the theme and the colour intensity in, a
@@ -12,7 +12,7 @@ import type { Theme } from './theme'
  * The rules, each measured on every team of a real load (`docs/reference/what-was-measured.md`):
  *
  * - **Accent** (`--team`, bars, rules, chips): the primary, its oklab lightness raised on the dark
- *   theme or lowered on the light one, hue and chroma kept, by the least step that reaches 3:1
+ *   theme or lowered on the light and grey ones, hue and chroma kept, by the least step that reaches 3:1
  *   (WCAG's figure for a graphic) against every surface it can sit on.
  * - **Ink** (`--team-ink`): the same, to 4.5:1, for a heading or a figure set in the team's colour.
  *   Body text is never set in a team colour.
@@ -78,6 +78,17 @@ export const GROUNDS: Record<Theme, Ground> = {
     fg2: [0.42, 0.014, 255],
     fg3: [0.54, 0.014, 255]
   },
+  // T1911: a light theme on a light grey ground, the panel a step lighter and the second panel an
+  // inset between the two; its surfaces sit lower than Light's, so its inks are a little deeper.
+  grey: {
+    paper: [0.9, 0.003, 248],
+    panel: [0.946, 0.002, 248],
+    panel2: [0.915, 0.003, 248],
+    line: [0.82, 0.005, 258],
+    fg: [0.189, 0.012, 254],
+    fg2: [0.4, 0.013, 257],
+    fg3: [0.47, 0.014, 260]
+  },
   dark: {
     paper: [0.165, 0.008, 255],
     panel: [0.19, 0.009, 255],
@@ -101,10 +112,12 @@ export interface Tint {
 }
 const NO_TINT: Tint = { paper: 0, panel: 0, panel2: 0, line: 0 }
 export const TINTS: Record<Intensity, Record<Theme, Tint>> = {
-  subtle: { light: NO_TINT, dark: NO_TINT },
-  vivid: { light: NO_TINT, dark: NO_TINT },
+  subtle: { light: NO_TINT, grey: NO_TINT, dark: NO_TINT },
+  vivid: { light: NO_TINT, grey: NO_TINT, dark: NO_TINT },
   immersive: {
     light: { paper: 60, panel: 40, panel2: 60, line: 60 },
+    // Grey is a light theme and takes Light's tints (`main.css` keys them on the absence of `dark`).
+    grey: { paper: 60, panel: 40, panel2: 60, line: 60 },
     dark: { paper: 50, panel: 50, panel2: 50, line: 50 }
   }
 }
@@ -485,14 +498,17 @@ export interface GameColours {
   home: ColourPair
   away: ColourPair
   rule: ClashRule
-  /** The least distance between the two primaries' accents over both themes. */
+  /** The least distance between the two primaries' accents over the three themes. */
   distance: number
 }
 
-/** The accents' least distance over both themes: a pair close on either is close (black and navy on dark). */
+/**
+ * The accents' least distance over the three themes: a pair close on any is close (black and navy on
+ * dark; on grey a yellow deepens further than on light, toward an orange or a brown).
+ */
 export function accentDistance(a: ColourPair, b: ColourPair, league: LeagueId): number {
   return Math.min(
-    ...(['light', 'dark'] as const).map((t) =>
+    ...THEMES.map((t) =>
       distance(teamTheme(a, league, t, 'subtle').accent, teamTheme(b, league, t, 'subtle').accent)
     )
   )

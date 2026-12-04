@@ -7,23 +7,28 @@
  * | Mark                 | Values                       | Default                                   |
  * | -------------------- | ---------------------------- | ----------------------------------------- |
  * | class `dark`         | present or absent            | absent (light), as in 1.4                 |
+ * | `data-theme`         | `light` `grey` `dark`        | `light`, always set                       |
  * | `data-intensity`     | `subtle` `vivid` `immersive` | `vivid`, always set                       |
  * | `data-shine`         | `on` `off`                   | `on`, always set                          |
  * | `data-motion`        | `full` `reduced` `off`       | absent until chosen: the system's setting |
  * | `data-league-styles` | `on` `off`                   | `on`, always set                          |
  *
- * `dark` follows the system's colour scheme while the theme is `system`. `data-motion` stays absent
- * until motion is chosen, so `main.css`'s `prefers-reduced-motion` rule applies until then.
+ * Only Dark has the class `dark`: Grey is a light theme, so `dark:` variants and `.dark` rules stay
+ * off in it and its own rules key on `[data-theme='grey']`. While the theme is `system`, the
+ * system's colour scheme chooses Light or Dark (never Grey). `data-motion` stays absent until motion
+ * is chosen, so `main.css`'s `prefers-reduced-motion` rule applies until then.
  */
 import { createContext, useContext } from 'react'
 import {
   rootAttributes,
+  THEMES,
   type AppearancePatch,
   type AppliedAppearance,
   type IntensityChoice,
   type MotionChoice,
   type StoredAppearance,
-  type SystemPrefs
+  type SystemPrefs,
+  type Theme
 } from '@shared/appearance'
 
 // The resolution itself is shared with the preload, which sets the root before the first paint.
@@ -44,11 +49,18 @@ export {
   type SystemPrefs
 } from '@shared/appearance'
 
+/** The theme drawn, read from the root's marks: Grey has no `dark` class, so the class alone says light. */
+export function themeOnScreen(root: HTMLElement = document.documentElement): Theme {
+  const named = root.dataset.theme
+  if ((THEMES as readonly string[]).includes(named ?? '')) return named as Theme
+  return root.classList.contains('dark') ? 'dark' : 'light'
+}
+
 export function applyToRoot(
   a: AppliedAppearance,
   root: HTMLElement = document.documentElement
 ): void {
-  root.classList.toggle('dark', a.dark)
+  root.classList.toggle('dark', a.theme === 'dark')
   for (const [name, value] of Object.entries(rootAttributes(a))) {
     if (value === null) root.removeAttribute(name)
     else root.setAttribute(name, value)
@@ -58,7 +70,7 @@ export function applyToRoot(
 export function themeNote(stored: StoredAppearance, system: SystemPrefs): string {
   return stored.theme === 'system'
     ? `Following your system: ${system.dark ? 'dark' : 'light'} now.`
-    : 'Light and dark are both complete.'
+    : 'Light, grey and dark are all complete.'
 }
 
 export function motionNote(stored: StoredAppearance): string {
@@ -98,6 +110,8 @@ export interface AppearanceState {
   set(patch: AppearancePatch): void
   /** The last change that could not be kept, as the dialog says it ("Not saved: …"); null after one is. */
   notSaved: string | null
+  /** Clears the "Not saved" line: the dialog does when it closes, so it does not greet the next open. */
+  dismissNotSaved(): void
 }
 
 /**
@@ -121,7 +135,8 @@ export const AppearanceContext = createContext<AppearanceState>({
   stored: { theme: null, intensity: null, shine: null, motion: null, leagueStyles: null },
   system: { dark: false, reducedMotion: false },
   set: () => undefined,
-  notSaved: null
+  notSaved: null,
+  dismissNotSaved: () => undefined
 })
 
 export function useAppearance(): AppearanceState {

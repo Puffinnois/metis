@@ -33,10 +33,14 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function open(onOpenData = vi.fn()): ReturnType<typeof vi.fn> {
+function open(
+  onOpenData = vi.fn(),
+  initial: StoredAppearance = NOTHING_CHOSEN,
+  keptAtStart?: () => Promise<StoredAppearance>
+): ReturnType<typeof vi.fn> {
   render(
     <PicturesContext.Provider value={{ on: true, available: true }}>
-      <AppearanceProvider initial={NOTHING_CHOSEN}>
+      <AppearanceProvider initial={initial} keptAtStart={keptAtStart}>
         <SettingsButton onOpenData={onOpenData} />
       </AppearanceProvider>
     </PicturesContext.Provider>
@@ -122,6 +126,86 @@ describe('the Settings dialog (D58)', () => {
     expect(root().getAttribute('data-intensity')).toBe('immersive')
   })
 
+  it('writes the option shown checked when it is clicked, so a default can be chosen (review of 181)', () => {
+    open()
+    // Nothing chosen: Light, Vivid and the system's motion (full here) are shown checked.
+    fireEvent.click(screen.getByRole('radio', { name: /Light/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Vivid/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Full' }))
+    expect(setAppearance.mock.calls.map((c) => c[0])).toEqual([
+      { theme: 'light' },
+      { intensity: 'vivid' },
+      { motion: 'full' }
+    ])
+    // Another option is written once, not twice.
+    fireEvent.click(screen.getByRole('radio', { name: /Grey/ }))
+    expect(setAppearance.mock.calls.slice(3).map((c) => c[0])).toEqual([{ theme: 'grey' }])
+  })
+
+  it('opens again without the "Not saved" line of an earlier visit (review of 181)', async () => {
+    open()
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('restores only what metis.db answered, not a carried theme it never kept (review of 181)', async () => {
+    // 1.4's dark was carried on screen, but its keep failed: metis.db holds no theme.
+    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, async () => ({ ...NOTHING_CHOSEN }))
+    expect(root().classList.contains('dark')).toBe(true)
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    await waitFor(() => expect(root().classList.contains('dark')).toBe(false))
+    expect(root().getAttribute('data-intensity')).toBe('vivid')
+  })
+
+  it('waits for the carried theme’s keep before putting the screen back (review of 184)', async () => {
+    // 1.4's dark is on its way to metis.db when the first change fails; the keep then succeeds.
+    let keepAnswers: (row: StoredAppearance) => void = () => undefined
+    const keep = new Promise<StoredAppearance>((resolve) => (keepAnswers = resolve))
+    open(vi.fn(), { ...NOTHING_CHOSEN, theme: 'dark' }, () => keep)
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Immersive/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    // Not put back to Light while the keep is unanswered.
+    expect(root().classList.contains('dark')).toBe(true)
+    await act(async () => keepAnswers({ ...NOTHING_CHOSEN, theme: 'dark' }))
+    expect(root().classList.contains('dark')).toBe(true)
+    expect(root().getAttribute('data-intensity')).toBe('vivid')
+  })
+
+  it('opens without a "Not saved" line heard while it was shut (review of 184)', async () => {
+    open()
+    // A save that fails only after the dialog is shut (Esc straight after a choice).
+    let fail: (err: Error) => void = () => undefined
+    setAppearance.mockImplementationOnce(() => new Promise((_resolve, reject) => (fail = reject)))
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await act(async () => fail(new Error('database is locked')))
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    // A failure while it is open still shows.
+    setAppearance.mockImplementationOnce(async () =>
+      Promise.reject(new Error('database is locked'))
+    )
+    fireEvent.click(screen.getByRole('radio', { name: /Dark/ }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
   it('puts only the latest change’s answer on screen', async () => {
     open()
     const answers: Array<() => void> = []
@@ -152,10 +236,12 @@ describe('the Settings dialog (D58)', () => {
     const radios = within(theme).getAllByRole('radio')
     // One Tab stop: the group, which hands the focus to its checked option.
     expect(theme.getAttribute('tabindex')).toBe('0')
-    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1'])
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '-1', '-1'])
     radios[0].focus()
     fireEvent.keyDown(radios[0], { key: 'ArrowRight' })
-    await waitFor(() => expect(root().classList.contains('dark')).toBe(true))
+    // Light, then Grey (T1911): a light theme, so the root takes its mark and not the class `dark`.
+    await waitFor(() => expect(root().getAttribute('data-theme')).toBe('grey'))
+    expect(root().classList.contains('dark')).toBe(false)
     expect(document.activeElement).toBe(radios[1])
     const tab = screen.getByRole('tab', { name: 'Appearance' })
     const panel = screen.getByRole('tabpanel', { name: 'Appearance' })
