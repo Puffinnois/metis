@@ -723,6 +723,7 @@ export function StatsApp({
                 views={views}
                 onOpenBoard={openFromHome}
                 onOpenView={openView}
+                onOpenPage={onOpenPage}
               />
             ) : screen === 'player' ? (
               shownPlayer !== null ? (
