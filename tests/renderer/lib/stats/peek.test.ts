@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OVERVIEW_SECTION, positionQuery, selfQuery } from '@/lib/stats/player'
+import { OUTSIDE_POOL, OVERVIEW_SECTION, positionQuery, selfQuery } from '@/lib/stats/player'
 import {
   PLAYER_BARS,
   TEAM_BARS,
@@ -295,8 +295,8 @@ describe('playerPeek', () => {
   // A reason only where the reads establish it (the review of T1913): the fetch only when the pool came
   // back full and the player's season row has a position the engine filtered it on.
   const full = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
-  const fetchWords =
-    'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
+  // The page says the same words (`OUTSIDE_POOL`), pinned once in outsidePool.test.ts.
+  const fetchWords = OUTSIDE_POOL
 
   it('says the fetch for a qualified player missing from a full pool, their row positioned', () => {
     const line = result([row('far', 'G', 5, true, 60)])

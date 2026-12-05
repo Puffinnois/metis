@@ -5,10 +5,20 @@ import { StatSections } from '@/components/stats/StatLines'
 import { openAtFirst, valuedCount, type PageSection } from '@/lib/stats/categoryPage'
 import type { SectionView } from '@/lib/stats/dashboard'
 import { linesReasons, unsaid } from '@/lib/stats/pageTheme'
+import { useOwnRow } from '@/lib/stats/useOwnRow'
 import { useStatsQuery } from '@/lib/stats/useStats'
-import type { StatsQuery, StatsResult } from '@shared/stats/types'
+import type { StatsQuery, StatsResult, StatsRow } from '@shared/stats/types'
 
 const FRESH = { keepLast: false }
+
+/**
+ * A page's read of its subject alone, for a subject the pool's cut leaves out (`useOwnRow`): the
+ * query for a section's metrics, and how their lines are marked once read.
+ */
+export interface OwnRead {
+  query: (metrics: string[]) => StatsQuery
+  mark: (views: SectionView[], row: StatsRow | undefined) => SectionView[]
+}
 
 /**
  * A category's tab on a page (D52): each section folds, and an open one asks for its own metrics, at
@@ -19,6 +29,7 @@ export function CategorySections({
   sections,
   subject,
   query,
+  own,
   view,
   note,
   version
@@ -28,6 +39,8 @@ export function CategorySections({
   subject: string
   /** The query a section's metrics are read with: the player's position pool, the league's teams. */
   query: (metrics: string[]) => StatsQuery
+  /** The subject's own read, where the pool may be cut without them (a college player's page). */
+  own?: OwnRead
   /** The section's lines from the pool's answer. */
   view: (section: PageSection, result: StatsResult) => SectionView[]
   /** A note under an open section: who the percentiles are among. */
@@ -69,6 +82,7 @@ export function CategorySections({
               section={s}
               subject={subject}
               query={query}
+              own={own}
               view={view}
               note={note}
               version={version}
@@ -84,6 +98,7 @@ function SectionBody({
   section,
   subject,
   query,
+  own,
   view,
   note,
   version
@@ -91,24 +106,35 @@ function SectionBody({
   section: PageSection
   subject: string
   query: (metrics: string[]) => StatsQuery
+  own?: OwnRead
   view: (section: PageSection, result: StatsResult) => SectionView[]
   note: (result: StatsResult) => string
   version: string | null
 }): React.JSX.Element {
   const q = useMemo(() => query(section.metrics), [query, section.metrics])
-  const { result, error } = useStatsQuery(q, version, FRESH)
+  const { result: pool, error } = useStatsQuery(q, version, FRESH)
+  const oq = useMemo(() => (own ? own.query(section.metrics) : null), [own, section.metrics])
+  const { result, outside } = useOwnRow(pool, oq, subject, version)
   if (!result) return <Loading error={error} />
   const valued = valuedCount(section, result, subject)
-  const views = view(section, result)
-  // Where the missing lines' reasons are said once under them (D59), this line does not promise each
-  // its own.
+  const read = view(section, result)
+  const views =
+    outside && own
+      ? own.mark(
+          read,
+          result.rows.find((r) => r.id === subject)
+        )
+      : read
+  // This line promises each missing figure its own reason only where every one has a reason from the
+  // read and none is said once under the lines instead (D59).
   const below = views.some((v) => linesReasons(v.lines).length > 0)
+  const unexplained = views.some((v) => v.lines.some((l) => l.value === '—' && l.missing === null))
   return (
     <div className="flex flex-col gap-3">
       {valued < section.metrics.length && (
         <p className="m-0 text-[12px] text-fg-3" data-section-valued={valued}>
           {valued} of {section.metrics.length} have a value here; the rest are not recorded for this
-          league or scope{below ? '.' : ', each with its reason.'}
+          league or scope{below || unexplained ? '.' : ', each with its reason.'}
         </p>
       )}
       {/* The section's head is the fold's button above, so its lines go untitled. */}

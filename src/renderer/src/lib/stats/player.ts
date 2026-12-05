@@ -11,7 +11,7 @@ import type {
   StatsSeason
 } from '@shared/stats/types'
 import { OLD_PLAYER_TABS, type CategoryTab } from './categoryPage'
-import type { ChartPoint, ChartSeries, SectionDef } from './dashboard'
+import type { ChartPoint, ChartSeries, SectionDef, SectionView } from './dashboard'
 import { cellTitle, fmtClock, fmtStat, heatOf, ordinal, type Heat } from './format'
 import {
   bestFirst,
@@ -987,4 +987,86 @@ export function splitNotes(results: ReadonlyMap<string, StatsResult>, scope: Sta
     notes.add(`Each split reads its own last ${scope.range.n} games.`)
   }
   return [...notes]
+}
+
+/**
+ * Why a player the position pool does not reach is not ranked: a college season holds more players of
+ * a position than the 1,000 with the most minutes the rankings read (`positionQuery`). Said by the
+ * page, once per group, and by the peek.
+ */
+export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read`
+
+/**
+ * One player's own figures for the metrics of a pool read, unranked: a rank among a read of one row
+ * would be first of one, so the engine is asked for none (`ranks: false`).
+ */
+export function ownQuery(
+  metrics: string[],
+  player: string,
+  scope: StatsScope,
+  mode: BoardMode
+): StatsQuery {
+  return {
+    entity: 'player',
+    metrics: metrics.includes('min') ? metrics : [...metrics, 'min'],
+    scope: { ...queryScope(scope, 'player'), players: [player] },
+    transform: mode,
+    limit: 1,
+    ranks: false
+  }
+}
+
+/**
+ * Whether a pool read left the player out because it was cut: it came back full. A pool that is not
+ * full holds every player of the position, so one missing from it is not there for another reason,
+ * and nothing is said for them.
+ */
+export const outsideFetch = (pool: StatsResult, player: string): boolean =>
+  pool.rows.length >= ROW_LIMIT && !pool.rows.some((r) => r.id === player)
+
+/** A row with nothing ranked: no percentile, rank, pool or z-score, its values and flags kept. */
+export function unrankedRow(row: StatsRow): StatsRow {
+  const values: StatsRow['values'] = {}
+  for (const [id, v] of Object.entries(row.values)) {
+    values[id] = {
+      value: v.value,
+      raw: v.raw,
+      sample: v.sample,
+      qualified: v.qualified,
+      percentile: null,
+      rank: null
+    }
+  }
+  return { ...row, values }
+}
+
+/**
+ * The pool with the player's own row added, unranked, so the page reads their figures where the cut
+ * left them out. The pool's own rows and counts are untouched. Asked only in the college leagues,
+ * whose pools the engine ranks (`rankAmong`), so nothing on the client ranks the added row.
+ */
+export function withOwnRow(pool: StatsResult, own: StatsResult, player: string): StatsResult {
+  const row = own.rows.find((r) => r.id === player)
+  return row ? { ...pool, rows: [...pool.rows, unrankedRow(row)] } : pool
+}
+
+/**
+ * The lines of a player outside the pool: a line they qualify for gets the reason it has no rank
+ * (`OUTSIDE_POOL`), said once under its group. A line under the sample keeps its empty track, and one
+ * with no value or with a reason from the read keeps what it had. The qualified flags of a read of one
+ * row are the pool's: each is the value's sample against the metric's minimum.
+ */
+export function markOutside(views: SectionView[], row: StatsRow | undefined): SectionView[] {
+  if (!row) return views
+  return views.map((v) => ({
+    ...v,
+    lines: v.lines.map((l) =>
+      l.missing === null &&
+      l.value !== '—' &&
+      !l.info?.unranked &&
+      row.values[l.metric]?.qualified === true
+        ? { ...l, missing: OUTSIDE_POOL }
+        : l
+    )
+  }))
 }

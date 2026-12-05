@@ -8,7 +8,7 @@ import type {
 import { statLine, type StatLine } from './dashboard'
 import { amongWords, fmtStat, ordinal } from './format'
 import { seasonLabel } from './league'
-import { OVERVIEW_SECTION, positionQuery, rankedPool } from './player'
+import { OUTSIDE_POOL, OVERVIEW_SECTION, positionQuery, rankedPool } from './player'
 import {
   defaultType,
   moveToSeason,
@@ -305,7 +305,7 @@ export function playerPeek(args: {
     ? belowAll
       ? `Not ranked: below the qualifying sample, on ${games}`
       : poolFull
-        ? `Not ranked here: outside the ${count(ROW_LIMIT)} players with the most minutes, which the rankings read`
+        ? OUTSIDE_POOL
         : 'Not ranked'
     : under.length > 0 && shown === 0
       ? `Not ranked: below the qualifying sample, on ${games}`

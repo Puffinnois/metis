@@ -83,6 +83,15 @@ describe('a category section’s count line (T1917)', () => {
     expect(document.querySelector('[data-shared-reason]')).toBeNull()
   })
 
+  it('promises no reason where a missing line has none from the read', () => {
+    // One missing line, so nothing is said below it, and the read gives it no reason.
+    draw([line('pts', '21.4', null), line('scr', '—', null)], [])
+    expect(valued()).toBe(
+      '1 of 2 have a value here; the rest are not recorded for this league or scope.'
+    )
+    expect(document.querySelector('[data-shared-reason]')).toBeNull()
+  })
+
   it('leaves out a note restating a line’s reason and keeps one on a metric with a value', () => {
     draw(
       [line('pts', '21.4', null), line('defl', '—', R), line('scr', '—', R)],
