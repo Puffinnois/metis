@@ -4,30 +4,43 @@ import type {
   GameCount,
   GameType,
   MetricInfo,
+  StatsCareerStart,
   StatsPlayerGame,
-  StatsResult,
-  StatsSeason
+  StatsResult
 } from '@shared/stats/types'
+import { LEAGUES } from '@shared/leagues'
 import {
   FIRST_GAMES,
   cardLead,
+  cardLeadsIn,
   cardMark,
   careerHighGames,
   careerHighSeason,
+  leadBoard,
   leaderQuery,
+  leadScope,
   leadWords,
   leadsLeague,
   markName,
   meetsWholeSeason,
-  teamGamesIn,
   wholeSeasonLines,
   wholeCareer,
   type SeasonLine,
   wholeSeason
 } from '@/lib/stats/marks'
+import { boardRows } from '@/lib/stats/leaderboard'
+import { sampleLabel } from '@shared/stats/samples'
 import type { StatsScope } from '@/lib/stats/scope'
 
-const FIRST = 1994
+const NBA = LEAGUES.nba
+const WNBA = LEAGUES.wnba
+const NCAAM = LEAGUES.ncaam
+const START = (over: Partial<StatsCareerStart> = {}): StatsCareerStart => ({
+  firstDraft: null,
+  experience: null,
+  class: null,
+  ...over
+})
 
 /** A game line with the counts given, every other count 0. */
 function game(
@@ -57,23 +70,23 @@ const career = (...after: StatsPlayerGame[]): StatsPlayerGame[] => [
 
 describe('a career high, a game', () => {
   it('is a count strictly above every earlier game of the same season type', () => {
-    const highs = careerHighGames(career(game(21, { pts: 31, reb: 4 })), FIRST)
+    const highs = careerHighGames(career(game(21, { pts: 31, reb: 4 })), true)
     expect(highs.get('g21')).toEqual([
-      { count: 'pts', value: 31, before: 10, of: 20 },
+      { count: 'pts', value: 31, before: 10, of: 20, beforeDate: '2020-01-20' },
       // Every earlier game had 0 rebounds.
-      { count: 'reb', value: 4, before: 0, of: 20 }
+      { count: 'reb', value: 4, before: 0, of: 20, beforeDate: '2020-01-20' }
     ])
   })
 
   it('is not marked on a tie', () => {
-    expect(careerHighGames(career(game(21, { pts: 10 })), FIRST).size).toBe(0)
+    expect(careerHighGames(career(game(21, { pts: 10 })), true).size).toBe(0)
   })
 
   it('is not marked within the first 20 career games', () => {
     const games = [game(1, { pts: 10 }), game(2, { pts: 40 })]
-    expect(careerHighGames(games, FIRST).size).toBe(0)
+    expect(careerHighGames(games, true).size).toBe(0)
     // The 21st game is the first that can be one.
-    const at21 = careerHighGames(career(game(21, { pts: 11 })), FIRST)
+    const at21 = careerHighGames(career(game(21, { pts: 11 })), true)
     expect(at21.has('g21')).toBe(true)
   })
 
@@ -84,7 +97,7 @@ describe('a career high, a game', () => {
       game(23, { pts: 50 }, { type: 'all-star' }),
       game(24, { pts: 20 })
     )
-    const highs = careerHighGames(games, FIRST)
+    const highs = careerHighGames(games, true)
     // The first playoff game has no earlier playoff game to be above.
     expect(highs.has('g21')).toBe(false)
     expect(highs.has('g22')).toBe(false)
@@ -98,28 +111,40 @@ describe('a career high, a game', () => {
       game(20, { pts: 5 }, { type: 'preseason' }),
       game(21, { pts: 30 })
     ]
-    expect(careerHighGames(games, FIRST).size).toBe(0)
+    expect(careerHighGames(games, true).size).toBe(0)
   })
 
   it('is not marked where an earlier game of the type lacks the count', () => {
     const games = career(game(21, { blk: null }), game(22, { blk: 3 }))
-    expect(careerHighGames(games, FIRST).get('g22')).toBeUndefined()
+    expect(careerHighGames(games, true).get('g22')).toBeUndefined()
   })
 
-  it('needs the whole career in the data: their first game after the league’s first season', () => {
-    const inFirst = career(game(21, { pts: 40 })).map((g) => ({ ...g, season: FIRST }))
-    expect(wholeCareer(inFirst, FIRST)).toBe(false)
-    expect(careerHighGames(inFirst, FIRST).size).toBe(0)
-    // The colleges' data starts in 2021-22: a player there that season gets none.
-    const college = career(game(21, { pts: 40 })).map((g) => ({ ...g, season: 2022 }))
-    expect(careerHighGames(college, 2022).size).toBe(0)
-    expect(careerHighGames(college, 2021).size).toBe(1)
+  it('puts the games in order itself, whatever order they come in', () => {
+    const games = career(game(21, { pts: 30 }), game(22, { pts: 20 }))
+    const highs = careerHighGames([...games].reverse(), true)
+    expect([...highs.keys()]).toEqual(['g21'])
+    expect(highs.get('g21')?.[0]).toMatchObject({ value: 30, before: 10 })
+  })
+
+  it('marks nothing of a type after a game of their team’s of that type with no box score', () => {
+    const games = career(game(21, { pts: 30 }), game(23, { pts: 40 }))
+    const gap = { date: '2020-01-22', season: 2020, gameType: 'regular' as GameType }
+    const highs = careerHighGames(games, true, [gap])
+    expect(highs.has('g21')).toBe(true)
+    expect(highs.has('g23')).toBe(false)
+    // A playoff game with no box score leaves the regular season's highs alone.
+    const playoff = { ...gap, gameType: 'playoffs' as GameType }
+    expect(careerHighGames(games, true, [playoff]).has('g23')).toBe(true)
+  })
+
+  it('marks nothing where the data does not show the career’s start', () => {
+    expect(careerHighGames(career(game(21, { pts: 40 })), false).size).toBe(0)
   })
 
   it('marks each count it is a high on: points, rebounds, assists, steals, blocks, threes', () => {
     const highs = careerHighGames(
       career(game(21, { pts: 11, reb: 1, ast: 1, stl: 1, blk: 1, fg3m: 1, fgm: 9, tov: 9 })),
-      FIRST
+      true
     )
     expect(highs.get('g21')?.map((h) => h.count)).toEqual([
       'pts',
@@ -132,6 +157,41 @@ describe('a career high, a game', () => {
   })
 })
 
+describe('whether the data holds the whole career', () => {
+  const games = (season: number): StatsPlayerGame[] => [game(1, {}, { season })]
+
+  it('in the WNBA, always: the league began with the data', () => {
+    expect(wholeCareer(games(1997), START(), WNBA)).toBe(true)
+  })
+
+  it('in the NBA, not from the first game alone: a gap season before it proves nothing', () => {
+    // Michael Jordan: drafted 1984, first game here in 1994-95 after a season out.
+    expect(wholeCareer(games(1995), START({ firstDraft: 1984 }), NBA)).toBe(false)
+    // Magic Johnson in 1995-96, under an id with no draft row and no experience published.
+    expect(wholeCareer(games(1996), START(), NBA)).toBe(false)
+  })
+
+  it('in the NBA, from a draft year no earlier than 1993, or a rookie’s experience of 0', () => {
+    // A 1993 draftee playing in the data's first season is whole.
+    expect(wholeCareer(games(1994), START({ firstDraft: 1993 }), NBA)).toBe(true)
+    expect(wholeCareer(games(1994), START({ firstDraft: 1992 }), NBA)).toBe(false)
+    // Ben Wallace, undrafted, a rookie on the 1996-97 roster.
+    expect(wholeCareer(games(1997), START({ experience: 0 }), NBA)).toBe(true)
+    expect(wholeCareer(games(1997), START({ experience: 3 }), NBA)).toBe(false)
+  })
+
+  it('in the colleges, only from a freshman’s class in their first season here', () => {
+    expect(wholeCareer(games(2024), START({ class: 'Fr.' }), NCAAM)).toBe(true)
+    // A transfer arriving as a junior, or no class published.
+    expect(wholeCareer(games(2024), START({ class: 'Jr.' }), NCAAM)).toBe(false)
+    expect(wholeCareer(games(2024), START(), NCAAM)).toBe(false)
+  })
+
+  it('never with no games', () => {
+    expect(wholeCareer([], START(), WNBA)).toBe(false)
+  })
+})
+
 describe('a career high, a season figure', () => {
   const line = (season: number, value: number | null, qualified = true): SeasonLine => ({
     season,
@@ -141,56 +201,96 @@ describe('a career high, a season figure', () => {
 
   it('is the season qualified and strictly best of their earlier qualified seasons', () => {
     const lines = [line(2020, 20), line(2021, 25), line(2022, 24), line(2023, 26)]
-    expect(careerHighSeason(lines, 2023, 'higher', FIRST)).toEqual({
+    expect(careerHighSeason(lines, 2023, 'higher', true)).toEqual({
       value: 26,
       before: 25,
       beforeSeason: 2021,
       of: 3
     })
-    expect(careerHighSeason(lines, 2022, 'higher', FIRST)).toBeNull()
+    expect(careerHighSeason(lines, 2022, 'higher', true)).toBeNull()
   })
 
   it('needs one earlier qualified season, and itself qualified', () => {
-    expect(careerHighSeason([line(2020, 20)], 2020, 'higher', FIRST)).toBeNull()
+    expect(careerHighSeason([line(2020, 20)], 2020, 'higher', true)).toBeNull()
     expect(
-      careerHighSeason([line(2020, 20, false), line(2021, 10)], 2021, 'higher', FIRST)
+      careerHighSeason([line(2020, 20, false), line(2021, 10)], 2021, 'higher', true)
     ).toBeNull()
     expect(
-      careerHighSeason([line(2020, 20), line(2021, 30, false)], 2021, 'higher', FIRST)
+      careerHighSeason([line(2020, 20), line(2021, 30, false)], 2021, 'higher', true)
     ).toBeNull()
   })
 
   it('is not marked on a tie, on a figure with no better side, or where the career began before the data', () => {
-    expect(careerHighSeason([line(2020, 20), line(2021, 20)], 2021, 'higher', FIRST)).toBeNull()
-    expect(careerHighSeason([line(2020, 20), line(2021, 30)], 2021, 'neutral', FIRST)).toBeNull()
-    expect(careerHighSeason([line(1994, 20), line(1995, 30)], 1995, 'higher', FIRST)).toBeNull()
+    expect(careerHighSeason([line(2020, 20), line(2021, 20)], 2021, 'higher', true)).toBeNull()
+    expect(careerHighSeason([line(2020, 20), line(2021, 30)], 2021, 'neutral', true)).toBeNull()
+    expect(careerHighSeason([line(1994, 20), line(1995, 30)], 1995, 'higher', false)).toBeNull()
+  })
+
+  it('is a tie where the gap does not show at the precision the figure is shown at', () => {
+    const shown = (v: number): string => v.toFixed(1)
+    expect(
+      careerHighSeason([line(2020, 33.46), line(2021, 33.48)], 2021, 'higher', true, shown)
+    ).toBeNull()
+    expect(
+      careerHighSeason([line(2020, 33.44), line(2021, 33.56)], 2021, 'higher', true, shown)?.before
+    ).toBe(33.44)
   })
 
   it('reads the better side the catalogue states: lower for a figure where less is better', () => {
-    expect(careerHighSeason([line(2020, 3), line(2021, 2)], 2021, 'lower', FIRST)?.before).toBe(3)
+    expect(careerHighSeason([line(2020, 3), line(2021, 2)], 2021, 'lower', true)?.before).toBe(3)
   })
 })
 
-/** A result of rows with one metric each: [id, value, qualified]. */
-function result(metric: string, rows: [string, number | null, boolean][]): StatsResult {
+const cell = (value: number | null, qualified: boolean): object => ({
+  value,
+  raw: value,
+  sample: 1,
+  qualified,
+  percentile: null,
+  rank: null
+})
+
+/**
+ * A board's answer, in the engine's order: rows of [id, value, qualified on the metric, qualified on
+ * the tab's minutes], the metric marked as carrying its own minimum where `own`.
+ */
+function result(
+  metric: string,
+  rows: [string, number | null, boolean, boolean?][],
+  { own = false, total = rows.length } = {}
+): StatsResult {
   return {
-    rows: rows.map(([id, value, qualified]) => ({
+    columns: [{ id: metric, ...(own ? { ownQualifier: true } : {}) }, { id: 'min' }],
+    total,
+    rows: rows.map(([id, value, qualified, minutes = true]) => ({
       id,
       name: id,
       team: null,
       position: null,
       group: {},
       games: 10,
-      values: {
-        [metric]: { value, raw: value, sample: 1, qualified, percentile: null, rank: null }
-      }
+      values: { [metric]: cell(value, qualified), min: cell(1000, minutes) }
     }))
   } as unknown as StatsResult
 }
 
+const catalogue = new Map<string, MetricInfo>(
+  ['pts', 'reb', 'ast', 'ts_pct', 'fg_pct', 'drtg', 'tov', 'min'].map((id) => [
+    id,
+    { id, direction: id === 'drtg' ? 'lower' : id === 'tov' ? 'neutral' : 'higher' } as MetricInfo
+  ])
+)
+const board = (metric: string): ReturnType<typeof leadBoard> =>
+  leadBoard('player', metric, 'perGame', catalogue)
+
 describe('a season still being played', () => {
-  const scaled = { gamesRule: { kind: 'scaled' as const }, minimumsGames: 82 }
-  const perGame = { qualifyBy: 'games', minSample: 58 }
+  const scaled = {
+    gamesRule: { kind: 'scaled' as const },
+    minimumsGames: 82,
+    gameMinutes: 48,
+    minimumsMinutes: 48
+  }
+  const perGame = { qualifyBy: 'games', minSample: 58, sampleLabel: 'games' }
   const line = (games: number, sample: number | null = null, qualified = true): SeasonLine => ({
     season: 2027,
     value: 30,
@@ -208,21 +308,41 @@ describe('a season still being played', () => {
   })
 
   it('holds a sample against the whole season’s count, and a share against the whole schedule', () => {
-    const ts = { minSample: 1500 }
+    const ts = { minSample: 1500, sampleLabel: 'field-goal attempts' }
     expect(meetsWholeSeason(line(40, 900), ts, scaled, 82)).toBe(false)
     expect(meetsWholeSeason(line(40, 1500), ts, scaled, 82)).toBe(true)
     const share = {
-      gamesRule: { kind: 'share' as const, share: 0.75, perGame: [] },
-      minimumsGames: 82
+      ...scaled,
+      gamesRule: { kind: 'share' as const, share: 0.75, perGame: [] }
     }
     expect(meetsWholeSeason(line(23), perGame, share, 31)).toBe(false)
     expect(meetsWholeSeason(line(24), perGame, share, 31)).toBe(true)
   })
 
+  it('scales a count of minutes to the league’s game length, as the engine does', () => {
+    const minutes = { minSample: 1000, sampleLabel: sampleLabel('minutes') }
+    const forty = { ...scaled, gameMinutes: 40 }
+    // 1,000 minutes over 82 games of 48 minutes is 833 over 40-minute games.
+    expect(meetsWholeSeason(line(40, 833), minutes, forty, 82)).toBe(false)
+    expect(meetsWholeSeason(line(40, 834), minutes, forty, 82)).toBe(true)
+    expect(meetsWholeSeason(line(40, 834), minutes, scaled, 82)).toBe(false)
+  })
+
+  it('takes the running season’s own length: a longer season than the last asks more', () => {
+    // The WNBA's 2026 season is 44 games: 31 games to qualify, not the 40-game season's 28.
+    expect(meetsWholeSeason(line(29), perGame, scaled, 44)).toBe(false)
+    expect(meetsWholeSeason(line(29), perGame, scaled, 40)).toBe(true)
+  })
+
   it('waits for the season to end where the rule is another, or the line is not qualified at all', () => {
-    expect(meetsWholeSeason(line(80, 900), { qualifyBy: 'fgm', minSample: 300 }, scaled, 82)).toBe(
-      false
-    )
+    expect(
+      meetsWholeSeason(
+        line(80, 900),
+        { qualifyBy: 'fgm', minSample: 300, sampleLabel: '' },
+        scaled,
+        82
+      )
+    ).toBe(false)
     expect(meetsWholeSeason(line(80), perGame, scaled, null)).toBe(false)
     expect(meetsWholeSeason(line(80, null, false), perGame, scaled, 82)).toBe(false)
   })
@@ -234,65 +354,96 @@ describe('a season still being played', () => {
     ]
     const judged = wholeSeasonLines(lines, 2027, () => false)
     expect(judged.map((l) => l.qualified)).toEqual([true, false])
-    expect(careerHighSeason(judged, 2027, 'higher', FIRST)).toBeNull()
+    expect(careerHighSeason(judged, 2027, 'higher', true)).toBeNull()
     expect(
       careerHighSeason(
         wholeSeasonLines(lines, null, () => false),
         2027,
         'higher',
-        FIRST
+        true
       )
     ).not.toBeNull()
-  })
-
-  it('counts a team’s games in a season from its games and teams', () => {
-    const season = {
-      season: 2026,
-      types: [
-        { type: 'regular', games: 1230 },
-        { type: 'playoffs', games: 80 },
-        { type: 'all-star', games: 1 }
-      ],
-      teams: Array.from({ length: 30 }, () => ({}))
-    } as unknown as StatsSeason
-    expect(teamGamesIn(season, 'regular')).toBe(82)
-    expect(teamGamesIn(season, 'counted')).toBeCloseTo((1310 * 2) / 30)
-    expect(teamGamesIn(undefined, 'regular')).toBeNull()
   })
 })
 
 describe('leads the league', () => {
-  it('is the sole first among the qualified, with the second it is above', () => {
+  it('is the board’s first ranked row, alone, with the second it is above', () => {
     const r = result('pts', [
+      ['c', 40, false, false],
       ['a', 37.2, true],
-      ['b', 31.7, true],
-      ['c', 40, false]
+      ['b', 31.7, true]
     ])
-    expect(leadsLeague(r, 'a', 'pts', 'higher')).toEqual({
+    expect(leadsLeague(r, board('pts'), 'a', 'higher')).toEqual({
       value: 37.2,
       second: 31.7,
       secondId: 'b'
     })
-    expect(leadsLeague(r, 'b', 'pts', 'higher')).toBeNull()
-    expect(leadsLeague(r, 'c', 'pts', 'higher')).toBeNull()
+    expect(leadsLeague(r, board('pts'), 'b', 'higher')).toBeNull()
+    expect(leadsLeague(r, board('pts'), 'c', 'higher')).toBeNull()
   })
 
-  it('is not marked on a tie, nor on a metric with no better side', () => {
+  it('agrees with the board for a metric without its own qualifier: the tab’s minutes hold too', () => {
+    // A scorer over true shooting's own sample but under the tab's minutes is not ranked on the board.
+    const r = result('ts_pct', [
+      ['x', 0.7, true, false],
+      ['a', 0.65, true, true],
+      ['b', 0.6, true, true]
+    ])
+    const first = boardRows(r, board('ts_pct'), '', null, null).find((x) => x.rank === 1)?.row.id
+    expect(first).toBe('a')
+    expect(leadsLeague(r, board('ts_pct'), first as string, 'higher')).not.toBeNull()
+    expect(leadsLeague(r, board('ts_pct'), 'x', 'higher')).toBeNull()
+    // A metric with the NBA's own minimum qualifies by that alone, on the board and for the lead.
+    const own = result(
+      'fg_pct',
+      [
+        ['x', 0.7, true, false],
+        ['a', 0.65, true, true]
+      ],
+      { own: true }
+    )
+    expect(boardRows(own, board('fg_pct'), '', null, null)[0].row.id).toBe('x')
+    expect(leadsLeague(own, board('fg_pct'), 'x', 'higher')).not.toBeNull()
+  })
+
+  it('is not marked on a tie, a gap that does not show, or a metric with no better side', () => {
     const tie = result('pts', [
       ['a', 30, true],
       ['b', 30, true]
     ])
-    expect(leadsLeague(tie, 'a', 'pts', 'higher')).toBeNull()
-    const r = result('tov', [['a', 5, true]])
-    expect(leadsLeague(r, 'a', 'tov', 'neutral')).toBeNull()
+    expect(leadsLeague(tie, board('pts'), 'a', 'higher')).toBeNull()
+    const close = result('pts', [
+      ['a', 33.48, true],
+      ['b', 33.46, true]
+    ])
+    expect(leadsLeague(close, board('pts'), 'a', 'higher', (v) => v.toFixed(1))).toBeNull()
+    expect(leadsLeague(close, board('pts'), 'a', 'higher', (v) => v.toFixed(2))).not.toBeNull()
+    expect(leadsLeague(result('tov', [['a', 5, true]]), board('tov'), 'a', 'neutral')).toBeNull()
+  })
+
+  it('is not the only standing row of a partial answer: a second may stand past it', () => {
+    const partial = result(
+      'ts_pct',
+      [
+        ['a', 0.7, true],
+        ['b', 0.9, false, false]
+      ],
+      { total: 900 }
+    )
+    expect(leadsLeague(partial, board('ts_pct'), 'a', 'higher')).toBeNull()
+    const whole = result('ts_pct', [
+      ['a', 0.7, true],
+      ['b', 0.9, false, false]
+    ])
+    expect(leadsLeague(whole, board('ts_pct'), 'a', 'higher')?.second).toBeNull()
   })
 
   it('reads the better side: the lowest leads where lower is better', () => {
     const r = result('drtg', [
-      ['a', 101, true],
-      ['b', 99, true]
+      ['b', 99, true],
+      ['a', 101, true]
     ])
-    expect(leadsLeague(r, 'b', 'drtg', 'lower')?.second).toBe(101)
+    expect(leadsLeague(r, board('drtg'), 'b', 'lower')?.second).toBe(101)
   })
 
   it('names the league as the app does; the colleges lead Division I', () => {
@@ -300,15 +451,19 @@ describe('leads the league', () => {
     expect(leadWords({ name: 'NCAA Men', divisionIOnly: true })).toBe('Leads Division I')
   })
 
-  it('is read in a whole season only, the qualified for players, every team for teams', () => {
+  it('is read in a whole season of the league’s own type only, by the board’s own query', () => {
     const scope: StatsScope = { season: 2027, seasonType: 'regular', range: { kind: 'season' } }
-    const byId = new Map([['pts', { direction: 'higher' } as MetricInfo]])
     expect(wholeSeason(scope)).toBe(true)
-    expect(wholeSeason({ ...scope, range: { kind: 'last', n: 5, of: 'team' } })).toBe(false)
-    const q = leaderQuery('player', 'pts', scope, 'perGame', byId)
-    expect(q.scope.qualifiedOnly).toBe(true)
+    expect(leadScope(scope, NBA)).toBe(true)
+    expect(leadScope({ ...scope, range: { kind: 'last', n: 5, of: 'team' } }, NBA)).toBe(false)
+    for (const seasonType of ['playoffs', 'play-in', 'cup-final', 'all-star'] as const)
+      expect(leadScope({ ...scope, seasonType }, NBA)).toBe(false)
+    // The colleges' own type is every counted game, never a tournament alone.
+    expect(leadScope({ ...scope, seasonType: 'counted' }, NCAAM)).toBe(true)
+    expect(leadScope(scope, NCAAM)).toBe(false)
+    const q = leaderQuery(board('pts'), scope, catalogue)
     expect(q.sort).toEqual({ metric: 'pts', dir: 'desc' })
-    expect(leaderQuery('team', 'pts', scope, 'perGame', byId).scope.qualifiedOnly).toBeUndefined()
+    expect(q.metrics).toEqual(['pts', 'min'])
   })
 })
 
@@ -320,10 +475,7 @@ describe("a favourite's card", () => {
   })
 
   it('names the first headline figure they lead on', () => {
-    const byId = new Map([
-      ['pts', { direction: 'higher' } as MetricInfo],
-      ['reb', { direction: 'higher' } as MetricInfo]
-    ])
+    const byId = catalogue
     const pts = result('pts', [
       ['b', 30, true],
       ['a', 20, true]
@@ -334,6 +486,12 @@ describe("a favourite's card", () => {
     ])
     expect(cardLead([pts, reb], ['pts', 'reb'], 'a', byId)?.metric).toBe('reb')
     expect(cardLead([pts, reb], ['pts', 'reb'], 'c', byId)).toBeNull()
+  })
+
+  it('names a lead only where the home’s season is the season of the game it shows', () => {
+    expect(cardLeadsIn(2026, 2026)).toBe(true)
+    expect(cardLeadsIn(2026, 2025)).toBe(false)
+    expect(cardLeadsIn(2026, null)).toBe(false)
   })
 })
 

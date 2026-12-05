@@ -750,8 +750,29 @@ export interface StatsPlayerGames {
   games: StatsPlayerGame[]
   /** The year they were drafted, where the draft lists them; null for an undrafted player or a file without the tables. */
   draftYear: number | null
+  /** Where the data says their career in the league began, for the marks (T1908). */
+  start: StatsCareerStart
+  /** Their teams' played games with no box-score line for that team, oldest first (T1908). */
+  gaps: StatsGameGap[]
   /** Why there is none, where the file cannot say: "Built at this league's next refresh." */
   reason: string | null
+}
+
+/** What the data publishes of a career's start: each null where the file has none. */
+export interface StatsCareerStart {
+  /** The earliest year the draft lists them in. */
+  firstDraft: number | null
+  /** The roster's years of experience in their first season with a counted game: 0 for a rookie. */
+  experience: number | null
+  /** The college class in that season: "Fr." for a freshman. */
+  class: string | null
+}
+
+/** A game of a player's team with no line for that team: the player may have played in it. */
+export interface StatsGameGap {
+  date: string
+  season: number
+  gameType: GameType
 }
 
 /** One member of a team's staff for a season, from the NBA's coach file. */

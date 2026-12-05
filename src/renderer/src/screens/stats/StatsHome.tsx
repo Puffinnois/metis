@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import { HomeFavourites } from '@/components/stats/HomeFavourites'
+import { leadScope } from '@/lib/stats/marks'
 import type { NavLocation } from '@/lib/navHistory'
 import { BandSwitch, LeagueBand } from '@/components/stats/LeagueBand'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
@@ -369,6 +370,7 @@ export function StatsHome({
       <HomeFavourites
         league={league.id}
         season={scope.season}
+        leadsIn={leadScope(scope, league)}
         version={data.version}
         byId={data.byId}
         onOpenPage={onOpenPage}

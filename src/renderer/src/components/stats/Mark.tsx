@@ -1,5 +1,6 @@
 import type { FigureMarks } from '@/lib/stats/useMarks'
 import type { GameHigh } from '@/lib/stats/marks'
+import { fmtDate } from '@/lib/stats/ratingHistory'
 import { cn } from '@/lib/utils'
 
 /**
@@ -9,22 +10,27 @@ import { cn } from '@/lib/utils'
 export const CAREER_HIGH = '◆'
 
 /**
- * A mark on a figure (D58, T1908): a fact the data establishes, written once, static. Its title says
- * what proves it: the earlier best it is above, or the second in the league.
+ * A mark on a figure (D58, T1908): a fact the data establishes, written once, static. Its proof (the
+ * earlier best it is above, or the second in the league) is in its hover, and in text a screen reader
+ * reads once with the mark, since the chip takes no focus and a title alone is not read.
  */
 export function MarkChip({
   kind,
-  title,
+  proof,
+  spoken = proof,
   children
 }: {
   kind: 'career-high' | 'leads'
-  title: string
+  /** The hover's whole sentence. */
+  proof: string
+  /** What a screen reader hears after the chip's own words: the proof without repeating them. */
+  spoken?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <span
       data-mark={kind}
-      title={title}
+      title={proof}
       className={cn(
         'page-tone-chip lg-display inline-flex w-fit items-center gap-1 rounded-[4px] px-1.5 py-[3px] text-[11px] leading-none whitespace-nowrap'
       )}
@@ -33,6 +39,7 @@ export function MarkChip({
         {kind === 'leads' ? '▲' : CAREER_HIGH}
       </span>
       {children}
+      <span className="sr-only">. {spoken}</span>
     </span>
   )
 }
@@ -70,13 +77,32 @@ export function FigureMark({
       ? `${lead.words}${named}: the only qualified figure.`
       : `${lead.words}${named}. Second: ${format(lead.second)}.`)
   const title = [leadWords, highWords, more].filter(Boolean).join(' ')
+  // Heard after the chip's words, so "Leads the NBA" is not said twice.
+  const highProof =
+    high &&
+    `the best of ${high.of + 1} qualified seasons. Before: ${format(high.before)} in ${seasonName(high.beforeSeason)}.`
+  const leadSpoken =
+    lead &&
+    (lead.second === null
+      ? `The only qualified figure${named}.`
+      : `Second${named}: ${format(lead.second)}.`)
   return lead ? (
-    <MarkChip kind="leads" title={title}>
+    <MarkChip
+      kind="leads"
+      proof={title}
+      spoken={[leadSpoken, highProof && `Also a career high: ${highProof}`, more]
+        .filter(Boolean)
+        .join(' ')}
+    >
       {lead.words}
       {about && ` ${about}`}
     </MarkChip>
   ) : (
-    <MarkChip kind="career-high" title={title}>
+    <MarkChip
+      kind="career-high"
+      proof={title}
+      spoken={highProof ? highProof[0].toUpperCase() + highProof.slice(1) : title}
+    >
       Career high
     </MarkChip>
   )
@@ -87,7 +113,7 @@ export function MarkRow({ children }: { children?: React.ReactNode }): React.JSX
   return <span className="flex h-[18px] items-center">{children}</span>
 }
 
-/** A game log cell's career high: the count, with a mark after it and its proof in the title. */
+/** A game log cell's career high: the count, with a mark after it and its proof, with its date. */
 export function GameHighCell({
   high,
   children
@@ -96,17 +122,18 @@ export function GameHighCell({
   children: React.ReactNode
 }): React.JSX.Element {
   if (!high) return <>{children}</>
+  const proof = `Career high at the time: above every earlier game of the same season type (${high.of}). Before: ${high.before}, on ${fmtDate(high.beforeDate)}.`
   return (
     <span
       data-mark="career-high"
-      title={`Career high at the time: above every earlier game of the same season type (${high.of}). Before: ${high.before}.`}
+      title={proof}
       className="inline-flex items-center gap-1 font-semibold"
     >
       {children}
       <span aria-hidden="true" className="text-fav">
         {CAREER_HIGH}
       </span>
-      <span className="sr-only">career high</span>
+      <span className="sr-only">. {proof}</span>
     </span>
   )
 }

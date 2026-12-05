@@ -153,7 +153,7 @@ import {
   type StatsData
 } from '@/lib/stats/useStats'
 import { usePlayerMarks, type FigureMarks } from '@/lib/stats/useMarks'
-import { careerHighGames, type HighCount } from '@/lib/stats/marks'
+import { careerHighGames, wholeCareer, type HighCount } from '@/lib/stats/marks'
 import { CAREER_HIGH, FigureMark, GameHighCell, MarkRow } from '@/components/stats/Mark'
 import { stripHint, type StripHint } from '@/lib/stats/careerStrip'
 import { useFavourites } from '@/lib/stats/favourites'
@@ -1286,8 +1286,15 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
   // Each game's career highs (T1908), from every game of theirs, read once the log is in.
   const { value: career } = usePlayerGames(player, data.version, !!result)
   const highs = useMemo(
-    () => (career ? careerHighGames(career.games, league.firstSeason) : null),
-    [career, league.firstSeason]
+    () =>
+      career
+        ? careerHighGames(
+            career.games,
+            wholeCareer(career.games, career.start, league),
+            career.gaps
+          )
+        : null,
+    [career, league]
   )
   if (!result) return <Loading error={error} />
   const rows = logRows(result, games, data.byId)

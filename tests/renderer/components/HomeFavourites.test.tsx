@@ -7,7 +7,14 @@ import { HomeFavourites, READ_MAX } from '@/components/stats/HomeFavourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { forgetKept } from '@/lib/stats/kept'
 import { emptyFavourites, type Favourite } from '@shared/favourites'
-import type { StatsGame, StatsResult, StatsSeason } from '@shared/stats/types'
+import type {
+  MetricInfo,
+  StatsGame,
+  StatsPlayerGames,
+  StatsResult,
+  StatsSeason
+} from '@shared/stats/types'
+import { GAME_COUNTS } from '@shared/stats/highs'
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -18,7 +25,14 @@ vi.mock('@/lib/api', () => ({
       games: vi.fn(),
       query: vi.fn(),
       playerGames: vi.fn(() =>
-        Promise.resolve({ playerId: '', games: [], draftYear: null, reason: null })
+        Promise.resolve({
+          playerId: '',
+          games: [],
+          draftYear: null,
+          start: { firstDraft: null, experience: null, class: null },
+          gaps: [],
+          reason: null
+        })
       )
     },
     pictures: {
@@ -541,5 +555,120 @@ describe('the home’s row of favourites (T1912)', () => {
     // One plain line, no empty band of cards or placeholders.
     expect(screen.queryByRole('article')).toBeNull()
     expect(document.querySelector('[data-home-fav-placeholder]')).toBeNull()
+  })
+})
+
+describe('a favourite card’s mark (T1908)', () => {
+  const byId = new Map<string, MetricInfo>(
+    ['pts', 'reb', 'ast', 'ts_pct', 'min'].map((id) => [
+      id,
+      {
+        id,
+        label: id === 'pts' ? 'Points' : id,
+        direction: 'higher',
+        unit: 'number',
+        decimals: 1
+      } as MetricInfo
+    ])
+  )
+  /** Twenty games of 10 points, then the card's last game, g1, of `pts`. */
+  const careerTo = (pts: number): StatsPlayerGames => ({
+    playerId: '1',
+    draftYear: 2017,
+    start: { firstDraft: 2017, experience: 0, class: null },
+    gaps: [],
+    reason: null,
+    games: [
+      ...Array.from({ length: 21 }, (_, i) => ({
+        gameId: `e${i}`,
+        date: `2025-10-${String(i + 1).padStart(2, '0')}`,
+        season: 2026,
+        gameType: 'regular' as const,
+        team: 'BOS',
+        opponentId: null,
+        opponent: null,
+        home: true,
+        won: true,
+        counts: GAME_COUNTS.map((c) => (c === 'pts' ? 10 : 0))
+      })),
+      {
+        gameId: 'g1',
+        date: '2025-11-01',
+        season: 2026,
+        gameType: 'regular' as const,
+        team: 'BOS',
+        opponentId: '20',
+        opponent: 'LAL',
+        home: true,
+        won: true,
+        counts: GAME_COUNTS.map((c) => (c === 'pts' ? pts : 0))
+      }
+    ]
+  })
+  const drawWith = (leadsIn: boolean): void => {
+    render(
+      <FavouritesContext.Provider value={provider([fav('player', '1', 'Jayson Tatum')])}>
+        <HomeFavourites league="nba" season={2026} leadsIn={leadsIn} version="v1" byId={byId} />
+      </FavouritesContext.Provider>
+    )
+  }
+
+  it('names the statistic of a career high; a screen reader hears its proof once, with the earlier best’s date', async () => {
+    vi.mocked(api.stats.playerGames).mockResolvedValue(careerTo(31))
+    drawWith(true)
+    const card = await screen.findByRole('article', { name: 'Jayson Tatum' })
+    const chip = await within(card).findByText(/^Career high in points/)
+    expect(chip.closest('[data-mark]')?.textContent).toMatch(
+      /^◆Career high in points\. 31 in their last game, .*Before: 10, on Oct 21, 2025\.$/
+    )
+  })
+
+  it('names a lead only where the home’s scope can carry one', async () => {
+    vi.mocked(api.stats.playerGames).mockResolvedValue(careerTo(10))
+    const card = vi.mocked(api.stats.query).getMockImplementation()!
+    vi.mocked(api.stats.query).mockImplementation(async (l, q) =>
+      // The leaders' boards: every player of the season, not the card's own.
+      !q.scope.players && q.metrics.includes('min')
+        ? ({
+            ...result(
+              [
+                ['1', 30],
+                ['2', 20]
+              ].map(([id, v]) => ({
+                id: String(id),
+                name: String(id),
+                team: 'BOS',
+                position: 'F',
+                group: {},
+                games: 60,
+                values: Object.fromEntries(
+                  [q.metrics[0], 'min'].map((m) => [
+                    m,
+                    {
+                      value: Number(v),
+                      raw: Number(v),
+                      sample: 1,
+                      qualified: true,
+                      percentile: null,
+                      rank: null
+                    }
+                  ])
+                )
+              }))
+            ),
+            columns: [{ id: q.metrics[0], ownQualifier: true }]
+          } as unknown as StatsResult)
+        : card(l, q)
+    )
+    drawWith(true)
+    const led = await screen.findByRole('article', { name: 'Jayson Tatum' })
+    expect(
+      (await within(led).findByText(/^Leads the NBA in points/)).closest('[data-mark]')
+    ).toBeTruthy()
+    cleanup()
+    drawWith(false)
+    const not = await screen.findByRole('article', { name: 'Jayson Tatum' })
+    await act(async () => {})
+    expect(not.querySelector('[data-mark]')).toBeNull()
   })
 })

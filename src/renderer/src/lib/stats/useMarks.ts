@@ -3,12 +3,14 @@ import { useLeague } from '@/lib/stats/league'
 import {
   careerHighGames,
   careerHighSeason,
+  leadBoard,
   leaderQuery,
+  leadScope,
   leadsLeague,
   leadWords,
   meetsWholeSeason,
   seasonLines,
-  teamGamesIn,
+  wholeCareer,
   wholeSeasonLines,
   seasonsQuery,
   wholeSeason,
@@ -18,6 +20,8 @@ import {
 } from '@/lib/stats/marks'
 import { seasonComplete, type StatsScope } from '@/lib/stats/scope'
 import { usePlayerGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
+import { fmtStat } from '@/lib/stats/format'
+import { seasonGamesIn } from '@shared/leagues'
 import type { BoardMode } from '@shared/stats/types'
 
 /** A headline figure's marks: its career high and its league lead, where the data establishes them. */
@@ -30,7 +34,8 @@ const NONE: FigureMarks = { high: null, lead: null }
 
 /**
  * The league lead of each of `metrics` for `id` (player or team), read once the page's own reads are
- * in (`ready`) and only in a whole-season scope: one small read a metric, through the worker.
+ * in (`ready`) and only in a whole season of the league's own type (`leadScope`): the board's own read
+ * a metric, through the worker, its first ranked row compared at the precision the page shows.
  */
 function useLeads(
   entity: 'player' | 'team',
@@ -39,14 +44,17 @@ function useLeads(
   scope: StatsScope,
   mode: BoardMode,
   data: StatsData,
-  ready: boolean
+  ready: boolean,
+  /** The mode the page writes the figure in, where it is not the board's (the team page's per game). */
+  shownMode: BoardMode = mode
 ): Record<string, FigureMarks['lead']> {
   const league = useLeague()
-  const on = ready && wholeSeason(scope)
+  const on = ready && leadScope(scope, league)
   // Hooks in a fixed number: the headline numbers are four at most.
-  const q = [0, 1, 2, 3].map((i) =>
-    on && metrics[i] ? leaderQuery(entity, metrics[i], scope, mode, data.byId) : null
+  const boards = [0, 1, 2, 3].map((i) =>
+    metrics[i] ? leadBoard(entity, metrics[i], mode, data.byId) : null
   )
+  const q = boards.map((b) => (on && b ? leaderQuery(b, scope, data.byId) : null))
   const a = useStatsQuery(q[0], data.version, { keepLast: false })
   const b = useStatsQuery(q[1], data.version, { keepLast: false })
   const c = useStatsQuery(q[2], data.version, { keepLast: false })
@@ -54,9 +62,14 @@ function useLeads(
   const results = [a.result, b.result, c.result, d.result]
   const out: Record<string, FigureMarks['lead']> = {}
   metrics.slice(0, 4).forEach((m, i) => {
-    const lead = on
-      ? leadsLeague(results[i], id, m, data.byId.get(m)?.direction ?? 'neutral')
-      : null
+    const info = data.byId.get(m)
+    const board = boards[i]
+    const lead =
+      on && board
+        ? leadsLeague(results[i], board, id, info?.direction ?? 'neutral', (v) =>
+            fmtStat(v, info ?? { unit: 'number', decimals: 1 }, shownMode)
+          )
+        : null
     out[m] = lead && { ...lead, words: leadWords(league) }
   })
   return out
@@ -86,31 +99,34 @@ export function usePlayerMarks(
       : null
   const lines = useStatsQuery(sq, data.version, { keepLast: false })
   const { value: games } = usePlayerGames(player, data.version, ready)
+  // Whether the data shows where their career began (`wholeCareer`): nothing is marked before it is read.
+  const whole = games ? wholeCareer(games.games, games.start, league) : false
   const highs = useMemo(
     () =>
-      games ? careerHighGames(games.games, league.firstSeason) : new Map<string, GameHigh[]>(),
-    [games, league.firstSeason]
+      games
+        ? careerHighGames(games.games, wholeCareer(games.games, games.start, league), games.gaps)
+        : new Map<string, GameHigh[]>(),
+    [games, league]
   )
-  // The season still being played, judged on the whole season's minimum against a team's games in the
-  // last finished season; a finished season is judged on its own games, as the boards qualify it.
+  // The season still being played, judged on the whole season's minimum over its own length; a
+  // finished season is judged on its own games, as the boards qualify it.
   const status = data.status
   const through = status?.through?.season ?? null
   const running =
     status && through !== null && !seasonComplete(league, status, new Date()) ? through : null
-  const fullGames = teamGamesIn(
-    data.seasons.find((s) => s.season === (running ?? 0) - 1),
-    league.defaultType
-  )
+  const fullGames = running === null ? null : seasonGamesIn(league, running)
   const figures: Record<string, FigureMarks> = {}
   for (const m of metrics) {
+    const info = data.byId.get(m)
     const high = lines.result
       ? careerHighSeason(
           wholeSeasonLines(seasonLines(lines.result, m), running, (l) =>
-            meetsWholeSeason(l, data.byId.get(m), league, fullGames)
+            meetsWholeSeason(l, info, league, fullGames)
           ),
           scope.season,
-          data.byId.get(m)?.direction ?? 'neutral',
-          league.firstSeason
+          info?.direction ?? 'neutral',
+          whole,
+          (v) => fmtStat(v, info ?? { unit: 'number', decimals: 1 }, mode)
         )
       : null
     figures[m] = high || leads[m] ? { high, lead: leads[m] ?? null } : NONE
@@ -127,7 +143,8 @@ export function useTeamMarks(
   data: StatsData,
   ready: boolean
 ): Record<string, FigureMarks> {
-  const leads = useLeads('team', team, metrics, scope, mode, data, ready)
+  // The team page writes its figures per game, whatever the board's mode.
+  const leads = useLeads('team', team, metrics, scope, mode, data, ready, 'perGame')
   const out: Record<string, FigureMarks> = {}
   for (const m of metrics) out[m] = leads[m] ? { high: null, lead: leads[m] } : NONE
   return out

@@ -961,34 +961,52 @@ References are attached to the relevant definitions and retrieval families throu
 
 ## 23. Marks
 
-A mark is a fact the app writes on a figure where the data establishes it, and nowhere else (D58, T1908; policy 4). Marks are static, and read through the worker after the page's own figures. The rules are in `src/renderer/src/lib/stats/marks.ts`, each tested in `tests/renderer/lib/statsMarks.test.ts`.
+A mark is a fact the app writes on a figure where the data establishes it, and nowhere else (D58, T1908; policy 4). A missing mark is fine; a false one is a fault, so every rule below leaves a mark out where the data cannot prove it. Marks are static, and read through the worker after the page's own figures. The rules are in `src/renderer/src/lib/stats/marks.ts`, each tested in `tests/renderer/lib/statsMarks.test.ts`; the reads are in `src/main/stats/highReads.ts`.
+
+**A whole career in the data.** Both kinds of career high need the data to show where the player's career in the league began:
+
+- **The WNBA:** always. The league began in 1997, the data's first season, so it hides no earlier one (`League.playedBefore` is unset).
+- **The NBA:** the data starts in 1993-94 and the league is older, so the first game's season proves nothing. Michael Jordan's first game here is in 1994-95, after a season out; Magic Johnson's 1995-96 is here under an id of its own. A career is whole only where:
+  - the draft lists the player, earliest draft first, in 1993 or later (a 1993 draftee could not have played before 1993-94); or
+  - the NBA's roster gives them 0 years of experience, a rookie, in their first season in the data. The roster's experience is published from 1996-97.
+  - Neither, and nothing is marked. Nothing is left to the first game's season. A later season's experience is not used: it undercounts for some veterans (Sean Rooks and Walt Williams, in the league from 1992-93, read as if their careers started in the data).
+  - On the measured profile, 2,355 of 3,094 NBA players qualify. Jordan and Magic do not.
+- **The colleges:** the data starts in 2021-22. A career is whole only where the roster gives the class of freshman ("Fr.") in the player's first season in the data. A transfer from a junior college, Division II or abroad arrives with a later class and gets none, and so does a player with no class published (about half of the rows before 2024-25). A redshirt freshman who played a few Division I games in 2020-21, before the data, still reads as a freshman: those games are the one gap this rule leaves.
 
 **Career high, a game.** A player's points, rebounds, assists, steals, blocks or threes made in one game, strictly above every earlier game of theirs of the same season type: the regular season against the regular season, the playoffs against the playoffs.
 
 - No other season type is marked or compared: the play-in, the cup final, and the colleges' postseason tournaments.
 - Not within the player's first 20 career games. Every game counts towards the 20 except the All-Star game and the preseason.
-- Only where the data holds the whole career: the player's first game comes after the league's first season of box scores (NBA 1993-94, WNBA 1997, the colleges 2021-22). A player in that first season may have played before it, and gets none.
+- Only where the data holds the whole career, as above.
 - A tie is not a high, and neither is a count where an earlier game of the type lacks it.
-- The game log's cell carries a diamond (◆), the same glyph as in the band. It is not the star, which is a favourite's, nor the lead's triangle. The legend under the log says it is a career high at the time, and the cell's title gives the earlier best and how many games it is above.
+- **Games without a box score.** A played game of one of the player's teams, in a season they played for it, in which that team has no box-score line, may have been one of theirs. After such a game, no game of that season type is marked again in their career. On the measured profile, 24 NBA team games have no line for their team (10 in 1993-94, 2 in 1994-95, 12 in 1995-96), and 2 WNBA team games (2018). A game the `game` table does not hold at all cannot be seen this way, so missing games are caught only where the schedule lists them.
+- The games are put in order by date, then game id, whatever order they are read in.
+- The game log's cell carries a diamond (◆), the same glyph as in the band. It is not the star, which is a favourite's, nor the lead's triangle. The legend under the log says it is a career high at the time. The proof, the earlier best, its date and how many games it is above, is in the cell's hover and read out with the mark.
 
 **Career high, a season figure.** One of the player page's headline figures (points, rebounds, assists, true shooting percentage), in a whole-season scope of the league's own season type: the regular season for the NBA and the WNBA, the counted games for the colleges.
 
-- The season meets the whole season's qualification and is strictly better than every earlier such season of theirs, with at least one.
-- A finished season qualifies on its own games, as the boards qualify it. A season still being played qualifies only once it meets the minimum of a whole season, not the minimum scaled to its games so far: 58 games for a per-game figure in the NBA (31 in a 44-game WNBA season, or the colleges' share of a whole schedule), and for a rate the sample a whole season asks (1,500 field-goal attempts for true shooting in the NBA). A whole season's games are a team's games in the last finished season. A figure qualified another way waits for its season to end.
+- The season meets the whole season's qualification and is better than every earlier such season of theirs, with at least one, by a gap that shows at the precision the page writes the figure at: 33.46 and 33.48 both read 33.5, and are a tie.
+- A finished season qualifies on its own games, as the boards qualify it. A season still being played qualifies only once it meets the minimum of a whole season of its own length, not the minimum scaled to its games so far:
+  - 58 games for a per-game figure in the NBA (31 in a 44-game WNBA season, or the colleges' 75 % of their 31-game model season);
+  - for a rate, the sample a whole season asks: 500 field-goal attempts for true shooting in the NBA;
+  - a minimum counted in minutes is scaled to the league's game length, as the engine scales it (40 over 48 in a 40-minute league).
+  - The length is the season's own (`seasonGamesIn`): after a shortened season, or as the WNBA's schedule grows, the last season's length would set the bar too low. A figure qualified another way waits for its season to end.
 - Why the two differ: a career high sets one season against whole earlier ones. Sixteen games are not yet a season to set against them, and in October a scaled minimum would mark a two-game sample. Leading the league is a fact of today, among players at the same point of the same season, so it keeps the scaled count, as the board ranks it.
 - The metric's better side is stated in the catalogue; a figure with none is never a high.
-- Only where the data holds the whole career, as above. The title names the earlier best and its season.
+- Only where the data holds the whole career, as above. The proof names the earlier best and its season.
 
-**Leads the league.** A figure in a whole-season scope that is the sole first among the qualified, on a metric whose better side the catalogue states.
+**Leads the league.** The board's first ranked row, by the board's own code: the leaderboard's query for the metric (All players, or the teams' board) and the rows it ranks (`leaderRows`).
 
-- A tie is not marked.
-- Teams are read the same way, every team counted, with no sample rule.
-- The words name the league as the app does: "Leads the NBA", "Leads the WNBA". The colleges rank only their Division I players and teams (D40), so theirs reads "Leads Division I".
-- The title gives the second's figure.
+- **The pool:** a player stands on the board by the metric's own minimum where the metric carries the NBA's (D33, `ownQualifier`), else by the tab's minutes (1,000 over 82 games, scaled to the season so far) and the metric's own sample both. True shooting has its own sample (500 field-goal attempts) and no qualifier of its own, so a scorer over 500 attempts but under the minutes does not lead. The colleges rank their Division I players and teams only (D40). Teams are every team, with no sample rule.
+- **The season type:** only the league's own counted season type, in a whole season: the regular season for the NBA and the WNBA, every counted game for the colleges. Never the playoffs, the play-in, a cup final, an All-Star scope or a tournament.
+- **Alone:** a tie is not marked, nor a gap that does not show at the precision the figure is written at. Nor is the first row of an answer that does not reach a second standing row.
+- The words name the league as the app does: "Leads the NBA", "Leads the WNBA". The colleges' read "Leads Division I".
+- The proof gives the second's figure.
 
 **Where they are written.**
 
-- The player's headline figures carry one mark each, a league lead before a career high, with both in the title. Their game log marks the games.
-- The team page marks a lead in win percentage, else in point differential. The mark sits under both, so it names its figure ("Leads the NBA in margin"); a team leading both has one mark naming both, with both proved in the title.
-- A favourite's card on the home carries one mark at most: a career high in their last game comes before a lead in points, rebounds, assists or true shooting. A lead names its statistic ("Leads the NBA in points"), so it does not read as the last game's.
+- The player's headline figures carry one mark each, a league lead before a career high, with both proofs. Their game log marks the games.
+- The team page marks a lead in win percentage, else in point differential. The mark sits under both, so it names its figure ("Leads the NBA in margin"); a team leading both has one mark naming both, with both proved.
+- A favourite's card on the home carries one mark at most, on its own line, and names its statistic either way: a career high in their last game ("Career high in points") comes before a lead in points, rebounds, assists or true shooting ("Leads the NBA in points"). A lead shows only where the home's scope is a whole season of the league's own type, and the season of the game the card shows.
+- Every mark's proof is in its hover and in text a screen reader reads once with the mark, since a mark takes no focus.
 - Never in a leaderboard cell or in the peek.
