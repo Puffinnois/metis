@@ -332,22 +332,128 @@ export function engineSort(
 }
 
 /**
+ * How many columns a board may hold: 40, the engine's most metrics a query, less the place kept for the
+ * tab's qualifier when it is not among them, since the board's query asks for it too (`extra` in
+ * `leaderboardQuery`). A player board holds 39 besides Minutes, or 40 with it; a team board 40. The
+ * picker and `normalizeBoard` both read it.
+ */
+export function columnLimit(tab: TabDef, columns: readonly string[]): number {
+  return tab.qualifier && !columns.includes(tab.qualifier) ? MAX_COLUMNS - 1 : MAX_COLUMNS
+}
+
+/**
  * A board the catalogue can answer: a saved view may name metrics it no longer has. Unknown columns are
  * dropped (the tab's defaults if none is left), and a sort on a dropped column falls back to the
- * engine's. Before the catalogue loads, the board is left as it is.
+ * engine's. Its columns are kept whole, past the board's limit too: the screen shows the board within
+ * it (`normalizeBoard`) and names what it leaves out. Before the catalogue loads, the board is left as
+ * it is.
  */
-export function normalizeBoard(
+export function knownBoard(
   board: LeaderboardBoard,
   catalogue: ReadonlyMap<string, MetricInfo>
 ): LeaderboardBoard {
   if (catalogue.size === 0) return board
   const kept = board.columns.filter((id) => catalogue.has(id))
   if (kept.length === board.columns.length) return board
-  const columns = kept.length > 0 ? kept : defaultBoard(board.entity, board.tab, catalogue).columns
-  const next = { ...board, columns }
-  if (next.sort.by === 'name' || columns.includes(next.sort.by)) return next
-  const { metric, dir } = engineSort(next, catalogue)
-  return { ...next, sort: { by: metric, dir } }
+  return withSort(
+    {
+      ...board,
+      columns: kept.length > 0 ? kept : defaultBoard(board.entity, board.tab, catalogue).columns
+    },
+    catalogue
+  )
+}
+
+/** A board whose sort is on a column it no longer holds sorts as the engine does. */
+function withSort(
+  board: LeaderboardBoard,
+  catalogue: ReadonlyMap<string, MetricInfo>
+): LeaderboardBoard {
+  if (board.sort.by === 'name' || board.columns.includes(board.sort.by)) return board
+  const { metric, dir } = engineSort(board, catalogue)
+  return { ...board, sort: { by: metric, dir } }
+}
+
+/**
+ * The board as shown and asked: `knownBoard`, then within its limit (`columnLimit`). A board past it (a
+ * view saved with 40 columns and no Minutes, which earlier builds allowed and the engine refused) keeps
+ * its first columns up to the limit, decided on its first 40, so a Minutes past the 40th is not counted
+ * and then added back by the query as a 41st. The screen names what is left out (`columnsLeftOut`).
+ */
+export function normalizeBoard(
+  board: LeaderboardBoard,
+  catalogue: ReadonlyMap<string, MetricInfo>
+): LeaderboardBoard {
+  const known = knownBoard(board, catalogue)
+  if (catalogue.size === 0) return known
+  const limit = columnLimit(tabOf(known.entity, known.tab), known.columns.slice(0, MAX_COLUMNS))
+  if (known.columns.length <= limit) return known
+  return withSort({ ...known, columns: known.columns.slice(0, limit) }, catalogue)
+}
+
+/** The columns `normalizeBoard` leaves out for the board's limit, in order: the catalogue's own ids. */
+export function columnsLeftOut(
+  board: LeaderboardBoard,
+  catalogue: ReadonlyMap<string, MetricInfo>
+): string[] {
+  const fixed = normalizeBoard(board, catalogue).columns
+  return board.columns.filter((id) => catalogue.has(id) && !fixed.includes(id))
+}
+
+/**
+ * What a board screen shows of the board it holds: the board within its limit, and the columns that
+ * leaves out, so the line follows what is left out, whichever way the board came (a view, a kept
+ * place, Back, an undo, a revert).
+ */
+export function boardOnScreen(
+  held: LeaderboardBoard,
+  catalogue: ReadonlyMap<string, MetricInfo>
+): { board: LeaderboardBoard; leftOut: string[] } {
+  return { board: normalizeBoard(held, catalogue), leftOut: columnsLeftOut(held, catalogue) }
+}
+
+/**
+ * The board a change makes. A change of the columns starts from the board as shown, which the picker
+ * and the presets read; any other (a sort, the mode, a position) starts from the board as held, so a
+ * column left out stays named until the columns change.
+ */
+export function nextBoard(
+  held: LeaderboardBoard,
+  shown: LeaderboardBoard,
+  patch: Partial<LeaderboardBoard>
+): LeaderboardBoard {
+  return { ...(patch.columns ? shown : held), ...patch }
+}
+
+/**
+ * The line a board says at its limit, the picker's and the board's: why one place is kept. Null where
+ * the board holds 40 (a team board, or a player board with Minutes among its columns).
+ */
+export function limitWords(
+  tab: TabDef,
+  columns: readonly string[],
+  labelOf: (id: string) => string | undefined
+): string | null {
+  if (columnLimit(tab, columns) === MAX_COLUMNS || !tab.qualifier) return null
+  const name = labelOf(tab.qualifier) ?? tab.qualifier
+  return `The 40th place is kept for ${name}, which decides who qualifies.`
+}
+
+/** The board's line for columns left out when it was read: which, and why the place is kept. */
+export function leftOutWords(
+  leftOut: readonly string[],
+  tab: TabDef,
+  labelOf: (id: string) => string | undefined
+): string | null {
+  if (leftOut.length === 0) return null
+  const names = leftOut.map((id) => labelOf(id) ?? id)
+  const listed =
+    names.length === 1
+      ? names[0]
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  const name = tab.qualifier ? (labelOf(tab.qualifier) ?? tab.qualifier) : null
+  const why = name ? `: the 40th place is kept for ${name}, which decides who qualifies` : ''
+  return `${listed} left out${why}.`
 }
 
 export function leaderboardQuery(

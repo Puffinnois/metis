@@ -8,7 +8,7 @@ import {
   type Placement
 } from '@shared/stats/categories'
 import type { MetricInfo } from '@shared/stats/types'
-import { MAX_COLUMNS, pickable, type TabDef } from './leaderboard'
+import { columnLimit, pickable, type TabDef } from './leaderboard'
 
 /**
  * The categories as a board or a picker offers them (D52, `docs/reference/stat-categories.md`): only
@@ -16,7 +16,7 @@ import { MAX_COLUMNS, pickable, type TabDef } from './leaderboard'
  * left out. Shared by the leaderboard's tabs and chips, its column picker and any other metric picker.
  */
 
-/** One preset of a category's tab: its metrics, at most 40 (`MAX_COLUMNS`), or narrower views. */
+/** One preset of a category's tab: its metrics, within a board's limit (`columnLimit`), or narrower views. */
 export interface CategoryView {
   /** A placement (`shooting.threes`), an umbrella's heading (`offense.shooting`), or `key`. */
   key: string
@@ -375,7 +375,7 @@ export function categoryViews(
     metrics: chosenKeyStats(metrics, tab, categoryId) ?? []
   }
   const headings = byGroup(metrics, category).map((view) => {
-    if (view.metrics.length <= MAX_COLUMNS) return view
+    if (view.metrics.length <= columnLimit(tab, view.metrics)) return view
     const ids = new Set(view.metrics)
     const inHeading = metrics.filter((m) => ids.has(m.id))
     // The specific category of the heading's metrics: each one's first placement outside the umbrellas.
