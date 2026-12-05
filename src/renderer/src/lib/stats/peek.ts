@@ -12,9 +12,9 @@ import {
   markOutside,
   outsideReason,
   OVERVIEW_SECTION,
+  type OutsideContext,
   positionQuery,
-  rankedPool,
-  wouldRank
+  rankedPool
 } from './player'
 import {
   defaultType,
@@ -27,6 +27,7 @@ import {
   type SeasonType,
   type StatsScope
 } from './scope'
+import { ROW_LIMIT } from './leaderboard'
 import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
 import { belowSample } from './pageTheme'
 import type { LinkTarget } from '@/lib/linkRest'
@@ -256,6 +257,33 @@ export function playerLine(row: StatsRow, byId: ReadonlyMap<string, MetricInfo>)
 }
 
 /**
+ * The card's words for a player missing from a pool that holds every player of the position (the NBA
+ * and the WNBA: `outside` absent), as before the colleges' own reads: the line read's figures, each
+ * bar unranked, and a reason only where the reads establish it. Below the sample from the player's own
+ * flags; outside the fetch only when the pool came back full and the season row has a position, since
+ * the engine filters the pool on that row's position and a row with none is never in it. Anything
+ * else is "Not ranked" with no cause.
+ */
+function outsideWords(
+  bars: StatLine[],
+  row: StatsRow,
+  pool: StatsResult,
+  me: StatsRow,
+  games: string,
+  byId: ReadonlyMap<string, MetricInfo>
+): Pick<PeekView, 'state' | 'line' | 'margin' | 'bars' | 'note'> {
+  const valued = bars.map((b) => row.values[b.metric]).filter((v) => v && v.value !== null)
+  const belowAll = valued.length > 0 && valued.every((v) => !v?.qualified)
+  const poolFull = pool.rows.length >= ROW_LIMIT && !!me.position
+  const note = belowAll
+    ? `Not ranked: below the qualifying sample, on ${games}`
+    : poolFull
+      ? `Not ranked here: outside the ${count(ROW_LIMIT)} players with the most minutes, which the rankings read`
+      : 'Not ranked'
+  return { state: 'shown', line: playerLine(row, byId), margin: null, bars, note }
+}
+
+/**
  * A player's card from the page's reads: `self` names their position, team and games in scope (no row:
  * no games); `pool` is the position's pool per game, ranked as the page ranks it; `line` the fallback
  * read for a player the pool's fetch does not reach. Below the sample the bars keep their values and
@@ -269,6 +297,12 @@ export function playerPeek(args: {
   byId: ReadonlyMap<string, MetricInfo>
   /** The player's own position (`usePlayerInfo`), where their season row has none, as the page has it. */
   infoPosition?: string | null
+  /**
+   * Where the page reads a missing player's own figures (`League.manyRows`, the colleges): what
+   * decides why they are missing, so the card says what the page says. Absent elsewhere: the card
+   * keeps its own words for a player missing from a pool that holds every player.
+   */
+  outside?: OutsideContext
   error?: string | null
 }): PeekView {
   const { id, self, pool, line, byId } = args
@@ -286,40 +320,47 @@ export function playerPeek(args: {
   const row = inPool ?? line?.rows.find((r) => r.id === id)
   if (!row) return { ...READING, state: 'none', kicker, line: 'No games in this scope' }
   const from = inPool ? ranked : (line as StatsResult)
-  // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show. Why,
-  // from their own row: no position on record, or a pool cut by its limit (`outsideReason`); each bar
-  // the pool would rank says it, by the page's own piece (`markOutside`), and a bar under its sample
-  // stays an empty track, as for a player in the pool.
-  const reason = inPool ? null : outsideReason(pool, row)
+  const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
+  const among = `Percentiles among qualified ${amongWords(position)}`
+  // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show.
   const lines = metrics.map((m) => {
     const l = statLine(m, from, row, byId, 'perGame', position)
     return inPool ? l : { ...l, percentile: null, rank: null }
   })
-  const bars =
-    reason === null
-      ? lines
-      : markOutside([{ title: '', lines }], from, id, position, reason)[0].lines
+  if (!inPool && !args.outside)
+    return { ...outsideWords(lines, row, pool, me, games, byId), kicker }
+  // Where the page reads them alone (the colleges), the card says what the page says, bar by bar:
+  // why, from their own row (`outsideReason`), on each bar the pool would rank (`markOutside`), and
+  // with no reason established such a bar is simply not ranked (`noRank`); a bar under its sample
+  // stays an empty track, as for a player in the pool.
+  const bars = inPool
+    ? lines
+    : markOutside(
+        [{ title: '', lines }],
+        from,
+        id,
+        position,
+        outsideReason(pool, row, args.outside as OutsideContext)
+      )[0].lines
   // Under every bar's sample: not ranked at all. Under some (a statistic with the league's own
   // minimum, D33): those bars are named, so two empty tracks on a regular never read as broken. The
   // minimum itself is scaled to the team games in scope by the engine and is not in the reads, so
   // the note names the bars and the player's games, not the figure they fall short of.
   const under = bars.filter((b) => belowSample(b))
   const shown = bars.filter((b) => b.percentile !== null).length
-  const among = `Percentiles among qualified ${amongWords(position)}`
-  const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
-  // Outside the pool, the bars that would rank say why they do not (the group line, or the bar's own
-  // slot), so the note speaks only for the bars under their sample, in the pool player's words. With
-  // no reason established (a positioned row missing from a pool that was not cut), "Not ranked" alone
-  // where some bar would rank. With no bar holding a value nothing is said of a rank.
-  const marked = bars.filter((b) => reason !== null && b.missing === reason).length
-  const valued = metrics.filter((m) => row.values[m] && row.values[m].value !== null)
-  const wouldAny = valued.some((m) => wouldRank(row, from, m, position))
+  // Outside the pool, a bar that would rank carries its reason (the group line, or its own slot), so
+  // the note speaks only for the bars under their sample, in the pool player's words. With no reason
+  // established, "Not ranked" stands for the bars that would rank. No bar with a value: nothing.
+  const would = bars.filter((b) => b.missing !== null || b.noRank).length
+  const plain = bars.some((b) => b.noRank)
   const note = !inPool
-    ? under.length > 0 && marked === 0 && !(reason === null && wouldAny)
+    ? under.length > 0 && would === 0
       ? `Not ranked: below the qualifying sample, on ${games}`
-      : under.length > 0 && marked > 0
-        ? unrankedWords(under, games)
-        : reason === null && wouldAny
+      : under.length > 0
+        ? plain
+          ? `Not ranked. ${unrankedWords(under, games)}`
+          : unrankedWords(under, games)
+        : plain
           ? 'Not ranked'
           : null
     : under.length > 0 && shown === 0

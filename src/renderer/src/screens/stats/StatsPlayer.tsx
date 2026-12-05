@@ -81,6 +81,7 @@ import {
   logTotalCells,
   logTotalQuery,
   markOutside,
+  outsideContext,
   OVERVIEW_SECTION,
   ownQuery,
   glanceLines,
@@ -301,14 +302,17 @@ export function StatsPlayer({
   // The query hook keys on the query's text, so a new object each render reads nothing again.
   const oq = played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null
   const overview = useStatsQuery(oq, data.version, FRESH)
-  // A college player the pool's cut leaves out reads their own figures, unranked (`useOwnRow`). Only
-  // where the engine ranks the pool: the NBA's and WNBA's hold every player and rank on the client.
+  // A college player the pool answers without reads their own figures, unranked (`useOwnRow`): cut by
+  // its limit, read by a position their row lacks, or read over Division I alone. Only where the
+  // engine ranks the pool: the NBA's and WNBA's hold every player and rank on the client.
   const ownRead = !!league.manyRows
+  const ctx = outsideContext(data.seasons, scope.season, !!league.divisionIOnly, position)
   const own = useOwnRow(
     overview.result,
     oq && ownRead ? ownQuery(OVERVIEW_SECTION.metrics, player, scope, mode) : null,
     player,
-    data.version
+    data.version,
+    ctx
   )
   // Their own read answered with no row: they played no games in the scope, as a player with no row.
   const shown = played && !own.empty
@@ -322,7 +326,7 @@ export function StatsPlayer({
     : null
   const glance = views
     ? (own.outside
-        ? markOutside(views, ranked as StatsResult, player, position, own.reason ?? undefined)
+        ? markOutside(views, ranked as StatsResult, player, position, own.reason)
         : views)[0]
     : null
   // Their team's colours in the season in scope: a traded player's last team that season (the row's
@@ -613,6 +617,7 @@ function TabBody({
  */
 function CategoryTab(props: TabProps & { category: string }): React.JSX.Element {
   const { data, scope, player, position, ownRead, mode, category, onOpenPlayer } = props
+  const divisionIOnly = !!useLeague().divisionIOnly
   const sections = useMemo(
     () => pageSections(data.catalogue, tabOf('player', 'ALL'), category),
     [data.catalogue, category]
@@ -626,11 +631,12 @@ function CategoryTab(props: TabProps & { category: string }): React.JSX.Element 
       ownRead
         ? {
             query: (metrics: string[]) => ownQuery(metrics, player, scope, mode),
-            mark: (views: SectionView[], result: StatsResult, reason: string) =>
+            context: outsideContext(data.seasons, scope.season, divisionIOnly, position),
+            mark: (views: SectionView[], result: StatsResult, reason: string | null) =>
               markOutside(views, result, player, position, reason)
           }
         : undefined,
-    [ownRead, player, position, scope, mode]
+    [ownRead, player, position, scope, mode, data.seasons, divisionIOnly]
   )
   const view = useCallback(
     (section: PageSection, result: StatsResult) => {
@@ -1298,13 +1304,20 @@ function LinesTab({
   )
   const { result: pool, error } = useStatsQuery(q, data.version, FRESH)
   const oq = ownRead ? ownQuery(sectionMetrics(sections), player, scope, mode) : null
+  const divisionIOnly = !!useLeague().divisionIOnly
   const {
     result,
     outside,
     reason,
     empty,
     error: ownError
-  } = useOwnRow(pool, oq, player, data.version)
+  } = useOwnRow(
+    pool,
+    oq,
+    player,
+    data.version,
+    outsideContext(data.seasons, scope.season, divisionIOnly, position)
+  )
   // No row of their own: held, as the page says they played no games once its own read agrees.
   if (!result || empty) return <Loading error={error ?? ownError} />
   const ranked = rankedPool(result, position)
@@ -1317,7 +1330,7 @@ function LinesTab({
     position,
     poolSize(ranked, position)
   )
-  const views = outside ? markOutside(all, ranked, player, position, reason ?? undefined) : all
+  const views = outside ? markOutside(all, ranked, player, position, reason) : all
   return (
     <div className="flex flex-col gap-5">
       <StatSections sections={views} />

@@ -6,19 +6,27 @@ import { openAtFirst, valuedCount, type PageSection } from '@/lib/stats/category
 import type { SectionView } from '@/lib/stats/dashboard'
 import { linesReasons, unsaid } from '@/lib/stats/pageTheme'
 import { useOwnRow } from '@/lib/stats/useOwnRow'
+import type { OutsideContext } from '@/lib/stats/player'
 import { useStatsQuery } from '@/lib/stats/useStats'
 import type { StatsQuery, StatsResult } from '@shared/stats/types'
 
 const FRESH = { keepLast: false }
+/** For a page with no own read: never asked, as `useOwnRow` reads nothing without its query. */
+const NO_CONTEXT: OutsideContext = { rankedTeam: () => null, byPosition: false }
 
 /**
- * A page's read of its subject alone, for a subject the pool's cut leaves out (`useOwnRow`): the
- * query for a section's metrics, and how their lines are marked once read.
+ * A page's read of its subject alone, for a subject the pool answers without (`useOwnRow`): the
+ * query for a section's metrics, what decides why they are missing, and how their lines are marked
+ * once read.
  */
 export interface OwnRead {
   query: (metrics: string[]) => StatsQuery
-  /** The section's lines marked from the pool with the subject's own row added. */
-  mark: (views: SectionView[], result: StatsResult, reason: string) => SectionView[]
+  context: OutsideContext
+  /**
+   * The section's lines marked from the pool with the subject's own row added: with the reason, or
+   * with none established as not ranked and nothing said.
+   */
+  mark: (views: SectionView[], result: StatsResult, reason: string | null) => SectionView[]
 }
 
 /**
@@ -115,12 +123,18 @@ function SectionBody({
   const q = useMemo(() => query(section.metrics), [query, section.metrics])
   const { result: pool, error } = useStatsQuery(q, version, FRESH)
   const oq = useMemo(() => (own ? own.query(section.metrics) : null), [own, section.metrics])
-  const { result, outside, reason, empty, error: ownError } = useOwnRow(pool, oq, subject, version)
+  const {
+    result,
+    outside,
+    reason,
+    empty,
+    error: ownError
+  } = useOwnRow(pool, oq, subject, version, own?.context ?? NO_CONTEXT)
   // No row of their own: held, as the page says they played no games once its own read agrees.
   if (!result || empty) return <Loading error={error ?? ownError} />
   const valued = valuedCount(section, result, subject)
   const read = view(section, result)
-  const views = outside && own && reason ? own.mark(read, result, reason) : read
+  const views = outside && own ? own.mark(read, result, reason) : read
   // This line promises each missing figure its own reason only where every one has a reason from the
   // read and none is said once under the lines instead (D59).
   const below = views.some((v) => linesReasons(v.lines).length > 0)

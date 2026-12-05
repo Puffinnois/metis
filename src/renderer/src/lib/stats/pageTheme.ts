@@ -103,8 +103,15 @@ export function belowSample(line: {
   missing: string | null
   value: string
   info?: { unranked?: boolean } | undefined
+  noRank?: true
 }): boolean {
-  return line.percentile === null && !line.missing && line.value !== '—' && !line.info?.unranked
+  return (
+    line.percentile === null &&
+    !line.missing &&
+    line.value !== '—' &&
+    !line.info?.unranked &&
+    !line.noRank
+  )
 }
 
 /**

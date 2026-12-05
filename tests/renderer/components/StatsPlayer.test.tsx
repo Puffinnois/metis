@@ -17,7 +17,7 @@ import type {
   StatsSeason
 } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
-import { NO_POSITION, OUTSIDE_POOL } from '@/lib/stats/player'
+import { NO_POSITION, NOT_DIVISION_I, OUTSIDE_POOL } from '@/lib/stats/player'
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -1052,10 +1052,31 @@ describe('a college player outside the pool the rankings read', () => {
     await waitFor(() =>
       expect(document.querySelectorAll('[data-glance] [data-metric]').length).toBeGreaterThan(0)
     )
-    // Their own read has a position and the pool was not cut: nothing establishes a reason.
+    // Their own read has a position and the pool was not cut: nothing establishes a reason. Their
+    // figures are shown all the same (D2), unranked, with no caption, no reason and no empty track
+    // on a line that qualifies.
     await waitFor(() => expect(ownReads(2026).length).toBeGreaterThan(0))
+    await waitFor(() => expect(dashes()).toBe(0))
     expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
     expect(screen.queryByText(NO_POSITION)).toBeNull()
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
+    expect(document.querySelectorAll('[data-glance] [data-below-sample]')).toHaveLength(0)
+    expect(document.querySelector('[data-glance] [data-shared-reason]')).toBeNull()
+  })
+
+  it('says a player of a team outside Division I is read by no ranking, never the cut (D1)', async () => {
+    // Their team is not among the season's teams, which list Division I alone: no pool holds them.
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = cut(q)
+      return Promise.resolve(
+        own(q) ? { ...a, rows: a.rows.map((r) => ({ ...r, team: 'BLM' })) } : a
+      )
+    })
+    await openDashboard()
+    await waitFor(() => expect(visible(NOT_DIVISION_I)).toHaveLength(1))
+    expect(dashes()).toBe(0)
+    expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
   })
 
   it('reads them again in another mode, still outside, with no dashes between', async () => {
@@ -1097,7 +1118,9 @@ describe('a college player outside the pool the rankings read', () => {
       const a = answer(q)
       const rows = a.rows.map((r) => (r.id === '1' ? { ...r, position: null } : r))
       const pool = !q.scope.players && q.scope.positions?.includes('G')
-      return Promise.resolve({ ...a, rows: pool ? rows.filter((r) => r.id !== '1') : rows })
+      // Pinned not cut: the reason is the position the pool was read by, not the cut.
+      const read = pool ? rows.filter((r) => r.id !== '1') : rows
+      return Promise.resolve({ ...a, rows: read, total: read.length })
     })
     await openDashboard()
     await waitFor(() => expect(visible(NO_POSITION)).toHaveLength(1))

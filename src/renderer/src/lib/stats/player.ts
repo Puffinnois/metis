@@ -151,6 +151,10 @@ export type RailPosition = (typeof RAIL_POSITIONS)[number]
 const poolTab = (position: string | null): ReturnType<typeof tabOf> =>
   tabOf('player', position ?? 'ALL')
 
+/** Whether `positionQuery` filters its pool on this position: a guard, forward or centre. */
+export const byPosition = (position: string | null): position is 'G' | 'F' | 'C' =>
+  position === 'G' || position === 'F' || position === 'C'
+
 /** Every player of a position, for ranks. The rail and the leaderboards qualify the same way. */
 export function positionQuery(
   metrics: string[],
@@ -164,7 +168,7 @@ export function positionQuery(
     metrics: all,
     scope: {
       ...queryScope(scope, 'player'),
-      ...(position === 'G' || position === 'F' || position === 'C' ? { positions: [position] } : {})
+      ...(byPosition(position) ? { positions: [position] } : {})
     },
     transform: mode,
     sort: { metric: 'min', dir: 'desc' },
@@ -998,18 +1002,68 @@ export function splitNotes(results: ReadonlyMap<string, StatsResult>, scope: Sta
 export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read.`
 
 /**
- * Why a player whose season row has no position is not ranked: the pool is read by position, so it
+ * Why a player whose season row has no position is not ranked: the pool was read by a position, so it
  * never holds them. Said by the same piece as `OUTSIDE_POOL`.
  */
 export const NO_POSITION = 'Not ranked here: no position on record for this season.'
 
 /**
- * Why the player's own row stands outside the pool, from that row: no position on record, or a pool
- * cut by its limit; null where neither holds, and then nothing is said for them.
+ * Why a college player of a team outside Division I is not ranked: with no player named, the engine
+ * reads Division I rows alone (D40), so no pool holds them, cut or not.
  */
-export function outsideReason(pool: StatsResult, own: StatsRow | undefined): string | null {
+export const NOT_DIVISION_I = 'Not ranked here: the rankings read Division I players alone.'
+
+/** What the page already knows that decides why its player is missing from the pool. */
+export interface OutsideContext {
+  /**
+   * Whether a row's team is one the rankings read: always in a league that ranks every team; in a
+   * college league (`divisionIOnly`), whether the season's teams list it, since that list is its
+   * Division I teams alone. Null where nothing read says.
+   */
+  rankedTeam: (team: string | null) => boolean | null
+  /** Whether the pool was read by a position (`byPosition`). */
+  byPosition: boolean
+}
+
+/**
+ * The context from what the page holds already: the seasons' teams (the scope bar's read) and the
+ * position the pool was read by. No read of its own. The engine filters a player's season on the
+ * team they ended it with, which is the row's `team`.
+ */
+export function outsideContext(
+  seasons: readonly StatsSeason[],
+  season: number,
+  divisionIOnly: boolean,
+  position: string | null
+): OutsideContext {
+  const teams = seasons.find((s) => s.season === season)?.teams ?? []
+  return {
+    rankedTeam: (team) =>
+      !divisionIOnly
+        ? true
+        : !team || teams.length === 0
+          ? null
+          : teams.some((t) => t.code === team),
+    byPosition: byPosition(position)
+  }
+}
+
+/**
+ * Why the player's own row stands outside the pool, from that row. A team outside Division I first:
+ * no read of the rankings holds them. Then, for a Division I row, no position on record where the pool
+ * was read by one, or a pool cut by its limit. Null where nothing is established, the division
+ * included: their figures are shown with no rank and nothing is said for them.
+ */
+export function outsideReason(
+  pool: StatsResult,
+  own: StatsRow | undefined,
+  ctx: OutsideContext
+): string | null {
   if (!own) return null
-  if (!own.position) return NO_POSITION
+  const ranked = ctx.rankedTeam(own.team)
+  if (ranked === false) return NOT_DIVISION_I
+  if (ranked === null) return null
+  if (!own.position && ctx.byPosition) return NO_POSITION
   return poolCut(pool) ? OUTSIDE_POOL : null
 }
 
@@ -1038,14 +1092,6 @@ export function ownQuery(
  * the peek say "outside the 1,000" only of a read cut this way.
  */
 export const poolCut = (pool: StatsResult): boolean => pool.total > pool.rows.length
-
-/**
- * Whether a pool read left the player out because it was cut. A pool that is not cut holds every
- * player of the position, so one missing from it is not there for another reason, and nothing is
- * said for them.
- */
-export const outsideFetch = (pool: StatsResult, player: string): boolean =>
-  poolCut(pool) && !pool.rows.some((r) => r.id === player)
 
 /**
  * Whether the position's pool would rank this value of the row: the engine's rule with `rankAmong`,
@@ -1104,8 +1150,12 @@ export function markOutside(
   result: StatsResult,
   player: string,
   position: string | null,
-  /** `OUTSIDE_POOL`, or `NO_POSITION` for a row with no position (`outsideReason`). */
-  reason: string = OUTSIDE_POOL
+  /**
+   * `outsideReason`'s: `OUTSIDE_POOL`, `NO_POSITION` or `NOT_DIVISION_I`. Null where none is
+   * established: the line is then marked as not ranked with nothing said (`noRank`), never as under
+   * its sample.
+   */
+  reason: string | null = OUTSIDE_POOL
 ): SectionView[] {
   const row = result.rows.find((r) => r.id === player)
   if (!row) return views
@@ -1116,7 +1166,9 @@ export function markOutside(
       l.value !== '—' &&
       !(l.info?.unranked && l.info.direction === 'neutral') &&
       wouldRank(row, result, l.metric, position)
-        ? { ...l, missing: reason }
+        ? reason === null
+          ? { ...l, noRank: true as const }
+          : { ...l, missing: reason }
         : l
     )
   }))

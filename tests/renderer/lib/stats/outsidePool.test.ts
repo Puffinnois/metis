@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   markOutside,
   NO_POSITION,
+  NOT_DIVISION_I,
+  outsideContext,
   outsideReason,
   OUTSIDE_POOL,
-  outsideFetch,
   poolCut,
   ownQuery,
   unrankedRow,
@@ -12,7 +13,8 @@ import {
   wouldRank
 } from '@/lib/stats/player'
 import type { SectionView, StatLine } from '@/lib/stats/dashboard'
-import type { StatsResult, StatsRow } from '@shared/stats/types'
+import type { StatsResult, StatsRow, StatsSeason } from '@shared/stats/types'
+import { belowSample } from '@/lib/stats/pageTheme'
 
 const row = (id: string, qualified: Record<string, boolean> = {}): StatsRow => ({
   id,
@@ -89,14 +91,12 @@ describe('a player outside the pool the rankings read', () => {
     expect(q.scope.positions).toBeUndefined()
   })
 
-  it('is outside only when the read was cut without them, by the engine’s count', () => {
-    expect(outsideFetch(full(), 'far')).toBe(true)
-    expect(outsideFetch(full(), 'p3')).toBe(false)
+  it('counts a read as cut only by the engine’s count', () => {
+    expect(poolCut(full())).toBe(true)
     // Exactly 1,000 players, all of them read: not cut, so one missing is missing for another reason.
     const exactly = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`)))
     expect(poolCut(exactly)).toBe(false)
-    expect(outsideFetch(exactly, 'far')).toBe(false)
-    expect(outsideFetch(result([row('p1')]), 'far')).toBe(false)
+    expect(poolCut(result([row('p1')]))).toBe(false)
   })
 
   it('adds their own row with nothing ranked, the pool untouched', () => {
@@ -183,19 +183,81 @@ describe('a player outside the pool the rankings read', () => {
     expect(wouldRank(r, pooled(r), 'shr', 'F')).toBe(false)
   })
 
+  /** A Division I row, the pool read by its position. */
+  const D1 = { rankedTeam: () => true, byPosition: true }
+
   it('says why from their own row: no position on record, or a pool cut by its limit', () => {
     expect(NO_POSITION).toBe('Not ranked here: no position on record for this season.')
     const none = { ...row('far'), position: null }
-    expect(outsideReason(full(), none)).toBe(NO_POSITION)
-    expect(outsideReason(result([row('p1')]), none)).toBe(NO_POSITION)
-    expect(outsideReason(full(), row('far'))).toBe(OUTSIDE_POOL)
+    expect(outsideReason(full(), none, D1)).toBe(NO_POSITION)
+    expect(outsideReason(result([row('p1')]), none, D1)).toBe(NO_POSITION)
+    expect(outsideReason(full(), row('far'), D1)).toBe(OUTSIDE_POOL)
     // Positioned and missing from a pool that was not cut: nothing established, nothing said.
-    expect(outsideReason(result([row('p1')]), row('far'))).toBeNull()
-    expect(outsideReason(full(), undefined)).toBeNull()
+    expect(outsideReason(result([row('p1')]), row('far'), D1)).toBeNull()
+    expect(outsideReason(full(), undefined, D1)).toBeNull()
     // Under its own sample on rebounds: the empty track stays.
     const short = { ...row('far', { reb: false }), position: null }
     const [v] = markOutside(views(), pooled(short), 'far', 'F', NO_POSITION)
     expect(v.lines[0].missing).toBe(NO_POSITION)
     expect(v.lines[1].missing).toBeNull()
+  })
+
+  it('says the cut, not the position, when the pool was read by no position (D4)', () => {
+    const none = { ...row('far'), position: null }
+    const any = { rankedTeam: () => true, byPosition: false }
+    expect(outsideReason(full(), none, any)).toBe(OUTSIDE_POOL)
+    expect(outsideReason(result([row('p1')]), none, any)).toBeNull()
+  })
+
+  it('gives a team outside Division I its own reason, before the cut or the position (D1)', () => {
+    expect(NOT_DIVISION_I).toBe('Not ranked here: the rankings read Division I players alone.')
+    const other = { rankedTeam: (t: string | null) => t !== 'DUKE', byPosition: true }
+    expect(outsideReason(full(), row('far'), other)).toBe(NOT_DIVISION_I)
+    expect(outsideReason(full(), { ...row('far'), position: null }, other)).toBe(NOT_DIVISION_I)
+    expect(outsideReason(result([row('p1')]), row('far'), other)).toBe(NOT_DIVISION_I)
+    // Nothing read says the division: neither reason, nor the cut's.
+    const unknown = { rankedTeam: () => null, byPosition: true }
+    expect(outsideReason(full(), row('far'), unknown)).toBeNull()
+    expect(outsideReason(full(), { ...row('far'), position: null }, unknown)).toBeNull()
+  })
+
+  it('reads the division from the seasons’ teams, which list a college league’s Division I alone', () => {
+    const seasons = [
+      { season: 2027, teams: [{ id: '1', code: 'DUKE', name: 'Duke' }] },
+      { season: 2026, teams: [] }
+    ] as unknown as StatsSeason[]
+    const ctx = outsideContext(seasons, 2027, true, 'F')
+    expect(ctx.rankedTeam('DUKE')).toBe(true)
+    expect(ctx.rankedTeam('BLOOM')).toBe(false)
+    expect(ctx.rankedTeam(null)).toBeNull()
+    expect(ctx.byPosition).toBe(true)
+    expect(outsideContext(seasons, 2026, true, 'F').rankedTeam('DUKE')).toBeNull()
+    expect(outsideContext(seasons, 2027, true, null).byPosition).toBe(false)
+    // A league that ranks every team: always.
+    expect(outsideContext(seasons, 2027, false, 'F').rankedTeam('BLOOM')).toBe(true)
+  })
+
+  it('marks a line the pool would rank as not ranked, with nothing said, where no reason holds (D2)', () => {
+    const [v] = markOutside(views(), pooled(row('far', { reb: false })), 'far', 'F', null)
+    expect(v.lines.map((l) => l.missing)).toEqual([
+      null,
+      null,
+      null,
+      'No plus-minus here.',
+      null,
+      null,
+      null
+    ])
+    expect(v.lines.map((l) => !!l.noRank)).toEqual([true, false, false, false, true, true, false])
+    // Only the line under its own sample shows the empty track.
+    expect(v.lines.map((l) => belowSample(l))).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
   })
 })
