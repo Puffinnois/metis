@@ -246,7 +246,9 @@ describe('the games screen', () => {
     await openGames()
     const table = await screen.findByRole('table', { name: 'The teams' })
     await waitFor(() => expect(within(table).getAllByTitle(TRACKED)).toHaveLength(2))
-    expect(screen.getAllByText(TRACKED)).toHaveLength(1)
+    expect(
+      screen.getAllByText(TRACKED).filter((e) => !e.classList.contains('sr-only'))
+    ).toHaveLength(1)
     expect(document.querySelector('[data-shared-reason]')?.textContent).toBe(TRACKED)
   })
 

@@ -107,10 +107,8 @@ function SectionBody({
     <div className="flex flex-col gap-3">
       {valued < section.metrics.length && (
         <p className="m-0 text-[12px] text-fg-3" data-section-valued={valued}>
-          {valued} of {section.metrics.length} have a value here
-          {below
-            ? '.'
-            : '; the rest are not recorded for this league or scope, each with its reason.'}
+          {valued} of {section.metrics.length} have a value here; the rest are not recorded for this
+          league or scope{below ? '.' : ', each with its reason.'}
         </p>
       )}
       {/* The section's head is the fold's button above, so its lines go untitled. */}

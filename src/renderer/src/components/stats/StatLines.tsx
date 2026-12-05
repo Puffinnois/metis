@@ -186,7 +186,8 @@ function Line({
           title={line.missing ?? undefined}
           className="col-span-2 min-w-0 truncate px-[13px] text-[11.5px] text-fg-3"
         >
-          {quiet ? '' : (line.missing ?? '')}
+          {/* Quiet: the reason said under the section, its own kept for the pointer and the screen reader. */}
+          {quiet ? <span className="sr-only">{line.missing}</span> : (line.missing ?? '')}
         </span>
       )}
     </div>

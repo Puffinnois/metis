@@ -1115,7 +1115,7 @@ function Overview({
               />
             </section>
           </div>
-          <Notes notes={notes} />
+          <Notes notes={unsaid(notes, rankings?.lines ?? [])} />
         </>
       )}
       {/* The strip comes after the career table, once that is in, so neither moves the other. */}

@@ -439,7 +439,7 @@ function GlanceLine({
         </div>
       ) : (
         <span title={line.missing ?? undefined} className="h-5 truncate text-[11.5px] text-fg-3">
-          {quiet ? '' : (line.missing ?? '')}
+          {quiet ? <span className="sr-only">{line.missing}</span> : (line.missing ?? '')}
         </span>
       )}
     </div>

@@ -112,7 +112,7 @@ export function belowSample(line: {
  * T1917), each figure keeping its own reason on hover. Pass each missing figure's reason, null where
  * the read gives none. One reason covering every missing figure is said alone ("Recorded from
  * 2013-14."). Several, or one beside figures missing with no reason, are each said once in the order
- * they first appear, with how many figures each covers ("6 figures: recorded from 2016-17."), so no
+ * they first appear, with how many figures each covers ("6 figures: Recorded from 2016-17."), so no
  * line reads as covering a figure it does not; a figure with no reason is counted under none and
  * nothing is said for it. A group with one missing figure says nothing: its line keeps the reason.
  */
@@ -123,12 +123,9 @@ export function groupReasons(reasons: readonly (string | null)[]): string[] {
   const [only] = counts.keys()
   if (only === undefined) return []
   if (counts.size === 1 && counts.get(only) === reasons.length) return [only]
-  return [...counts].map(([r, n]) => `${n} ${n === 1 ? 'figure' : 'figures'}: ${lowerFirst(r)}`)
+  // The reason stands after its count exactly as the read gives it, its case untouched.
+  return [...counts].map(([r, n]) => `${n} ${n === 1 ? 'figure' : 'figures'}: ${r}`)
 }
-
-/** "Recorded from …" as "recorded from …", an initialism kept ("WNBA …", "BPM …"). */
-const lowerFirst = (s: string): string =>
-  /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
 
 /**
  * `groupReasons` for stat lines: a line is missing when it has no value or its column has a reason

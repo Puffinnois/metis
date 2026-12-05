@@ -34,10 +34,10 @@ import {
   teamCandidates,
   type Candidate,
   type CompareRow,
-  type CompareState
+  type CompareState,
+  compareGroupReasons
 } from '@/lib/stats/compare'
 import { dashboardModes } from '@/lib/stats/dashboard'
-import { compareGroupReasons } from '@/lib/stats/compare'
 import { GroupReasons } from '@/components/stats/StatLines'
 import { unsaid } from '@/lib/stats/pageTheme'
 import { boardCategories } from '@/lib/stats/categoryViews'
@@ -346,7 +346,11 @@ export function StatsCompare({
                     quiet={compareGroupReasons(g.rows).length > 0}
                   />
                 ))}
-                <GroupReasons reasons={compareGroupReasons(g.rows)} className="pt-1.5" />
+                {compareGroupReasons(g.rows).length > 0 && (
+                  <div className="pt-1.5">
+                    <GroupReasons reasons={compareGroupReasons(g.rows)} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -651,7 +655,15 @@ function MetricRow({
               </div>
             ) : (
               <span className="truncate text-[11.5px] text-fg-3">
-                {k === 0 && row.missing && !quiet ? row.missing : ''}
+                {k === 0 && row.missing ? (
+                  quiet ? (
+                    <span className="sr-only">{row.missing}</span>
+                  ) : (
+                    row.missing
+                  )
+                ) : (
+                  ''
+                )}
               </span>
             )}
             <span className="text-right font-mono text-[11px] text-fg-3">{c.rank ?? ''}</span>

@@ -376,7 +376,9 @@ describe('StatsCompare', () => {
       />
     )
     await waitFor(() => expect(cells('dist_miles_off')).toHaveLength(2))
-    expect(screen.getAllByText('Recorded from 2013-14.')).toHaveLength(1)
+    expect(
+      screen.getAllByText('Recorded from 2013-14.').filter((e) => !e.classList.contains('sr-only'))
+    ).toHaveLength(1)
     expect(container.querySelector('[data-shared-reason]')?.textContent).toBe(
       'Recorded from 2013-14.'
     )

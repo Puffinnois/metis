@@ -918,7 +918,9 @@ function Bar({
           <EmptyTrack />
         </span>
       ) : (
-        <span className="truncate text-fg-3">{quiet ? '' : (line.missing ?? '')}</span>
+        <span title={line.missing ?? undefined} className="truncate text-fg-3">
+          {quiet ? <span className="sr-only">{line.missing}</span> : (line.missing ?? '')}
+        </span>
       )}
     </div>
   )

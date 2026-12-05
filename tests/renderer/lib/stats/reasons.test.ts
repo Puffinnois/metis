@@ -21,20 +21,20 @@ describe('one reason, once (D59, T1917)', () => {
 
   it('says each of several reasons once, in order, with the figures it covers', () => {
     expect(groupReasons([OLD, TRACKED, TRACKED, OLD, TRACKED])).toEqual([
-      '2 figures: recorded from 1996-97.',
-      '3 figures: tracked from 2013-14.'
+      '2 figures: Recorded from 1996-97.',
+      '3 figures: Tracked from 2013-14.'
     ])
   })
 
   it('counts a reason beside figures with none, and says nothing for those', () => {
-    expect(groupReasons([TRACKED, null, TRACKED])).toEqual(['2 figures: tracked from 2013-14.'])
-    expect(groupReasons([TRACKED, null])).toEqual(['1 figure: tracked from 2013-14.'])
+    expect(groupReasons([TRACKED, null, TRACKED])).toEqual(['2 figures: Tracked from 2013-14.'])
+    expect(groupReasons([TRACKED, null])).toEqual(['1 figure: Tracked from 2013-14.'])
   })
 
-  it('keeps an initialism at the head of a reason', () => {
-    expect(groupReasons(['WNBA files start in 2011.', null])).toEqual([
-      '1 figure: WNBA files start in 2011.'
-    ])
+  it('leaves the reason exactly as the read gives it, its case untouched', () => {
+    const ELO = 'Elo is read from 2022-23: its first season starts every team level.'
+    const AS_OF = 'A rating as of a game, so it has no season total.'
+    expect(groupReasons([ELO, AS_OF, ELO])).toEqual([`2 figures: ${ELO}`, `1 figure: ${AS_OF}`])
   })
 
   it('reads the missing lines of a section, not the ones with a value', () => {
@@ -49,7 +49,7 @@ describe('one reason, once (D59, T1917)', () => {
       TRACKED
     ])
     expect(linesReasons([line('—', TRACKED), line('—', TRACKED), line('—', null)])).toEqual([
-      '2 figures: tracked from 2013-14.'
+      '2 figures: Tracked from 2013-14.'
     ])
     expect(linesReasons([line('21.4', null), line('—', TRACKED)])).toEqual([])
   })
@@ -79,7 +79,7 @@ describe('one reason, once (D59, T1917)', () => {
     ).toEqual([TRACKED])
     expect(
       compareGroupReasons([row('a', ['—', '—'], TRACKED), row('b', ['—', '—'], null)])
-    ).toEqual(['1 figure: tracked from 2013-14.'])
+    ).toEqual(['1 figure: Tracked from 2013-14.'])
   })
 
   it('reads a game’s two teams: rows neither side has', () => {
@@ -99,8 +99,8 @@ describe('one reason, once (D59, T1917)', () => {
       ])
     ).toEqual([TRACKED])
     expect(compareReasons([row('a', '—', '—', TRACKED), row('b', '—', '—', OLD)])).toEqual([
-      '1 figure: tracked from 2013-14.',
-      '1 figure: recorded from 1996-97.'
+      '1 figure: Tracked from 2013-14.',
+      '1 figure: Recorded from 1996-97.'
     ])
   })
 })

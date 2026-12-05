@@ -559,7 +559,11 @@ function GameBody({
                     title={r.missing ?? undefined}
                     className="pl-3 font-sans text-[11.5px] text-fg-3"
                   >
-                    {teamsReasons.length > 0 ? '' : (r.missing ?? '')}
+                    {teamsReasons.length > 0 && r.missing ? (
+                      <span className="sr-only">{r.missing}</span>
+                    ) : (
+                      (r.missing ?? '')
+                    )}
                   </span>
                 ]
               }))}
