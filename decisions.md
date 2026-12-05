@@ -293,19 +293,21 @@ _Amended 2026-12-03, a third theme (T1911):_ the owner's words: "I would also li
 
 _As built (T1911):_ `THEMES` (`src/shared/appearance.ts`) is light, grey and dark; `AppliedAppearance.theme` replaces the old `dark` flag, and the preload and the renderer set `data-theme` and add the `dark` class for Dark alone. Migration 6 lets `metis.db` hold 'grey' (the table is rebuilt with the wider check, its row kept). An older build skips the migration and reads 'grey' as an unknown theme: it draws Light, Settings shows no theme checked, and choosing a theme or pressing the toggle writes a value it knows; nothing fails. Grey's values are the canvas's, unmoved: paper `oklch(0.9 0.003 248)`, panel 0.946, second panel 0.915, rule 0.82, the inks 0.189, 0.4 and 0.47, the accent, the meaning colours and the gold as drawn. What was added: the fits, set for grey per league and intensity as for Light and Dark (the least reaching the ratio on every ground, plus two points, and `--metis-fit` for Settings); the league styles take grey's neutral surfaces in place of their light ones, the colleges keeping their black rule; under a league style the hover is white mixed into the league's panel, so a row under the pointer still shows on it; the shine's gloss is 0.28 and its soft 0.16, a little weaker than Light's 0.34 and 0.20, because a white gloss shows more on grey than on white. Measured in the built app, the four leagues and styles off at the three intensities: the least text ratio 4.57:1 (the second accent on paper, the men's colleges in Immersive), the least graphic 3.11:1 (the gold on paper, styles off in Immersive).
 
-_As built (T1908), the manager's rulings of 2026-12-04:_
+_As built (T1908), the manager's rulings of 2026-12-04 and 2026-12-05:_
 
 - **Tokens:** durations and easing come from the `--motion-*` tokens, with no animation library. Only transform and opacity animate, and nothing loops. Nothing moves on a keyboard action, nor on a page reached by a key or by Back and Forward.
 - **"Once":** once per page opened. A row drawn on a scroll, a sort, a filter or a new scope is drawn at its width at once.
 - **Rolling figures:** on a page's headline numbers alone, at 240 ms and 30 ms a character, drawing only the final figure.
-- **The star and the tray:** the star pops only on a pointer press that adds a favourite, and the tray rises over 160 ms when a pointer pick brings it in.
+- **The star and the tray:** the star pops only on a pointer press that adds a favourite. The tray, opaque from its first frame, rises 8 px by transform over 160 ms when a pointer pick brings it in; it was kept because it measured within a frame of Off.
+- **Pictures** fade in only on a page opened by the pointer, and only when they arrive after being drawn.
 - **The hero's sweep** runs once with shine on.
 - **"A row carried into its page"** is the pressed row's picture travelling by transform. Its rectangle is read at the press. When the page's band mounts for that press, a copy of the picture travels from there to the band's picture over 240 ms and hands over to it once it has loaded. The name settles in.
   - With no picture on screen, a name with no picture, or a page that draws "Loading…" first, the band settles in place. Reduced is a 160 ms fade, and Off draws the page at once.
   - The browser's view transition was built first and measured over a frame: a frame of 117 to 133 ms, and an acknowledgement of 96 to 128 ms (`what-was-measured.md`). It is not used.
 - **The marks:** a career high (a game, and a season figure) and a league lead, each with its rule written in `nba-statistics.md`, section 23, built in `lib/stats/marks.ts` and tested there.
   - They appear on the player page's headline figures and game log, on the team page's record and margin, and once on a favourite's home card.
-  - A season figure's career high is read in the league's own season type, which is the colleges' counted games rather than a regular season.
+  - A season figure's career high is read in the league's own season type, which is the colleges' counted games rather than a regular season. A season still being played counts only once it meets a whole season's minimum, while a lead keeps the scaled count, as the board ranks it.
+  - A career high is a diamond (◆), a lead a triangle (▲); the star stays a favourite's. A lead that does not sit under its figure names it.
 
 **D59. The interface (2026-12-03).** The owner, on 2026-12-03: "when I wanted to redesign the app, it's not necessarily only the visuals. The interface deserves a thought too. Remember dopamine engineering, state of the art user interface/experience". An interface review went through six journeys of the two readers on 1.4 and put eight proposals on the canvas's board "Interface: proposals"; the owner accepted all eight ("All eight"). They are Stage 19's tasks T1912 to T1917 and two additions to T1910.
 

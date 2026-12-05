@@ -969,11 +969,13 @@ A mark is a fact the app writes on a figure where the data establishes it, and n
 - Not within the player's first 20 career games. Every game counts towards the 20 except the All-Star game and the preseason.
 - Only where the data holds the whole career: the player's first game comes after the league's first season of box scores (NBA 1993-94, WNBA 1997, the colleges 2021-22). A player in that first season may have played before it, and gets none.
 - A tie is not a high, and neither is a count where an earlier game of the type lacks it.
-- The game log's cell carries a star; its title gives the earlier best and how many games it is above.
+- The game log's cell carries a diamond (◆), the same glyph as in the band. It is not the star, which is a favourite's, nor the lead's triangle. The legend under the log says it is a career high at the time, and the cell's title gives the earlier best and how many games it is above.
 
 **Career high, a season figure.** One of the player page's headline figures (points, rebounds, assists, true shooting percentage), in a whole-season scope of the league's own season type: the regular season for the NBA and the WNBA, the counted games for the colleges.
 
-- The season is qualified (the metric's own minimum) and strictly better than every earlier qualified season of theirs, with at least one.
+- The season meets the whole season's qualification and is strictly better than every earlier such season of theirs, with at least one.
+- A finished season qualifies on its own games, as the boards qualify it. A season still being played qualifies only once it meets the minimum of a whole season, not the minimum scaled to its games so far: 58 games for a per-game figure in the NBA (31 in a 44-game WNBA season, or the colleges' share of a whole schedule), and for a rate the sample a whole season asks (1,500 field-goal attempts for true shooting in the NBA). A whole season's games are a team's games in the last finished season. A figure qualified another way waits for its season to end.
+- Why the two differ: a career high sets one season against whole earlier ones. Sixteen games are not yet a season to set against them, and in October a scaled minimum would mark a two-game sample. Leading the league is a fact of today, among players at the same point of the same season, so it keeps the scaled count, as the board ranks it.
 - The metric's better side is stated in the catalogue; a figure with none is never a high.
 - Only where the data holds the whole career, as above. The title names the earlier best and its season.
 
@@ -987,6 +989,6 @@ A mark is a fact the app writes on a figure where the data establishes it, and n
 **Where they are written.**
 
 - The player's headline figures carry one mark each, a league lead before a career high, with both in the title. Their game log marks the games.
-- The team page marks a lead in win percentage, else in point differential.
-- A favourite's card on the home carries one mark at most: a career high in their last game comes before a lead in points, rebounds, assists or true shooting.
+- The team page marks a lead in win percentage, else in point differential. The mark sits under both, so it names its figure ("Leads the NBA in margin"); a team leading both has one mark naming both, with both proved in the title.
+- A favourite's card on the home carries one mark at most: a career high in their last game comes before a lead in points, rebounds, assists or true shooting. A lead names its statistic ("Leads the NBA in points"), so it does not read as the last game's.
 - Never in a leaderboard cell or in the peek.

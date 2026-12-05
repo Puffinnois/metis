@@ -402,35 +402,37 @@ The same within a frame. A team card's slowest frame was 33 ms.
 
 One run each on 2026-12-05. The carries were taken in the NBA and the WNBA, each in Dark and Grey. A player card's carry is a page opening as well, so Reduced and Off were taken on the same press.
 
-| Transition                       | Acknowledged | Slowest frame | Frames over 50 ms |
-| -------------------------------- | ------------ | ------------- | ----------------- |
-| A player card carried, NBA Dark  | 32           | 50            | 0                 |
-| A player card carried, NBA Grey  | 48           | 67            | 1                 |
-| A player card carried, WNBA Dark | 40           | 67            | 1                 |
-| A player card carried, WNBA Grey | 40           | 50            | 1                 |
-| A team card carried (four looks) | 24–32        | 17–33         | 0                 |
-| The same page opened, Reduced    | 32           | 67            | 1                 |
-| The same page opened, Off        | 24           | 67            | 1                 |
-| The star, adding (six runs)      | 16–32        | 17            | 0                 |
-| The star at Off (three runs)     | 16–24        | 17            | 0                 |
-| The tray rising (six runs)       | 40–72        | 17–33         | 0                 |
-| The tray at Off (six runs)       | 32–80        | 17–50         | 0                 |
-| The rail sorted by a key         | 40           | 17            | 0                 |
+| Transition                                | Acknowledged | Slowest frame | Frames over 50 ms |
+| ----------------------------------------- | ------------ | ------------- | ----------------- |
+| A player card carried, NBA Dark           | 32           | 50            | 0                 |
+| A player card carried, NBA Grey           | 48           | 67            | 1                 |
+| A player card carried, WNBA Dark          | 40           | 67            | 1                 |
+| A player card carried, WNBA Grey          | 40           | 50            | 1                 |
+| A team card carried (four looks)          | 24–32        | 17–33         | 0                 |
+| The same page opened, Reduced             | 32           | 67            | 1                 |
+| The same page opened, Off                 | 24           | 67            | 1                 |
+| The star, adding (six runs)               | 16–32        | 17            | 0                 |
+| The star at Off (three runs)              | 16–24        | 17            | 0                 |
+| The tray rising, first build (six runs)   | 40–72        | 17–33         | 0                 |
+| The tray at Off (six runs)                | 32–80        | 17–50         | 0                 |
+| The tray rising by transform (20 presses) | 32–40        | 17–33         | 0                 |
+| The tray at Off (20 presses)              | 24–64        | 17–33         | 0                 |
+| The rail sorted by a key                  | 40           | 17            | 0                 |
 
 Milliseconds. No long animation frame over 50 ms was recorded in these runs.
 
 - **A player page's opening** has one frame of 67 ms at every level, Off included. That is the page's own render, not its motion. The plan's "no frame over 50 ms" is not met by that frame, and T1908 does not change it.
-- **The tray** was acknowledged in a median of 64 ms at Full and 40 ms at Off, over six runs each, and the ranges overlap. Reported to the manager.
+- **The tray:** the first build faded and rose, and was acknowledged in a median of 64 ms at Full against 40 ms at Off over six runs each. The manager ruled the tray opaque from its first frame, rising 8 px by transform alone, kept only if within a frame of Off over 20 presses. Measured on 2026-12-05, the same press 20 times each: the median is 32 ms at Full and 32 ms at Off, so the rise is kept.
 
 ### Keys animate nothing
 
 J and K through the rail, four runs at Full and at Off, with every `animationstart` and `transitionstart` on the page counted:
 
 - **The motion's own animations:** none started from a key.
-- **A loaded picture's fade-in** started 6 times at Full. That fade is the pictures' own, and it now takes `--motion-base`, so it is none at Off.
-- **Two faults** were found by this check and fixed:
+- **A loaded picture's fade-in** started 6 times at Full in the first build: the headshot crossfaded from the monogram after each J. A picture now fades only on a page opened by the pointer, and never when it was already loaded. Recorded again on 2026-12-05: J, J, J, K started no animation or transition.
+- **Faults found by this check, fixed:**
   - K back to a player whose figure had rolled drew the same roll again.
-  - Choosing Full in Settings plays the animations of the page under the dialog once. That one is not fixed: it happens only when the setting changes.
+  - Choosing Full in Settings played the animations of the page under the dialog once. A change of level now settles what is on screen.
 - **A sort by the keyboard:** the rail's sort select, moved by the arrow key, re-sorted the rail (Points to Rebounds) with no animation started. The full leaderboard's column heads take no keyboard focus, so a sort there is by the pointer only.
 
 ### The marks against the data
