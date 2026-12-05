@@ -30,6 +30,8 @@ export interface MiniRow {
   onOpen?: () => void
   /** The page `onOpen` opens, for the pointer resting on the row (T1909). */
   link?: LinkTarget | null
+  /** The subject's name, for a row that is a link: the peek and C read it, not the row's figures. */
+  name?: string
   title?: string
   /** A total under the rows. */
   strong?: boolean
@@ -37,6 +39,11 @@ export interface MiniRow {
   spill?: boolean
   /** A favourite player or team: the gold edge on its left (T1601.2). */
   favourite?: boolean
+  /**
+   * A control beside the row's button, not inside it (a button cannot hold another): the row's pick for
+   * Compare (T1916), laid over the room its first cell keeps at its start.
+   */
+  pick?: React.ReactNode
 }
 
 /** The gutter a small table keeps on its left for a favourite's edge, in px. */
@@ -103,13 +110,14 @@ export function MiniTable({
             {c}
           </span>
         ))
-        return r.onOpen ? (
+        const row = r.onOpen ? (
           <button
             key={r.key}
             type="button"
             role="row"
             title={r.title}
             {...linkRest(r.link ?? null)}
+            data-name={r.link ? r.name : undefined}
             onClick={r.onOpen}
             className={cn(style, 'w-full cursor-pointer text-left hover:bg-hover')}
             style={{ gridTemplateColumns: columns }}
@@ -126,6 +134,16 @@ export function MiniTable({
           >
             {cells}
           </div>
+        )
+        return r.pick ? (
+          // The pick is a labelled sibling of the row's button, not in the row: a button's children
+          // are presentational, so no place inside the row would keep it a button (T1916).
+          <div key={r.key} className="group/fav relative" data-pick-row="">
+            {row}
+            <span className="absolute top-1/2 left-0 flex -translate-y-1/2">{r.pick}</span>
+          </div>
+        ) : (
+          row
         )
       })}
     </div>

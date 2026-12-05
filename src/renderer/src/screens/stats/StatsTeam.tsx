@@ -10,7 +10,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Segmented } from '@/components/stats/controls'
 import { GameChart } from '@/components/stats/GameChart'
-import { CompareButton } from '@/screens/stats/StatsCompare'
+import { CompareToggle } from '@/components/stats/Tray'
 import {
   Loading,
   MiniTable,
@@ -48,7 +48,6 @@ import {
 } from '@/lib/stats/categoryPage'
 import { boardCategories, hasSides } from '@/lib/stats/categoryViews'
 import { tabOf } from '@/lib/stats/leaderboard'
-import type { ExploreSubject } from '@/lib/stats/explore'
 import { fmtStat } from '@/lib/stats/format'
 import {
   defaultType,
@@ -141,7 +140,6 @@ export function StatsTeam({
   onOpenLeaderboard,
   onOpenPlayer,
   onOpenGame,
-  onCompare,
   onTrend
 }: {
   data: StatsData
@@ -154,8 +152,6 @@ export function StatsTeam({
   onOpenLeaderboard: () => void
   onOpenPlayer: (id: string) => void
   onOpenGame: (id: string) => void
-  /** Compare with these players or teams: Explore's Compare tab. */
-  onCompare?: (subjects: ExploreSubject[]) => void
   /** This dashboard's player or team over their seasons in Trends, on a metric or the one shown. */
   onTrend?: (metric?: string) => void
 }): React.JSX.Element {
@@ -212,7 +208,6 @@ export function StatsTeam({
         games={games}
         // The place reads the standings, which count the league's default games: every game in college.
         place={scope.seasonType === defaultType() ? teamPlace(standings, team) : null}
-        onCompare={onCompare && (() => onCompare([{ entity: 'team', id: team }]))}
         colours={colours}
       />
       {/* Held at its height while the games or the ratings are read, so the tabs stay put; a
@@ -322,7 +317,6 @@ function Header({
   onTeam,
   games,
   place,
-  onCompare,
   colours
 }: {
   data: StatsData
@@ -334,7 +328,6 @@ function Header({
   onTeam: (team: string) => void
   games: TeamGame[] | null
   place: string | null
-  onCompare?: () => void
   colours: ReturnType<typeof pairOf>
 }): React.JSX.Element {
   const league = useLeague().id
@@ -416,7 +409,8 @@ function Header({
           <ChevronRight className="size-3.5" />
         </NavButton>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {onCompare && <CompareButton onClick={onCompare} />}
+          {/* The team in the Compare tray, or out of it (T1916). */}
+          <CompareToggle entity="team" id={team} name={name} />
           <ScopeBar scope={scope} seasons={data.seasons} entity="team" onChange={onScope} />
         </div>
       </PageToolbar>
@@ -497,6 +491,7 @@ function Overview({
                   title: `Open ${r.name}’s dashboard`,
                   onOpen: () => onOpenPlayer(r.id),
                   link: { kind: 'player', id: r.id, league },
+                  name: r.name,
                   favourite: favourites.isFavourite('player', r.id),
                   cells: [
                     <FavouriteName
@@ -729,6 +724,7 @@ function Players({ data, scope, team, mode, onOpenPlayer }: TabProps): React.JSX
             title: `Open ${r.name}’s dashboard`,
             onOpen: () => onOpenPlayer(r.id),
             link: { kind: 'player', id: r.id, league },
+            name: r.name,
             favourite: favourites.isFavourite('player', r.id),
             cells: [
               <span key="n" className="flex items-center gap-2 font-sans text-[13px] font-medium">

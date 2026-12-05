@@ -27,7 +27,6 @@ export function StatsExplore({
   trends,
   onTrends,
   trendsFallback,
-  openCompare,
   onOpenPlayer,
   onOpenTeam
 }: {
@@ -44,8 +43,6 @@ export function StatsExplore({
   onTrends: (update: (state: TrendsState) => TrendsState) => void
   /** Trends' player or team when none is picked: the one a dashboard showed last. */
   trendsFallback: ExploreSubject | null
-  /** Compare with these players or teams in it. */
-  openCompare: (subjects: ExploreSubject[]) => void
   onOpenPlayer: (id: string) => void
   onOpenTeam: (id: string) => void
 }): React.JSX.Element {
@@ -127,7 +124,6 @@ export function StatsExplore({
             onState={onChart}
             onOpenPlayer={onOpenPlayer}
             onOpenTeam={onOpenTeam}
-            onCompare={openCompare}
           />
         )}
         {tab === 'compare' && (

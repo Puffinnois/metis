@@ -2,14 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setLeague } from '@/lib/stats/league'
 import {
   addCategory,
-  addSubjects,
   blankReason,
   candidatesQuery,
   compareColumns,
   compareQuery,
   compareScopeLabel,
   compareView,
-  compareWith,
   DEFAULT_COMPARE,
   defaultColumns,
   fillSlots,
@@ -111,7 +109,8 @@ describe('slots', () => {
     const t = setEntity(s, 'team')
     expect(t.entity).toBe('team')
     expect(t.slots).toEqual(NO_SLOTS)
-    expect(t.autofill).toBe(false)
+    // No picks left, so Compare shows its example of the leaders again (T1916).
+    expect(t.autofill).toBe(true)
   })
 
   it('puts someone in a slot, moves them rather than doubling, and empties a slot', () => {
@@ -120,32 +119,7 @@ describe('slots', () => {
     expect(setSlot(s, 2, 'a').slots).toEqual([null, 'b', 'a'])
     expect(setSlot(s, 1, null).slots).toEqual(['a', null, null])
     expect(setSlot(s, 1, null).autofill).toBe(false)
-  })
-
-  it('adds a dashboard subject to the first open slot, or the last when all are taken', () => {
-    const s: CompareState = { ...DEFAULT_COMPARE, slots: ['a', null, 'c'] }
-    expect(addSubjects(s, 'player', ['x']).slots).toEqual(['a', 'x', 'c'])
-    expect(addSubjects(s, 'player', ['a']).slots).toEqual(['a', null, 'c'])
-    const full: CompareState = { ...s, slots: ['a', 'b', 'c'] }
-    expect(addSubjects(full, 'player', ['x']).slots).toEqual(['a', 'b', 'x'])
-  })
-
-  it('starts over with a subject of the other kind', () => {
-    const s: CompareState = { ...DEFAULT_COMPARE, slots: ['a', 'b', 'c'] }
-    const t = addSubjects(s, 'team', ['1610612738'])
-    expect(t.entity).toBe('team')
-    expect(t.slots).toEqual(['1610612738', null, null])
-  })
-
-  it("takes a dashboard's subjects through compareWith, the first one's kind deciding", () => {
-    const s: CompareState = { ...DEFAULT_COMPARE, slots: ['a', null, null] }
-    expect(compareWith(s, [{ entity: 'player', id: 'x' }]).slots).toEqual(['a', 'x', null])
-    const t = compareWith(s, [
-      { entity: 'team', id: '1' },
-      { entity: 'player', id: 'y' }
-    ])
-    expect(t).toMatchObject({ entity: 'team', slots: ['1', null, null] })
-    expect(compareWith(s, [])).toBe(s)
+    expect(setSlot(setSlot(s, 0, null), 1, null).autofill).toBe(true)
   })
 
   it('fills open slots from the candidates, skipping anyone already there', () => {

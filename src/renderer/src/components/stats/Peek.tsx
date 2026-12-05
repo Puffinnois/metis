@@ -34,9 +34,10 @@ import { gamesInScope, OVERVIEW_METRICS, teamGames } from '@/lib/stats/team'
 import { usePlayerInfo, useSeasonGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import type { StatLine } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
-import { compareRoom, spanLabel, spanSeasons, type CompareState } from '@/lib/stats/compare'
+import { compareRoom, type CompareState } from '@/lib/stats/compare'
+import { pickWords, type PickOutcome, type PickSubject } from '@/lib/stats/tray'
 import { seasonLabel } from '@/lib/stats/league'
-import { noteInToast } from '@/lib/undo'
+import { hasOwnUndo } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 
 /**
@@ -59,9 +60,10 @@ export interface PeekActions {
   page: string
   onOpenPlayer: (id: string) => void
   onOpenTeam: (id: string) => void
-  /** Today's Compare picks (T1916 makes them a tray); the card never drops one. */
+  /** Compare's picks, the tray's (T1916); the card never drops one. */
   compare: CompareState
-  addCompare: (s: ExploreSubject) => void
+  /** Adds to the tray or takes out; a refusal is said by the tray. */
+  toggleCompare: (s: PickSubject) => PickOutcome
   openCompare: (s: ExploreSubject) => void
 }
 
@@ -178,11 +180,46 @@ export function PeekProvider({
   const leagueRef = useRef(league)
   // When a key last moved through a list: a rest whose wait it fell in is not the reader's pointer.
   const keyedAt = useRef(-Infinity)
+  const actionsRef = useRef(actions)
   useEffect(() => {
     shownRef.current = shown
     leagueRef.current = league
     pageRef.current = page
+    actionsRef.current = actions
   })
+
+  // C picks for Compare (T1916) whatever Space would open a card for: the card the focus is in, a
+  // focused name or row, the rail's marked player; else the card open on screen. It takes the subject
+  // out when picked. Never in a field that types, and never with a modifier (Ctrl+C copies).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'c' && e.key !== 'C') return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return
+      if (hasOwnUndo(e.target)) return
+      // A game (its row or its link) names two teams: C there picks neither; a team's own name inside
+      // it picks that team.
+      if (e.target instanceof HTMLElement && parseLinkData(e.target.dataset.link)?.kind === 'game')
+        return
+      const inCard = e.target instanceof Element && e.target.closest('[data-peek-card]') !== null
+      const element = inCard ? null : spaceTarget(e.target)
+      const link = parseLinkData(element?.dataset.link)
+      const target =
+        element && link
+          ? peekTargetOf(link, element, leagueRef.current)
+          : (shownRef.current?.target ?? null)
+      if (!target) return
+      e.preventDefault()
+      actionsRef.current.toggleCompare({
+        entity: target.entity,
+        id: target.id,
+        name: target.name,
+        // A pick made on a row (not on the card): the row the first pick keeps in view.
+        on: element
+      })
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
   const api = useMemo<PeekApi>(() => {
     const open = (link: LinkTarget, element: HTMLElement, via: Shown['via']): void => {
@@ -711,24 +748,18 @@ function CardFrame({
   onOpen: () => void
 }): React.JSX.Element {
   const room = compareRoom(actions.compare, subject)
-  const picked = actions.compare.slots.filter((x) => x !== null).length
-  const slots = actions.compare.slots.length
+  // Refused, the card says why in the tray's own words, once: the press then does nothing, so the
+  // tray does not say it again (T1916).
   const refused =
-    room === 'other'
-      ? `Compare holds ${actions.compare.entity === 'player' ? 'players' : 'teams'}`
-      : room === 'full'
-        ? 'Compare is full'
-        : null
-  // Compare over several seasons reads more than the card's one: the toast names what it reads.
-  const span = spanSeasons(actions.compare.span, actions.scope, actions.data.seasons)
+    room === 'other' || room === 'full'
+      ? pickWords(room, name, actions.compare, subject.entity)
+      : null
+  // Added to the tray, which says so in its line (and the seasons Compare reads, where they are more
+  // than the card's one). In Compare already, the press opens Compare.
   const onCompare = (): void => {
+    if (refused) return
     if (room === 'in') actions.openCompare(subject)
-    else if (room === 'add') {
-      actions.addCompare(subject)
-      noteInToast(
-        `Added to Compare · ${picked + 1} of ${slots}${span.length > 1 ? ` · ${spanLabel(span)}` : ''}`
-      )
-    }
+    else actions.toggleCompare({ ...subject, name })
   }
   // The page a press on the name opens is in the screen's season; where that is not the card's, say so.
   const opensOn = actions.scope.season !== season ? seasonLabel(actions.scope.season) : null

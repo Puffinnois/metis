@@ -22,7 +22,11 @@ import { PageTitleContext } from '@/lib/pageTitle'
 import { KEEP_AFTER_MS, placeHolds, type KeptPlace } from '@/lib/places'
 import type { BoardDef } from '@/lib/stats/boards'
 import type { ChartState } from '@/lib/stats/chart'
-import { compareWith, type CompareState } from '@/lib/stats/compare'
+import type { CompareState } from '@/lib/stats/compare'
+import { TrayBar } from '@/components/stats/Tray'
+import { useKeepFirstPickInView } from '@/lib/stats/trayScroll'
+import { TRAY_PX, TrayProvider, useTrayState } from '@/lib/stats/useTray'
+import { pickCount, starsPlace, trayPlace, undoStar, type StarStep } from '@/lib/stats/tray'
 import { lastSubject, type ExploreSubject, type ExploreTab } from '@/lib/stats/explore'
 import type { GamesState } from '@/lib/stats/games'
 import {
@@ -59,6 +63,7 @@ import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
 import { useUndoHandler } from '@/lib/undo'
+import { useFavourites } from '@/lib/stats/favourites'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
@@ -312,13 +317,40 @@ export function StatsApp({
       setScreen('games')
     })
 
-  // Explore's entries from other screens: Compare with these players or teams, or Trends on one,
-  // optionally on a metric. Each tab's own file says how it takes them in.
-  const openCompare = (subjects: ExploreSubject[]): void => {
-    setCompare((c) => compareWith(c, subjects))
-    setExploreTab('compare')
-    setScreen('explore')
-  }
+  // The Compare tray (T1916): Compare's own picks, made from any screen of the league.
+  const tray = useTrayState({
+    league,
+    compare,
+    setCompare,
+    data,
+    scope,
+    // Not a press of the nav: Compare reached from a page keeps the trail back to it, as on main. On
+    // Compare itself there is no change of page, so nothing is marked at all. A transition, as every
+    // change of screen is (D58), so the press answers before Compare's reads.
+    onOpen: () => {
+      if (screen === 'explore' && exploreTab === 'compare') return
+      startTransition(() => {
+        setExploreTab('compare')
+        setScreen('explore')
+      })
+    }
+  })
+  const onCompareScreen = screen === 'explore' && exploreTab === 'compare'
+  const trayShown = !onCompareScreen && pickCount(compare) > 0
+  // The first pick brings the tray in and the list above gets shorter: the row just picked is kept in
+  // view, by at most the tray's height (the manager's ruling 13).
+  useKeepFirstPickInView(pickCount(compare), trayShown, tray.takeRow, TRAY_PX)
+  // What floats at the foot of the window (the undo toast, the dev note button) stands above the
+  // tray, never over it. Set on the document because the dev tools sit outside this screen.
+  useEffect(() => {
+    const root = document.documentElement.style
+    root.setProperty('--tray-h', trayShown ? `${TRAY_PX}px` : '0px')
+    return () => void root.removeProperty('--tray-h')
+  }, [trayShown])
+  // A star set or taken off anywhere is a step of undo (D59, T1916), put back by `undoStar`.
+  const favourites = useFavourites()
+  useUndoHandler(starsPlace(league), (step) => undoStar(favourites, step as StarStep))
+  // Explore's entry from other screens: Trends on one player or team, optionally on a metric.
   const openTrends = (subject: ExploreSubject, metric?: string): void => {
     setTrends((t) => trendsFor(t, subject, metric))
     setExploreTab('trends')
@@ -766,9 +798,13 @@ export function StatsApp({
           <FirstRunLeagues />
           {/* Ctrl+Z and its toast (D59): the steps of the page on show. */}
           <UndoToast
-            places={
-              boardEntity ? [`${screen}|${league}`, viewsPlace(league)] : [`${screen}|${league}`]
-            }
+            places={[
+              `${screen}|${league}`,
+              ...(boardEntity ? [viewsPlace(league)] : []),
+              // The league's picks and stars, which last across its screens (T1916).
+              trayPlace(league),
+              starsPlace(league)
+            ]}
           />
           <StatsNav
             current={screen}
@@ -794,140 +830,148 @@ export function StatsApp({
               onOpenPlayer: openPlayer,
               onOpenTeam: openTeam,
               compare,
-              addCompare: (s) => setCompare((c) => compareWith(c, [s])),
-              openCompare: (s) => openCompare([s])
+              toggleCompare: tray.toggle,
+              openCompare: tray.open
             }}
           >
-            <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
-              {!restoring && history?.from && <Trail from={history.from} />}
-              {unavailable || error ? (
-                <div className="py-20 text-center text-[13px] text-bad">
-                  {error ?? 'The stats database could not be opened on this computer.'}
-                </div>
-              ) : screen === 'data' ? (
-                // Every league's data, where a league is turned on: it opens whatever the league holds.
-                <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
-              ) : noData !== null ? (
-                empty
-              ) : !ready ? (
-                empty
-              ) : screen === 'home' ? (
-                <StatsHome
-                  data={data}
-                  scope={scope}
-                  onScope={setChosen}
-                  views={views}
-                  onOpenBoard={openFromHome}
-                  onOpenView={openView}
-                  onOpenPage={onOpenPage}
-                />
-              ) : screen === 'player' ? (
-                shownPlayer !== null ? (
-                  <StatsPlayer
+            <TrayProvider value={tray}>
+              <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
+                {!restoring && history?.from && <Trail from={history.from} />}
+                {unavailable || error ? (
+                  <div className="py-20 text-center text-[13px] text-bad">
+                    {error ?? 'The stats database could not be opened on this computer.'}
+                  </div>
+                ) : screen === 'data' ? (
+                  // Every league's data, where a league is turned on: it opens whatever the league holds.
+                  <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
+                ) : noData !== null ? (
+                  empty
+                ) : !ready ? (
+                  empty
+                ) : screen === 'home' ? (
+                  <StatsHome
                     data={data}
                     scope={scope}
                     onScope={setChosen}
-                    player={shownPlayer}
-                    onPlayer={setPlayer}
-                    tab={playerTab}
-                    onTab={setPlayerTab}
-                    onOpenTeam={openTeam}
-                    onOpenGame={openGame}
-                    onOpenLeaderboard={() => setScreen('players')}
-                    onCompare={openCompare}
-                    onTrend={(metric) => openTrends({ entity: 'player', id: shownPlayer }, metric)}
-                    onOpenData={openData}
+                    views={views}
+                    onOpenBoard={openFromHome}
+                    onOpenView={openView}
                     onOpenPage={onOpenPage}
                   />
-                ) : (
-                  <div className="py-20 text-center text-[13px] text-fg-3">
-                    {leaders.error ??
-                      (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
-                  </div>
-                )
-              ) : screen === 'team' ? (
-                shownTeam !== null ? (
-                  <StatsTeam
+                ) : screen === 'player' ? (
+                  shownPlayer !== null ? (
+                    <StatsPlayer
+                      data={data}
+                      scope={scope}
+                      onScope={setChosen}
+                      player={shownPlayer}
+                      onPlayer={setPlayer}
+                      tab={playerTab}
+                      onTab={setPlayerTab}
+                      onOpenTeam={openTeam}
+                      onOpenGame={openGame}
+                      onOpenLeaderboard={() => setScreen('players')}
+                      onTrend={(metric) =>
+                        openTrends({ entity: 'player', id: shownPlayer }, metric)
+                      }
+                      onOpenData={openData}
+                      onOpenPage={onOpenPage}
+                    />
+                  ) : (
+                    <div className="py-20 text-center text-[13px] text-fg-3">
+                      {leaders.error ??
+                        (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
+                    </div>
+                  )
+                ) : screen === 'team' ? (
+                  shownTeam !== null ? (
+                    <StatsTeam
+                      data={data}
+                      scope={scope}
+                      onScope={setChosen}
+                      team={shownTeam}
+                      onTeam={setTeam}
+                      tab={teamTab}
+                      onTab={setTeamTab}
+                      onOpenLeaderboard={() => setScreen('teams')}
+                      onOpenPlayer={openPlayer}
+                      onOpenGame={openGame}
+                      onTrend={(metric) => openTrends({ entity: 'team', id: shownTeam }, metric)}
+                    />
+                  ) : (
+                    <div className="py-20 text-center text-[13px] text-fg-3">
+                      {bestTeam.error ?? 'Loading…'}
+                    </div>
+                  )
+                ) : screen === 'games' ? (
+                  <StatsGames
                     data={data}
                     scope={scope}
                     onScope={setChosen}
-                    team={shownTeam}
-                    onTeam={setTeam}
-                    tab={teamTab}
-                    onTab={setTeamTab}
-                    onOpenLeaderboard={() => setScreen('teams')}
+                    state={games}
+                    onState={setGames}
+                    onOpenTeam={openTeam}
                     onOpenPlayer={openPlayer}
-                    onOpenGame={openGame}
-                    onCompare={openCompare}
-                    onTrend={(metric) => openTrends({ entity: 'team', id: shownTeam }, metric)}
                   />
+                ) : screen === 'favourites' ? (
+                  <StatsFavourites
+                    league={league}
+                    through={data.status?.through?.date ?? null}
+                    onOpenPage={onOpenPage}
+                    onOpenData={openData}
+                  />
+                ) : screen === 'standings' ? (
+                  <StatsStandings
+                    data={data}
+                    scope={scope}
+                    onScope={setChosen}
+                    onOpenTeam={openTeam}
+                  />
+                ) : playerBoard || teamBoard ? (
+                  <StatsLeaderboard
+                    key={playerBoard ? 'player' : 'team'}
+                    entity={playerBoard ? 'player' : 'team'}
+                    data={data}
+                    scope={scope}
+                    onScope={setChosen}
+                    open={open}
+                    views={views}
+                    onSaveView={saveView}
+                    onDeleteView={deleteView}
+                    onOpenView={openView}
+                    onOpenRow={playerBoard ? openPlayer : openTeam}
+                  />
+                ) : screen === 'explore' ? (
+                  <StatsExplore
+                    data={data}
+                    scope={scope}
+                    onScope={setChosen}
+                    tab={exploreTab}
+                    onTab={setExploreTab}
+                    chart={chart}
+                    onChart={setChart}
+                    compare={compare}
+                    onCompare={setCompare}
+                    trends={trends}
+                    onTrends={setTrends}
+                    trendsFallback={lastShown}
+                    onOpenPlayer={openPlayer}
+                    onOpenTeam={openTeam}
+                  />
+                ) : screen === 'glossary' ? (
+                  <StatsGlossary catalogue={data.catalogue} />
                 ) : (
-                  <div className="py-20 text-center text-[13px] text-fg-3">
-                    {bestTeam.error ?? 'Loading…'}
-                  </div>
-                )
-              ) : screen === 'games' ? (
-                <StatsGames
-                  data={data}
-                  scope={scope}
-                  onScope={setChosen}
-                  state={games}
-                  onState={setGames}
-                  onOpenTeam={openTeam}
-                  onOpenPlayer={openPlayer}
-                />
-              ) : screen === 'favourites' ? (
-                <StatsFavourites
-                  league={league}
-                  through={data.status?.through?.date ?? null}
-                  onOpenPage={onOpenPage}
-                  onOpenData={openData}
-                />
-              ) : screen === 'standings' ? (
-                <StatsStandings
-                  data={data}
-                  scope={scope}
-                  onScope={setChosen}
-                  onOpenTeam={openTeam}
-                />
-              ) : playerBoard || teamBoard ? (
-                <StatsLeaderboard
-                  key={playerBoard ? 'player' : 'team'}
-                  entity={playerBoard ? 'player' : 'team'}
-                  data={data}
-                  scope={scope}
-                  onScope={setChosen}
-                  open={open}
-                  views={views}
-                  onSaveView={saveView}
-                  onDeleteView={deleteView}
-                  onOpenView={openView}
-                  onOpenRow={playerBoard ? openPlayer : openTeam}
-                />
-              ) : screen === 'explore' ? (
-                <StatsExplore
-                  data={data}
-                  scope={scope}
-                  onScope={setChosen}
-                  tab={exploreTab}
-                  onTab={setExploreTab}
-                  chart={chart}
-                  onChart={setChart}
-                  compare={compare}
-                  onCompare={setCompare}
-                  trends={trends}
-                  onTrends={setTrends}
-                  trendsFallback={lastShown}
-                  openCompare={openCompare}
-                  onOpenPlayer={openPlayer}
-                  onOpenTeam={openTeam}
-                />
-              ) : screen === 'glossary' ? (
-                <StatsGlossary catalogue={data.catalogue} />
-              ) : (
-                empty
-              )}
-            </main>
+                  empty
+                )}
+              </main>
+              <TrayBar
+                tray={tray}
+                data={data}
+                shown={!onCompareScreen}
+                onOpenPlayer={openPlayer}
+                onOpenTeam={openTeam}
+              />
+            </TrayProvider>
           </PeekProvider>
         </div>
       </PageTitleContext.Provider>

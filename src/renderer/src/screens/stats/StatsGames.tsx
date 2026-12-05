@@ -80,6 +80,7 @@ import {
 import { cn } from '@/lib/utils'
 import { currentLeague, inLeague, seasonLabel, useLeague } from '@/lib/stats/league'
 import { linkRest, useLinkRest } from '@/lib/linkRest'
+import { PickButton } from '@/components/stats/Tray'
 import type { GameType, StatsGame, StatsTeam } from '@shared/stats/types'
 
 /** A day's games on a date rail, and a game: its header, scores by period, comparison and box score. */
@@ -1084,9 +1085,13 @@ function Box({
     title: `Open ${r.name}’s dashboard`,
     onOpen: () => onOpenPlayer(r.id),
     link: { kind: 'player', id: r.id, league },
+    name: r.name,
     favourite: favourites.isFavourite('player', r.id),
+    pick: <PickButton entity="player" id={r.id} name={r.name} />,
     cells: [
       <span key="n" className="flex min-w-0 items-center gap-2 font-sans text-[13px] font-medium">
+        {/* The room the row's pick is laid over (T1916). */}
+        <span aria-hidden="true" className="w-4 shrink-0" />
         <PlayerHeadshot league={league} playerId={r.id} name={r.name} size={26} />
         <FavouriteName kind="player" id={r.id}>
           {r.name}

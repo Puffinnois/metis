@@ -25,6 +25,13 @@ export interface UndoStep {
   key?: string
   /** How often taking it back has failed; a second failure drops it. */
   failures?: number
+  /**
+   * Each step of its place holds the whole of what it changed (the board's settings, the tray's
+   * picks), so they must be taken back newest first: a later step drops an earlier one's toast, and
+   * the toast's Undo is refused while a later step stands above it (T1916). Off for steps that stand
+   * alone (a view deleted, a star), which any toast may take back in any order.
+   */
+  ordered?: boolean
 }
 
 export interface UndoToast {
@@ -79,7 +86,7 @@ export function pushUndo(
   place: string,
   label: string,
   data: unknown,
-  options: { toast?: string; kind?: UndoStep['kind']; key?: string } = {}
+  options: { toast?: string; kind?: UndoStep['kind']; key?: string; ordered?: boolean } = {}
 ): UndoStep {
   const now = clock()
   const last = steps.at(-1)
@@ -102,12 +109,25 @@ export function pushUndo(
       data,
       kind: options.kind ?? 'state',
       at: now,
-      ...(options.key !== undefined ? { key: options.key } : {})
+      ...(options.key !== undefined ? { key: options.key } : {}),
+      ...(options.ordered ? { ordered: true } : {})
     }
     steps = [...steps, step].slice(-UNDO_MAX)
   }
   if (options.toast) showToast(options.toast, step.id, place)
-  else tell()
+  else {
+    // At an ordered place a later step stands before the toast's own: its Undo would reach over it
+    // and write over the later change, so the toast goes (T1916). Ctrl+Z still takes the steps back
+    // in order. Steps that stand alone keep their toast.
+    if (
+      step.ordered &&
+      toast?.step !== undefined &&
+      toast.place === place &&
+      toast.step !== step.id
+    )
+      toast = null
+    tell()
+  }
   return step
 }
 
@@ -166,10 +186,20 @@ export function undoLast(places: string | readonly string[]): Promise<boolean> {
   return step ? run(step) : Promise.resolve(false)
 }
 
-/** Takes back one step (the toast's Undo), if it is still there. */
+/**
+ * Takes back one step (the toast's Undo), if it is still there. An ordered step with a later one at
+ * its place above it is refused and kept, since undoing it would write over the later change (T1916);
+ * Ctrl+Z takes the later one first. A step that stands alone is taken back whatever came after.
+ */
 export function undoStep(id: number): Promise<boolean> {
   const step = steps.find((s) => s.id === id)
-  return step ? run(step) : Promise.resolve(false)
+  if (!step) return Promise.resolve(false)
+  const newest = steps.findLast((s) => s.place === step.place)
+  if (step.ordered && newest && newest.id !== step.id) {
+    showToast(`Not undone: ${step.label}, since a later change comes first`, undefined, step.place)
+    return Promise.resolve(true)
+  }
+  return run(step)
 }
 
 /** Whether `place` has a step to take back. */
@@ -180,6 +210,17 @@ export function forgetUndo(keep: (step: UndoStep) => boolean): void {
   const kept = steps.filter(keep)
   if (kept.length === steps.length) return
   steps = kept
+  tell()
+}
+
+/**
+ * Takes a step off the stack without undoing it: the change it stood for did not happen after all (a
+ * write that failed). Its toast goes with it.
+ */
+export function dropUndo(id: number): void {
+  if (!steps.some((s) => s.id === id) && toast?.step !== id) return
+  steps = steps.filter((s) => s.id !== id)
+  if (toast?.step === id) toast = null
   tell()
 }
 

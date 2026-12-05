@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_COMPARE, compareWith } from '@/lib/stats/compare'
 import { DEFAULT_EXPLORE_TAB, EXPLORE_TABS, exploreTab, lastSubject } from '@/lib/stats/explore'
 import { DEFAULT_TRENDS, trendsFor } from '@/lib/stats/trends'
 
@@ -36,19 +35,7 @@ describe('the last dashboard shown', () => {
   })
 })
 
-describe('opening Compare and Trends from another screen', () => {
-  it('puts the subjects in Compare, and an empty list keeps what was there', () => {
-    const teams = [
-      { entity: 'team' as const, id: '13' },
-      { entity: 'team' as const, id: '2' }
-    ]
-    expect(compareWith(DEFAULT_COMPARE, teams)).toMatchObject({
-      entity: 'team',
-      slots: ['13', '2', null]
-    })
-    expect(compareWith(DEFAULT_COMPARE, [])).toBe(DEFAULT_COMPARE)
-  })
-
+describe('opening Trends from another screen', () => {
   it('opens Trends on a subject, keeping the metric when none is given', () => {
     const subject = { entity: 'player' as const, id: '1966' }
     const withMetric = trendsFor(DEFAULT_TRENDS, subject, 'pts')

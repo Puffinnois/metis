@@ -1,5 +1,8 @@
 import { Star } from 'lucide-react'
 import { favouriteLabel, useFavourites, useHasFavourites } from '@/lib/stats/favourites'
+import { useLeague } from '@/lib/stats/league'
+import { starsPlace, starWords, type StarStep } from '@/lib/stats/tray'
+import { dropUndo, noteInToast, pushUndo } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 import type { FavouriteKind } from '@shared/favourites'
 
@@ -88,6 +91,7 @@ export function FavouriteStar({
 }): React.JSX.Element | null {
   const favourites = useFavourites()
   const shown = useHasFavourites()
+  const league = useLeague().id
   if (!shown) return null
   const on = favourites.isFavourite(kind, id)
   const label = favouriteLabel(name, on)
@@ -100,7 +104,21 @@ export function FavouriteStar({
       data-favourite={on ? 'true' : 'false'}
       onClick={(e) => {
         e.stopPropagation()
-        favourites.toggle(kind, id, name)
+        // A step of undo (D59, T1916): a star taken off offers Undo in the toast; one set does not,
+        // the star itself shows it.
+        const words = starWords(name, on)
+        const step: StarStep = { kind, id, name, on }
+        const pushed = pushUndo(starsPlace(league), words.label, step, {
+          kind: 'lasting',
+          ...(words.toast ? { toast: words.toast } : {})
+        })
+        // A write that fails takes this press's step and its toast away; the failure is said
+        // unless a later press of the same star decides what is stored.
+        void favourites.toggle(kind, id, name).then((result) => {
+          if (result === 'stored') return
+          dropUndo(pushed.id)
+          if (result === 'failed') noteInToast(words.failed)
+        })
       }}
       className={cn(
         'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] outline-none focus-visible:shadow-[0_0_0_2px_var(--ring)]',

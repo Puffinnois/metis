@@ -61,7 +61,8 @@ export function peekTargetOf(
   return {
     entity: link.kind,
     id: link.id,
-    name: element.textContent?.trim() ?? '',
+    // A row carrying the link names its subject in `data-name`; its whole text has its figures too.
+    name: element.dataset.name ?? element.textContent?.trim() ?? '',
     ...(Number.isFinite(season) && season > 0 ? { season } : {}),
     ...(type ? { seasonType: type } : {})
   }

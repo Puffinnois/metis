@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import {
   canUndo,
+  dropUndo,
   hasOwnUndo,
   pushUndo,
   resetUndo,
@@ -176,6 +177,77 @@ describe('the undo stack (D59)', () => {
     expect(await undoStep(step.id)).toBe(true)
     expect(got).toEqual(['view'])
     expect(await undoStep(step.id)).toBe(false)
+  })
+
+  it('an ordered toast’s Undo never reaches over a later step of its place (T1916)', async () => {
+    const got = page('tray|nba')
+    const removed = pushUndo('tray|nba', 'removing B from Compare', 'A B C', {
+      kind: 'lasting',
+      ordered: true,
+      toast: 'Removed B from Compare'
+    })
+    const toast = renderHook(() => useUndoToast())
+    expect(toast.result.current?.step).toBe(removed.id)
+    // A later pick at the same place, with no toast of its own, takes the old toast away.
+    now += 2000
+    act(
+      () =>
+        void pushUndo('tray|nba', 'adding D to Compare', 'A C', { kind: 'lasting', ordered: true })
+    )
+    expect(toast.result.current).toBeNull()
+    // And the old step, pressed anyway, is refused and kept.
+    expect(await act(() => undoStep(removed.id))).toBe(true)
+    expect(got).toEqual([])
+    expect(undoSteps().map((s) => s.label)).toEqual([
+      'removing B from Compare',
+      'adding D to Compare'
+    ])
+    expect(toast.result.current?.text).toMatch(/^Not undone: removing B from Compare/)
+    // Ctrl+Z takes them back in order.
+    await act(() => undoLast('tray|nba'))
+    await act(() => undoLast('tray|nba'))
+    expect(got).toEqual(['A C', 'A B C'])
+  })
+
+  it('keeps a standalone step’s toast, and its Undo, after a later step of its place', async () => {
+    // Views and stars stand alone (not `ordered`): each toast takes back its own step, as on 1.4.
+    const got = page('views|nba')
+    const deleted = pushUndo('views|nba', 'deleting “Clutch”', 'clutch', {
+      kind: 'lasting',
+      toast: 'Deleted “Clutch”'
+    })
+    const toast = renderHook(() => useUndoToast())
+    now += 2000
+    act(() => void pushUndo('views|nba', 'saving “Foo”', 'foo', { kind: 'lasting' }))
+    expect(toast.result.current?.step).toBe(deleted.id)
+    await act(() => undoStep(deleted.id))
+    expect(got).toEqual(['clutch'])
+    expect(toast.result.current?.text).toBe('Undone: deleting “Clutch”')
+    expect(undoSteps().map((s) => s.label)).toEqual(['saving “Foo”'])
+  })
+
+  it('drops a step that did not happen, with its toast, without undoing it', () => {
+    const got = page('stars|nba')
+    const step = pushUndo('stars|nba', 'taking the star off X', 'x', {
+      kind: 'lasting',
+      toast: 'Took the star off X'
+    })
+    const toast = renderHook(() => useUndoToast())
+    act(() => dropUndo(step.id))
+    expect(undoSteps()).toHaveLength(0)
+    expect(toast.result.current).toBeNull()
+    expect(got).toEqual([])
+  })
+
+  it('keeps a toast when a later step is at another place', () => {
+    const removed = pushUndo('tray|nba', 'removing B from Compare', 'x', {
+      kind: 'lasting',
+      ordered: true,
+      toast: 'Removed B from Compare'
+    })
+    const toast = renderHook(() => useUndoToast())
+    act(() => void pushUndo('players|nba', 'the sort by Points', 'y'))
+    expect(toast.result.current?.step).toBe(removed.id)
   })
 
   it('leaves a step alone when no page can put it back', async () => {

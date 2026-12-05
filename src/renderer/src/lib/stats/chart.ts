@@ -1,4 +1,3 @@
-import type { ExploreSubject } from '@/lib/stats/explore'
 import { primaryGroups, type MetricGroup } from './categoryViews'
 import { fmtStat, heatColor } from '@/lib/stats/format'
 import {
@@ -54,8 +53,6 @@ export interface ChartState {
    */
   filters?: StatsFilter[]
   search: string
-  /** Shift-clicked, up to `MAX_PICKS`: sent to Compare. */
-  picks: string[]
   /** The table's order: by a metric's percentile, best first (1) or worst first (-1), or by name. */
   sort: { by: string; dir: 1 | -1 }
 }
@@ -72,7 +69,6 @@ export const DEFAULT_CHART: ChartState = {
   qualifiedOnly: true,
   favourites: false,
   search: '',
-  picks: [],
   sort: { by: 'y', dir: 1 }
 }
 
@@ -95,7 +91,7 @@ export function teamDotFill(hex: string | null | undefined): string | null {
   return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : null
 }
 
-/** The same chart for the other entity or position: its own axes, no picks or filters. */
+/** The same chart for the other entity or position: its own axes, no filters. */
 export function resetChart(state: ChartState, next: Partial<ChartState>): ChartState {
   return {
     ...state,
@@ -107,13 +103,9 @@ export function resetChart(state: ChartState, next: Partial<ChartState>): ChartS
     team: null,
     filters: [],
     search: '',
-    picks: [],
     sort: DEFAULT_CHART.sort
   }
 }
-
-/** Shift-click picks this many for Compare: its three slots. */
-export const MAX_PICKS = 3
 
 /** Below this many dots a scatter says nothing: "Too few qualifiers to chart". */
 export const MIN_DOTS = 10
@@ -270,8 +262,6 @@ export type ChartView =
       r: number | null
       /** Qualified rows on both axes. */
       qualified: number
-      /** The picks still plotted, in order: Compare's slots. */
-      picks: { id: string; name: string }[]
       /** The engine stopped at its row limit: some rows are not plotted. */
       truncated: { shown: number; total: number } | null
       /** With the favourites filter on: the favourites shown, of the rows the filters would show. */
@@ -301,7 +291,12 @@ export function chartView(
   /** The league's favourite players or teams, for `state.favourites` (T1601.3). */
   favourites: ReadonlySet<string> = new Set(),
   /** The ids the engine answered under the chart's conditions (D51); null with none. */
-  passing: ReadonlySet<string> | null = null
+  passing: ReadonlySet<string> | null = null,
+  /**
+   * Compare's slots when they hold this chart's kind (T1916): a picked dot is ringed in its slot's
+   * colour, as its card in the tray and on Compare. Picks are the tray's, not the chart's.
+   */
+  picks: readonly (string | null)[] = []
 ): ChartView {
   const axes = chartAxes(state)
   const missing = missingAxis(result, [axes.x, axes.y], byId)
@@ -325,8 +320,6 @@ export function chartView(
   const finds = (r: StatsRow): boolean =>
     needle.length > 1 &&
     (searchKey(r.name).includes(needle) || (!isPlayer && searchKey(code(r) ?? '') === needle))
-  const picked = state.picks.flatMap((id) => plotted.filter((r) => r.id === id))
-  const picks = picked.map((r) => r.id)
   const category = (r: StatsRow): string | null =>
     state.colour === POSITION_COLOUR && isPlayer
       ? r.position
@@ -384,7 +377,6 @@ export function chartView(
       shown.map((d) => d.y * sign(axes.y))
     ),
     qualified: pool.length,
-    picks: picked.map((r) => ({ id: r.id, name: r.name })),
     truncated:
       result.total > result.rows.length ? { shown: result.rows.length, total: result.total } : null,
     favourites: state.favourites ? { shown: shown.length, of: field.length } : null,
@@ -726,12 +718,7 @@ export function chartSubtitle(
   ].join(' · ')
 }
 
-/** The picks as Compare's subjects, in order. */
-export function compareSubjects(entity: Entity, picks: readonly string[]): ExploreSubject[] {
-  return picks.map((id) => ({ entity, id }))
-}
-
-/** The picks' series colours, in pick order (Compare's too). */
+/** The picks' series colours, by Compare slot. */
 export const DOT_SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)']
 
 /** How a dot is painted: its fill, and the ring around it, if any. */

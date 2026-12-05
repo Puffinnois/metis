@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { ColumnPicker } from '@/components/stats/ColumnPicker'
-import { CheckToggle, Segmented, StatsButton, StatsSelect } from '@/components/stats/controls'
+import { CheckToggle, Segmented, StatsSelect } from '@/components/stats/controls'
 import { FavouriteMark, FavouriteName } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import { Loading, Notes } from '@/components/stats/parts'
@@ -18,6 +18,8 @@ import {
   defaultColumns,
   fillSlots,
   leaders,
+  NO_SLOTS,
+  noPicks,
   playerCandidates,
   poolNote,
   rangeNote,
@@ -37,6 +39,7 @@ import {
 import { dashboardModes } from '@/lib/stats/dashboard'
 import { boardCategories } from '@/lib/stats/categoryViews'
 import type { StatsScope } from '@/lib/stats/scope'
+import { useTray } from '@/lib/stats/useTray'
 import { usePlayerInfo, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { TeamChooser } from '@/components/stats/TeamChooser'
 import { teamChoices } from '@/lib/stats/teamSearch'
@@ -49,6 +52,13 @@ import type { Entity, StatsResult } from '@shared/stats/types'
 /** A comparison is about these three: never another set's numbers while their own load. */
 const FRESH = { keepLast: false }
 const GRID = 'grid grid-cols-[minmax(170px,220px)_repeat(3,minmax(0,1fr))] gap-x-4'
+/** Said once, beside the leaders Compare shows before the reader has picked anyone (T1916). */
+const EXAMPLE_NOTE =
+  "The league's leaders, as a start. Pick your own with C on any row, or change a card here."
+/** Over several seasons there are no leaders to start from (no pool across careers), so it says why. */
+const NO_EXAMPLE_NOTE =
+  'Over several seasons there are no leaders to start from: pick your own with C on any row, or add one here.'
+
 const ORDINAL = ['first', 'second', 'third']
 
 export interface CompareProps {
@@ -61,15 +71,6 @@ export interface CompareProps {
   onState: (update: (state: CompareState) => CompareState) => void
   onOpenPlayer: (id: string) => void
   onOpenTeam: (id: string) => void
-}
-
-/** A dashboard header's way to Compare, with its player or team in the first open slot. */
-export function CompareButton({ onClick }: { onClick: () => void }): React.JSX.Element {
-  return (
-    <StatsButton onClick={onClick} title="Compare side by side with other players or teams">
-      Compare
-    </StatsButton>
-  )
 }
 
 /**
@@ -85,7 +86,7 @@ export function StatsCompare({
   onOpenPlayer,
   onOpenTeam
 }: CompareProps): React.JSX.Element {
-  const { entity, slots, mode } = state
+  const { entity, mode } = state
   const columns = useMemo(() => compareColumns(state, data.catalogue), [state, data.catalogue])
   const list = useMemo(
     () => spanSeasons(state.span, scope, data.seasons),
@@ -100,16 +101,36 @@ export function StatsCompare({
     [result, entity, many, zScores]
   )
 
-  // On the first visit, the open slots take the leaders in scope, once.
+  // With no picks of the reader's own, the league's leaders in scope are shown as an example: derived
+  // here, never written into the slots, so the tray stays empty (T1916). One season only, since the
+  // leaders are who qualify in it.
+  const own = !(state.autofill && noPicks(state.slots))
+  const example = useMemo(() => {
+    if (own || many || !ranked) return null
+    const shown = fillSlots(NO_SLOTS, leaders(ranked, entity))
+    // No leaders who qualify, no example (and no note claiming one).
+    return noPicks(shown) ? null : shown
+  }, [own, many, ranked, entity])
+  const slots = example ?? state.slots
+  const waitingExample = !own && !many && !ranked
+  const tray = useTray()
+  // The tray hears which leaders are on screen, so C or the peek on one of them keeps all three
+  // (T1916, the manager's ruling 1a).
+  const setExample = tray?.setExample
+  // The leaders' names go with them into the tray, which would otherwise show "…" until each
+  // player's record loads.
+  const exampleNames = useMemo(() => {
+    const names: Record<string, string> = {}
+    for (const id of example ?? []) {
+      const name = id ? ranked?.rows.find((r) => r.id === id)?.name : undefined
+      if (id && name) names[id] = name
+    }
+    return names
+  }, [example, ranked])
   useEffect(() => {
-    if (!state.autofill || many || !ranked) return
-    const picks = leaders(ranked, entity)
-    onState((s) =>
-      s.autofill && s.entity === entity
-        ? { ...s, slots: fillSlots(s.slots, picks), autofill: false }
-        : s
-    )
-  }, [state.autofill, many, ranked, entity, onState])
+    setExample?.(example ? { entity, slots: example, names: exampleNames } : null)
+    return () => setExample?.(null)
+  }, [setExample, example, entity, exampleNames])
 
   // Over several seasons a player's own seasons say which metrics cover them.
   const infos = [
@@ -154,6 +175,17 @@ export function StatsCompare({
   const categories = boardCategories(data.catalogue, tab)
   const update = (f: (s: CompareState) => CompareState): void => onState(f)
   const what = entity === 'team' ? 'team' : 'player'
+  // A card's name for the words of its removal: the row in scope, else the record read for it.
+  const cardName = (k: number): string => {
+    const id = slots[k]
+    if (!id) return ''
+    return (
+      ranked?.rows.find((r) => r.id === id)?.name ??
+      (entity === 'player' ? infos[k].value?.name : candidates.find((c) => c.id === id)?.name) ??
+      tray?.nameOf(id) ??
+      id
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,7 +200,17 @@ export function StatsCompare({
             { value: 'player' as Entity, label: 'Players' },
             { value: 'team' as Entity, label: 'Teams' }
           ]}
-          onChange={(e) => update((s) => setEntity(s, e))}
+          // The switch clears the picks, so it is a step of undo when there are any (T1916).
+          onChange={(e) => {
+            if (own && e !== entity) {
+              const n = noPicks(state.slots) ? 0 : state.slots.filter((s) => s !== null).length
+              tray?.mark(
+                'the kind compared',
+                `Cleared ${n === 1 ? 'the pick' : `the ${n} picks`} to compare ${e === 'team' ? 'teams' : 'players'}`
+              )
+            }
+            update((s) => setEntity(s, e))
+          }}
         />
         <StatsSelect
           title="Seasons compared"
@@ -220,6 +262,14 @@ export function StatsCompare({
           <div className="text-[12px] leading-[1.4] text-pretty text-fg-3">
             {poolNote(entity, list, ranked)}
           </div>
+          {(example || (!own && many)) && (
+            <div
+              data-compare-example=""
+              className="text-[12px] leading-[1.4] text-pretty text-fg-2"
+            >
+              {example ? EXAMPLE_NOTE : NO_EXAMPLE_NOTE}
+            </div>
+          )}
         </div>
         {slots.map((id, k) => (
           <SlotCard
@@ -238,8 +288,26 @@ export function StatsCompare({
             exclude={slots}
             loadingCandidates={entity === 'player' && many && pool.loading}
             onSearch={setSearching}
-            onPick={(v) => update((s) => setSlot(s, k, v))}
-            onRemove={() => update((s) => setSlot(s, k, null))}
+            // A slot changed here is a step of undo, as a pick made in the tray (T1916). Changed
+            // while the example shows, what is on screen becomes the reader's picks: they chose to
+            // compare against the others they were looking at.
+            onPick={(v) => {
+              const name = candidates.find((c) => c.id === v)?.name
+              tray?.mark(`the ${ORDINAL[k]} pick in Compare`, undefined, {
+                ...exampleNames,
+                ...(name ? { [v]: name } : {})
+              })
+              update((s) => setSlot(example ? { ...s, slots: example } : s, k, v))
+            }}
+            // A removal says so with Undo, as one from the tray does.
+            onRemove={() => {
+              tray?.mark(
+                `removing ${cardName(k)} from Compare`,
+                `Removed ${cardName(k)} from Compare`,
+                exampleNames
+              )
+              update((s) => setSlot(example ? { ...s, slots: example } : s, k, null))
+            }}
             onOpen={() => id && (entity === 'team' ? onOpenTeam(id) : onOpenPlayer(id))}
             what={what}
           />
@@ -248,6 +316,8 @@ export function StatsCompare({
 
       {error ? (
         <Loading error={error} />
+      ) : waitingExample ? (
+        <Loading />
       ) : filled === 0 ? (
         <div className="py-10 text-center text-[13px] text-fg-3">Add a {what} to compare.</div>
       ) : !ranked ? (

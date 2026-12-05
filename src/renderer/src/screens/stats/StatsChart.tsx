@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useTray } from '@/lib/stats/useTray'
 import { ArrowUpDown, Search } from 'lucide-react'
 import { FavouriteMark } from '@/components/stats/FavouriteStar'
 import { CheckToggle, Segmented } from '@/components/stats/controls'
@@ -18,25 +19,21 @@ import {
   chartTitle,
   chartValue,
   chartView,
-  compareSubjects,
   CONFERENCE_COLOUR,
   TEAM_COLOUR,
   corners,
   fewNote,
   isCategory,
-  MAX_PICKS,
   POSITION_COLOUR,
   presetsIn,
   resetChart,
   scaled,
   scales,
-  shortName,
   whoWords,
   type ChartDot,
   type ChartState,
   type ChartView
 } from '@/lib/stats/chart'
-import type { ExploreSubject } from '@/lib/stats/explore'
 import { heatColor } from '@/lib/stats/format'
 import { RAIL_POSITIONS } from '@/lib/stats/player'
 import { leaderRuleWords } from '@/lib/stats/qualifying'
@@ -69,8 +66,6 @@ export interface ChartProps {
   onState: (update: (state: ChartState) => ChartState) => void
   onOpenPlayer: (id: string) => void
   onOpenTeam: (id: string) => void
-  /** The points picked on the chart, opened in Compare. */
-  onCompare: (subjects: ExploreSubject[]) => void
 }
 
 const FRESH = { keepLast: false }
@@ -82,7 +77,7 @@ const CATEGORY_WORDS: Record<string, string> = { G: 'Guard', F: 'Forward', C: 'C
 /**
  * Any metric against any other for the players at a position or the teams, in the scope bar's
  * scope: presets, size and colour, filters, a scatter and its table. A dot opens its dashboard;
- * shift-click picks up to three for Compare.
+ * Shift-click picks it in the Compare tray, or takes it out (T1916).
  */
 export function StatsChart({
   data,
@@ -91,8 +86,7 @@ export function StatsChart({
   state,
   onState,
   onOpenPlayer,
-  onOpenTeam,
-  onCompare
+  onOpenTeam
 }: ChartProps): React.JSX.Element {
   const { entity, position, mode } = state
   const isPlayer = entity === 'player'
@@ -114,6 +108,13 @@ export function StatsChart({
   )
   const favourites = useFavourites()
   const favSet = entity === 'player' ? favourites.players : favourites.teams
+  // The tray's picks (T1916), ringed on the chart in their Compare slot's colour.
+  const tray = useTray()
+  const picked = tray?.state
+  const slots = useMemo(
+    () => (picked && picked.entity === entity ? picked.slots : []),
+    [picked, entity]
+  )
   // The conditions (D51): the engine answers which rows pass; the chart keeps their dots, its axes,
   // means and percentiles staying the whole field's, as for the favourites.
   const league = useLeague()
@@ -132,9 +133,9 @@ export function StatsChart({
   const view = useMemo(
     () =>
       result && (!fq || passing)
-        ? chartView(result, state, data.byId, teams, favSet, passing)
+        ? chartView(result, state, data.byId, teams, favSet, passing, slots)
         : null,
-    [result, state, data.byId, teams, favSet, fq, passing]
+    [result, state, data.byId, teams, favSet, fq, passing, slots]
   )
   const note = fq ? filterNote(filtered.result, state.filters ?? [], itemOf, entity) : null
   const groups = useMemo(() => chartMetrics(data.catalogue, entity), [data.catalogue, entity])
@@ -144,17 +145,9 @@ export function StatsChart({
   const who = whoWords(state)
   const fmt = (id: string) => (v: number | null) => chartValue(info(id), v, mode)
   const open = (d: ChartDot): void => (isPlayer ? onOpenPlayer(d.id) : onOpenTeam(d.id))
-  // The picks still plotted: a pick that left the chart is neither shown nor compared.
-  const picks = view?.kind === 'ready' ? view.picks : []
-  const live = picks.map((p) => p.id)
-  // Gone as of this render; a pick made since (two quick clicks) is kept.
-  const gone = view?.kind === 'ready' ? state.picks.filter((id) => !live.includes(id)) : []
-  const pick = (d: ChartDot): void =>
-    onState((s) => {
-      if (s.picks.includes(d.id)) return { ...s, picks: s.picks.filter((id) => id !== d.id) }
-      const kept = s.picks.filter((id) => !gone.includes(id))
-      return kept.length < MAX_PICKS ? { ...s, picks: [...kept, d.id] } : s
-    })
+  // Shift-click is the tray's (T1916): a pick refused (the tray holds the other kind, or is full) is
+  // said by the tray, and nothing is dropped.
+  const pick = (d: ChartDot): void => void tray?.toggle({ entity, id: d.id, name: d.name })
 
   const tab = chartTab(state)
   const qualifier = tab.qualifier ? info(tab.qualifier)?.sampleLabel : null
@@ -211,7 +204,7 @@ export function StatsChart({
             label="Position"
             value={position}
             options={RAIL_POSITIONS.map((p) => ({ value: p, label: POSITION_LABELS[p] }))}
-            onChange={(p) => set({ position: p, picks: [] })}
+            onChange={(p) => set({ position: p })}
           />
         )}
       </div>
@@ -228,7 +221,7 @@ export function StatsChart({
                     type="button"
                     aria-pressed={on}
                     aria-label={p.label}
-                    onClick={() => set({ x: p.x, y: p.y, picks: [] })}
+                    onClick={() => set({ x: p.x, y: p.y })}
                     className={cn(
                       'flex cursor-pointer flex-col gap-0.5 rounded-[var(--lg-pill)] border px-2.5 py-[7px] text-left',
                       on ? 'border-[var(--lg-accent)]' : 'border-line-2 hover:bg-hover'
@@ -348,7 +341,7 @@ export function StatsChart({
                 mode={mode}
                 seasons={q.scope.seasons}
                 align="start"
-                onChange={(filters) => set({ filters, picks: [] })}
+                onChange={(filters) => set({ filters })}
               />
             </div>
             <FilterChips
@@ -356,7 +349,7 @@ export function StatsChart({
               items={filterItems}
               byId={data.byId}
               mode={mode}
-              onChange={(filters) => set({ filters, picks: [] })}
+              onChange={(filters) => set({ filters })}
             />
             {note && (
               <p className="m-0 text-[11.5px] leading-[1.45] text-fg-2" data-filter-note="">
@@ -391,12 +384,9 @@ export function StatsChart({
               </h2>
               <span className="text-[12.5px] text-fg-2">{chartSubtitle(state, scope)}</span>
             </div>
-            <Picks
-              entity={entity}
-              picks={picks}
-              onClear={() => set({ picks: [] })}
-              onCompare={() => onCompare(compareSubjects(entity, live))}
-            />
+            <span className="text-[12px] text-fg-3">
+              Click a dot to open the dashboard · Shift-click to pick it for Compare
+            </span>
           </div>
           {error || filtered.error ? (
             <Loading error={error ?? filtered.error ?? undefined} />
@@ -490,51 +480,6 @@ function ColourKey({ colour }: { colour: string }): React.JSX.Element {
         <span>50th</span>
         <span>100</span>
       </span>
-    </div>
-  )
-}
-
-function Picks({
-  entity,
-  picks,
-  onClear,
-  onCompare
-}: {
-  entity: ChartState['entity']
-  picks: { id: string; name: string }[]
-  onClear: () => void
-  onCompare: () => void
-}): React.JSX.Element {
-  if (!picks.length) {
-    return (
-      <span className="text-[12px] text-fg-3">
-        Click a dot to open the dashboard · Shift-click up to {MAX_PICKS} to compare
-      </span>
-    )
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      {picks.map((p, k) => (
-        <span key={p.id} className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
-          <PickSwatch slot={k} />
-          <FavouriteMark kind={entity} id={p.id} />
-          {entity === 'team' ? p.name : shortName(entity, p)}
-        </span>
-      ))}
-      <button
-        type="button"
-        onClick={onClear}
-        className="h-7 cursor-pointer rounded-[var(--lg-pill)] px-2 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg"
-      >
-        Clear
-      </button>
-      <button
-        type="button"
-        onClick={onCompare}
-        className="h-7 cursor-pointer rounded-[var(--lg-pill)] bg-cobalt px-3 text-[12.5px] font-semibold text-on-cobalt hover:opacity-90"
-      >
-        Compare these →
-      </button>
     </div>
   )
 }

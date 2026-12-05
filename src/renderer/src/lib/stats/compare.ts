@@ -1,4 +1,3 @@
-import type { ExploreSubject } from '@/lib/stats/explore'
 import { CATEGORIES } from '@shared/stats/categories'
 import { categoryViews, primaryLabel } from './categoryViews'
 import { covers } from '@shared/stats/coverage'
@@ -45,8 +44,9 @@ export interface CompareState {
   entity: Entity
   slots: Slots
   /**
-   * The open slots are filled once with the leaders in scope: on the first visit, before anyone is
-   * picked or removed. Any choice of the user's turns it off.
+   * The reader has no picks of their own (T1916): true exactly while the slots are empty. Compare then
+   * shows the league's leaders as an example, never written into the slots, so the tray stays empty
+   * and nothing elsewhere is refused for players the reader did not choose.
    */
   autofill: boolean
   span: SeasonSpan
@@ -66,40 +66,24 @@ export const DEFAULT_COMPARE: CompareState = {
   columns: { player: null, team: null }
 }
 
+/** Whether the reader has picked no one: the slots are all open. */
+export const noPicks = (slots: Slots): boolean => slots.every((s) => s === null)
+
 /** Players switch to teams, or back: the slots hold one kind, so they are cleared. */
 export function setEntity(state: CompareState, entity: Entity): CompareState {
   if (state.entity === entity) return state
-  return { ...state, entity, slots: NO_SLOTS, autofill: false }
+  return { ...state, entity, slots: NO_SLOTS, autofill: true }
 }
 
 /** Puts someone in a slot (null empties it). Someone already in another slot moves, not doubles. */
 export function setSlot(state: CompareState, slot: number, id: string | null): CompareState {
   const slots = state.slots.map((s, k) => (k === slot ? id : s === id ? null : s)) as Slots
-  return { ...state, slots, autofill: false }
-}
-
-/**
- * A dashboard's Compare: each subject goes in the first open slot, or the last slot when all three
- * are taken. One of the other kind clears the slots first. Someone already compared stays where they are.
- */
-export function addSubjects(
-  state: CompareState,
-  entity: Entity,
-  ids: readonly string[]
-): CompareState {
-  let slots: Slots = state.entity === entity ? [...state.slots] : [...NO_SLOTS]
-  for (const id of ids) {
-    if (slots.includes(id)) continue
-    const open = slots.indexOf(null)
-    slots = slots.map((s, k) => (k === (open < 0 ? 2 : open) ? id : s)) as Slots
-  }
-  return { ...state, entity, slots }
+  return { ...state, slots, autofill: noPicks(slots) }
 }
 
 /**
  * Whether one more subject fits Compare without dropping anyone (the peek's Compare, T1913): already
- * in, added in an open slot, or refused because the slots hold the other kind or are all taken, where
- * `addSubjects` would clear or replace a pick.
+ * in, added in an open slot, or refused because the slots hold the other kind or are all taken.
  */
 export function compareRoom(
   state: CompareState,
@@ -109,24 +93,6 @@ export function compareRoom(
   if (state.entity === subject.entity && state.slots.includes(subject.id)) return 'in'
   if (state.entity !== subject.entity) return picked > 0 ? 'other' : 'add'
   return picked < state.slots.length ? 'add' : 'full'
-}
-
-/**
- * Compare opened from another screen (a dashboard's Compare, the chart's picks) with these players or
- * teams: each in the first open slot, as `addSubjects` does. The first subject's kind decides; an
- * empty list keeps what Compare had.
- */
-export function compareWith(
-  state: CompareState,
-  subjects: readonly ExploreSubject[]
-): CompareState {
-  if (!subjects.length) return state
-  const entity = subjects[0].entity
-  return addSubjects(
-    state,
-    entity,
-    subjects.filter((s) => s.entity === entity).map((s) => s.id)
-  )
 }
 
 /** The open slots filled from the candidates, best first, skipping anyone already compared. */
