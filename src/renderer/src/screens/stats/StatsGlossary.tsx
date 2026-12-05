@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Search } from 'lucide-react'
 import { Segmented, StatsSelect } from '@/components/stats/controls'
 import { MetricCardBody } from '@/components/stats/MetricCard'
@@ -54,6 +55,26 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
   const [search, setSearch] = useScreenState('glossary', 'search', '')
   const [level, setLevel] = useScreenState<StabilityLevel | ''>('glossary', 'level', '')
   const [order, setOrder] = useScreenState<GlossaryOrder>('glossary', 'order', 'name')
+  // The entry a statistic's doorway came for (T1910): marked, and scrolled to on arrival. Asking
+  // something else (a search, a category, the other kind) leaves it, so the mark never outlives it.
+  const [arrived, setArrived] = useScreenState<string>('glossary', 'arrived', '')
+  const leaving =
+    <T,>(set: (v: T) => void) =>
+    (v: T): void => {
+      setArrived('')
+      set(v)
+    }
+  useEffect(() => {
+    if (!arrived) return
+    // After the frame: the shell opens a page at its top, and the cards off screen are laid out
+    // only when near (content-visibility), so the scroll waits for both.
+    const frame = requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-glossary-entry="${CSS.escape(arrived)}"]`)
+        ?.scrollIntoView({ block: 'center' })
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [arrived])
   const needle = searchKey(search.trim())
   const ofEntity = catalogue.filter((m) => m.tier !== 'stored' && m.entity === entity)
   const categories = categoriesOf(ofEntity)
@@ -73,6 +94,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
   const open = (m: MetricInfo): void => {
     setCategory(primaryCategory(m) ?? '')
     setSearch(m.label)
+    setArrived(m.id)
   }
   return (
     <div className="flex flex-col gap-5 px-8 pt-[22px] pb-7">
@@ -92,7 +114,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: 'player', label: 'Players' },
               { value: 'team', label: 'Teams' }
             ]}
-            onChange={setEntity}
+            onChange={leaving(setEntity)}
           />
           <StatsSelect
             title="Category"
@@ -101,7 +123,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '', label: 'Every category' },
               ...categories.map((c) => ({ value: c.id, label: c.label }))
             ]}
-            onChange={setCategory}
+            onChange={leaving(setCategory)}
           />
           <StatsSelect
             title="Source"
@@ -134,7 +156,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
             <Search className="size-3.5 shrink-0" />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => leaving(setSearch)(e.target.value)}
               placeholder="Search metrics"
               aria-label="Search metrics"
               className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
@@ -159,9 +181,12 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               {s.described.map((m) => (
                 <article
                   key={m.id}
+                  data-glossary-entry={m.id}
+                  data-arrived={m.id === arrived ? '' : undefined}
+                  aria-current={m.id === arrived ? 'true' : undefined}
                   // Over 800 cards: the ones off screen are laid out and painted only when scrolled to,
                   // which took the first open from 500 ms to under it (Stage 10 gate).
-                  className="rounded-[var(--lg-radius)] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto]"
+                  className="rounded-[var(--lg-radius)] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto] data-[arrived]:shadow-[0_0_0_2px_var(--cobalt)]"
                 >
                   <MetricCardBody info={m} className="w-full" />
                 </article>

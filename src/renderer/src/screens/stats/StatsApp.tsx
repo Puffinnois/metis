@@ -722,13 +722,20 @@ export function StatsApp({
   useNoteScreen(screen)
 
   // The Glossary opened on a search: its own filters, written where it reads them as it opens.
-  const openGlossary = (search: string, entity?: 'player' | 'team', category = ''): void => {
+  // `arrived`: the entry a statistic's doorway came for, marked and scrolled to on the Glossary.
+  const openGlossary = (
+    search: string,
+    entity?: 'player' | 'team',
+    category = '',
+    arrived = ''
+  ): void => {
     const put = (name: string, value: unknown): void =>
       void store.onScreen.set(onScreenKey('glossary', league, name), value)
     put('search', search)
     put('category', category)
     put('family', '')
     put('level', '')
+    put('arrived', arrived)
     if (entity) put('entity', entity)
     startTransition(() => setScreen('glossary'))
   }
@@ -736,7 +743,7 @@ export function StatsApp({
   const openMetricBoard = (metric: string): void => {
     const info = data.byId.get(metric)
     if (!info) return
-    if (info.unavailable) return openGlossary(info.label, info.entity)
+    if (info.unavailable) return openGlossary(info.label, info.entity, '', metric)
     openBoard(boardFor(info.entity, metric, 'perGame', data.catalogue, data.byId), null)
   }
   // The jump box, opened with a question by the league home's chips (T1910).
@@ -758,7 +765,8 @@ export function StatsApp({
     onGlossary: (metric) => {
       const info = data.byId.get(metric)
       // Its own category too, so its sub-group comes first among the names that hold the words.
-      if (info) openGlossary(info.label, info.entity, info.categories?.[0]?.split('.')[0] ?? '')
+      if (info)
+        openGlossary(info.label, info.entity, info.categories?.[0]?.split('.')[0] ?? '', metric)
     }
   }
 
