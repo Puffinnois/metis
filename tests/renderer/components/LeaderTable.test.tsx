@@ -219,6 +219,62 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
     expect(document.querySelector('[data-door-card]')).toBeNull()
   })
 
+  // The card is portalled out of the head, but React bubbles its events up to the head, whose press
+  // sorts. Chromium turns Enter and Space on a focused button into a click with no pointer (detail 0).
+  const openCard = (): { id: string; door: (key: string) => HTMLElement } => {
+    const id = BOARD.columns.find((c) => c !== sorted)!
+    // Opened unless it is open: a press on its door while open closes it.
+    if (!document.querySelector('[data-door-card]'))
+      fireEvent.click(document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!)
+    return {
+      id,
+      door: (key) => document.querySelector<HTMLElement>(`[data-door-card] [data-door="${key}"]`)!
+    }
+  }
+
+  it('take Enter and Space on a door in the card as the door’s, never as the head’s press', () => {
+    const onSort = vi.fn()
+    render(<Doors onSort={onSort} />)
+    let card = openCard()
+    const g = card.door('G')
+    act(() => g.focus())
+    fireEvent.keyDown(g, { key: 'Enter' })
+    fireEvent.click(g, { detail: 0 })
+    expect(shell.onGlossary).toHaveBeenCalledWith(card.id)
+    card = openCard()
+    const c = card.door('C')
+    act(() => c.focus())
+    fireEvent.keyDown(c, { key: ' ' })
+    fireEvent.keyUp(c, { key: ' ' })
+    fireEvent.click(c, { detail: 0 })
+    expect(shell.onChart).toHaveBeenCalledWith(card.id)
+    expect(onSort).not.toHaveBeenCalled()
+  })
+
+  it('do nothing surprising with a press begun on the head and ended on the card, or the reverse', () => {
+    const onSort = vi.fn()
+    render(<Doors onSort={onSort} />)
+    const card = openCard()
+    const head = document.querySelector<HTMLElement>(`th[data-metric-head="${card.id}"]`)!
+    vi.clearAllMocks()
+    // Begun on the head: the head's press acts once, on the button going down, as any press of it.
+    // Released on the card: the click goes to the two targets' common ancestor, the page, which acts on
+    // nothing.
+    fireEvent.pointerDown(head, { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(card.door('L'), { button: 0, pointerType: 'mouse' })
+    fireEvent.click(document.body, { detail: 1 })
+    expect(onSort).toHaveBeenCalledTimes(1)
+    expect(shell.onBoard).not.toHaveBeenCalled()
+    // Begun on a door, released on the head: the head does not sort, and the door does not open.
+    const again = openCard()
+    onSort.mockClear()
+    fireEvent.pointerDown(again.door('L'), { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(head, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(document.body, { detail: 1 })
+    expect(onSort).not.toHaveBeenCalled()
+    expect(shell.onBoard).not.toHaveBeenCalled()
+  })
+
   it('are not drawn where no doors are given', () => {
     render(<Board />)
     expect(heads()).toEqual([])
