@@ -7,11 +7,69 @@
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 //        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
+//        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2]}
+// check: node drive.mjs --check <steps.json>... reads the files and names every step the drive does
+// not have, without starting the app; it exits 1 if there is one.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+// Every step the loop below acts on. A step it did not know used to be skipped without a word, so a
+// check written with one passed without having run: now the whole file is refused before the app starts.
+const STEPS = new Set([
+  'size',
+  'media',
+  'newDocument',
+  'reload',
+  'wait',
+  'click',
+  'hover',
+  'press',
+  'type',
+  'key',
+  'drag',
+  'select',
+  'eval',
+  'shot'
+])
+
+/** The steps of a file the drive does not have, as "step 3: {press}"; empty when it can run. */
+function unknownSteps(file) {
+  const steps = JSON.parse(readFileSync(file, 'utf8'))
+  if (!Array.isArray(steps)) return ['the file is not a list of steps']
+  return steps.flatMap((s, i) => {
+    if (s === null || typeof s !== 'object' || Array.isArray(s))
+      return [`step ${i + 1}: not a step (${JSON.stringify(s)})`]
+    const bad = Object.keys(s).filter((k) => !STEPS.has(k))
+    return bad.length ? [`step ${i + 1}: {${bad.join(', ')}}`] : []
+  })
+}
+
+if (process.argv[2] === '--check') {
+  let failed = false
+  for (const file of process.argv.slice(3)) {
+    let bad
+    try {
+      bad = unknownSteps(file)
+    } catch (err) {
+      bad = [`unreadable: ${err.message}`]
+    }
+    if (bad.length) {
+      failed = true
+      console.log(`${file}: ${bad.join('; ')}`)
+    }
+  }
+  process.exit(failed ? 1 : 0)
+}
+
 const [profile, stepsFile, shots] = process.argv.slice(2).map((p) => resolve(p))
+{
+  const bad = unknownSteps(stepsFile)
+  if (bad.length) {
+    console.log(`${stepsFile} names steps the drive does not have: ${bad.join('; ')}`)
+    process.exit(1)
+  }
+}
 const APP = resolve(process.env.APP ?? '.')
 mkdirSync(shots, { recursive: true })
 // Two sessions can drive an app at once, each on its own port (DRIVE_PORT).
