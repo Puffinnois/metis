@@ -407,6 +407,26 @@ describe('playerPeek', () => {
     expect(v.note).toBe('Not ranked: below the qualifying sample, on 20 games')
   })
 
+  it('says the sample alone when every valued bar is under it, beside a bar missing for its coverage', () => {
+    // A bar with no value and a reason from the read is no bar that would rank.
+    const r = forward(false)
+    r.values.trb_pct = { ...r.values.trb_pct, value: null }
+    const from = result([r])
+    from.columns = from.columns.map((c) =>
+      c.id === 'trb_pct' ? { ...c, reason: 'Recorded from 2023-24.' } : c
+    )
+    const v = playerPeek({
+      id: 'far',
+      self: self('far', 'F'),
+      pool: fwdFull,
+      line: from,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, 'Recorded from 2023-24.'])
+    expect(v.note).toBe('Not ranked: below the qualifying sample, on 20 games')
+  })
+
   it('says nothing of a rank when no bar holds a value', () => {
     // The no-value card: dashes, no reason, no note.
     const r = forward(true)

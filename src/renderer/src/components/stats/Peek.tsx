@@ -634,7 +634,8 @@ function PlayerCard({
           scope.season,
           !!theLeague.divisionIOnly,
           position,
-          info.value ?? null
+          info.value ?? null,
+          info.loading
         )
       : undefined,
     error: self.error ?? pool.error ?? line.error

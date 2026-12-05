@@ -306,7 +306,14 @@ export function StatsPlayer({
   // its limit, read by a position their row lacks, or read over Division I alone. Only where the
   // engine ranks the pool: the NBA's and WNBA's hold every player and rank on the client.
   const ownRead = !!league.manyRows
-  const ctx = outsideContext(data.seasons, scope.season, !!league.divisionIOnly, position, info)
+  const ctx = outsideContext(
+    data.seasons,
+    scope.season,
+    !!league.divisionIOnly,
+    position,
+    info,
+    infoLoading
+  )
   const own = useOwnRow(
     overview.result,
     oq && ownRead ? ownQuery(OVERVIEW_SECTION.metrics, player, scope, mode) : null,

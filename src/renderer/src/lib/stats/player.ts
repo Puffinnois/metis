@@ -1038,14 +1038,16 @@ export function outsideContext(
   season: number,
   divisionIOnly: boolean,
   position: string | null,
-  profile?: Pick<StatsPlayerInfo, 'seasons' | 'team'> | null
+  profile?: Pick<StatsPlayerInfo, 'seasons' | 'team'> | null,
+  /** The profile is still being read: no division is said until it is in, so no reason flashes. */
+  profileLoading = false
 ): OutsideContext {
   const teams = seasons.find((s) => s.season === season)?.teams ?? []
   const own = profile?.seasons?.at(-1) === season ? profile.team : null
   return {
     rankedTeam: (team) => {
       if (!divisionIOnly) return true
-      if (!team || teams.length === 0) return null
+      if (!team || teams.length === 0 || profileLoading) return null
       if (own && own.code === team) return teams.some((t) => t.id === own.id)
       return teams.some((t) => t.code === team)
     },
@@ -1134,8 +1136,8 @@ export function unrankedRow(row: StatsRow): StatsRow {
 }
 
 /**
- * The pool with the player's own row added, unranked, so the page reads their figures where the cut
- * left them out. The pool's own rows and counts are untouched. Asked only in the college leagues,
+ * The pool with the player's own row added, unranked, so the page reads their figures where the pool
+ * answered without them (`useOwnRow`). The pool's own rows and counts are untouched. Asked only in the college leagues,
  * whose pools the engine ranks (`rankAmong`), so nothing on the client ranks the added row.
  */
 export function withOwnRow(pool: StatsResult, own: StatsResult, player: string): StatsResult {
@@ -1145,7 +1147,8 @@ export function withOwnRow(pool: StatsResult, own: StatsResult, player: string):
 
 /**
  * The lines of a player outside the pool: a line the pool would rank (`wouldRank`) gets the reason it
- * has none (`OUTSIDE_POOL`), said once under its group. A line under the sample, theirs or the
+ * has none (`outsideReason`'s: `OUTSIDE_POOL`, `NO_POSITION` or `NOT_DIVISION_I`), said once under its
+ * group, or with none established is marked as not ranked with nothing said (`noRank`). A line under the sample, theirs or the
  * minutes qualifier's, keeps its empty track; one with no value or with a reason from the read keeps
  * what it had, as does one that never has a rank (an unranked metric with no direction). `result` is
  * the pool with their own row added (`withOwnRow`).
@@ -1160,7 +1163,7 @@ export function markOutside(
    * established: the line is then marked as not ranked with nothing said (`noRank`), never as under
    * its sample.
    */
-  reason: string | null = OUTSIDE_POOL
+  reason: string | null
 ): SectionView[] {
   const row = result.rows.find((r) => r.id === player)
   if (!row) return views

@@ -351,7 +351,8 @@ export function playerPeek(args: {
   // Outside the pool, a bar that would rank carries its reason (the group line, or its own slot), so
   // the note speaks only for the bars under their sample, in the pool player's words. With no reason
   // established, "Not ranked" stands for the bars that would rank. No bar with a value: nothing.
-  const would = bars.filter((b) => b.missing !== null || b.noRank).length
+  // Bars that hold a value and would rank: a bar with no value and a coverage reason is not one.
+  const would = bars.filter((b) => b.value !== '—' && (b.missing !== null || b.noRank)).length
   const plain = bars.some((b) => b.noRank)
   const note = !inPool
     ? under.length > 0 && would === 0

@@ -143,7 +143,7 @@ describe('a player outside the pool the rankings read', () => {
   ]
 
   it('gives the reason to a line the pool would rank, and leaves the rest as the read has them', () => {
-    const [v] = markOutside(views(), pooled(row('far', { reb: false })), 'far', 'F')
+    const [v] = markOutside(views(), pooled(row('far', { reb: false })), 'far', 'F', OUTSIDE_POOL)
     expect(v.lines.map((l) => l.missing)).toEqual([
       OUTSIDE_POOL,
       // Under its own sample: its empty track says so.
@@ -157,12 +157,12 @@ describe('a player outside the pool the rankings read', () => {
       // Never ranked: no reason to give.
       null
     ])
-    expect(markOutside(views(), result([]), 'far', 'F')).toEqual(views())
+    expect(markOutside(views(), result([]), 'far', 'F', OUTSIDE_POOL)).toEqual(views())
   })
 
   it('says nothing of the cut to a player under the minutes qualifier, as the pool ranks them nowhere', () => {
     const under = row('far', { min: false })
-    const [v] = markOutside(views(), pooled(under), 'far', 'F')
+    const [v] = markOutside(views(), pooled(under), 'far', 'F', OUTSIDE_POOL)
     // Only the metric that qualifies by its own minimum alone (D33) would be ranked.
     expect(v.lines.map((l) => l.missing)).toEqual([
       null,
@@ -235,6 +235,9 @@ describe('a player outside the pool the rankings read', () => {
     expect(outsideContext(seasons, 2027, true, null).byPosition).toBe(false)
     // A league that ranks every team: always.
     expect(outsideContext(seasons, 2027, false, 'F').rankedTeam('BLOOM')).toBe(true)
+    // While the profile is read nothing is said of the division, so no reason flashes and turns.
+    expect(outsideContext(seasons, 2027, true, 'F', null, true).rankedTeam('BLOOM')).toBeNull()
+    expect(outsideContext(seasons, 2027, false, 'F', null, true).rankedTeam('BLOOM')).toBe(true)
   })
 
   it('tells a team outside Division I sharing a Division I code apart by the profile’s team id', () => {
