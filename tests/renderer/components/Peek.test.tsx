@@ -108,7 +108,7 @@ function draw(
     players: new Set(),
     teams: new Set(),
     isFavourite: () => false,
-    toggle: vi.fn(() => Promise.resolve(true)),
+    toggle: vi.fn(() => Promise.resolve('stored' as const)),
     all: emptyFavourites(),
     ready: true
   }

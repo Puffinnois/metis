@@ -91,7 +91,7 @@ const provider = (list: Favourite[]): Favourites => {
     players: new Set(list.filter((f) => f.kind === 'player').map((f) => f.id)),
     teams: new Set(list.filter((f) => f.kind === 'team').map((f) => f.id)),
     isFavourite: () => true,
-    toggle: vi.fn(() => Promise.resolve(true)),
+    toggle: vi.fn(() => Promise.resolve('stored' as const)),
     all,
     ready: true
   }
@@ -121,7 +121,7 @@ function Live({
           : list.filter((f) => !(f.kind === kind && f.id === id))
       )
       if (fails) setTimeout(() => setList(before), 0)
-      return Promise.resolve(!fails)
+      return Promise.resolve(fails ? 'failed' : 'stored')
     }
   } as Favourites
   return (

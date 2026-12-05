@@ -120,7 +120,11 @@ export function TrayBar({
             {note || `${n} of ${state.slots.length}`}
           </span>
           <div className="ml-auto flex items-center gap-1.5">
-            <StatsButton onClick={tray.clear} title="Take every pick out of Compare">
+            <StatsButton
+              onClick={tray.clear}
+              data-tray-clear=""
+              title="Take every pick out of Compare"
+            >
               Clear
             </StatsButton>
             <StatsButton
@@ -137,27 +141,32 @@ export function TrayBar({
   )
 }
 
-/** The element of the bar that held the focus, and the pick it belongs to. */
-interface BarFocus {
-  el: HTMLElement
+/** A removal asked for by keyboard: the pick it was asked on (none for Clear), and when. */
+interface KeyedRemoval {
   pick: string | null
+  at: number
 }
 
+/** How long after its key a removal still counts as made by keyboard (Space acts on its release). */
+const KEYED_MS = 1000
+
 /**
- * Keeps the keyboard in place when a pick goes from the tray (its remove, C on its name, Clear): the
- * focus goes to the next pick's name, else the previous one's, and when the tray empties, to the nav's
- * button for the page on screen, where a change of page leaves it. Only when the element that held it
- * went with the pick: picks brought back by Undo, or taken out from elsewhere, move nothing.
+ * Keeps the keyboard in place when a pick goes from the tray by keyboard (Enter or Space on its
+ * remove or on Clear, C on its name): the focus goes to the next pick's name, else the previous
+ * one's, and when the tray empties, to the nav's button for the page on screen, where a change of
+ * page leaves it. "By keyboard" is read from the key event itself, before the removal it makes; a
+ * removal by pointer leaves the focus to fall where it does on main, and so do picks brought back by
+ * Undo or taken out from elsewhere.
  */
 function useFocusAfterRemoval(
   state: CompareState,
   bar: React.RefObject<HTMLElement | null>,
   shown: boolean
-): Pick<React.HTMLAttributes<HTMLElement>, 'onFocus' | 'onBlur'> {
-  const focused = useRef<BarFocus | null>(null)
-  // A bar taken away with its picks kept (Compare opened) holds no focus to move on.
+): Pick<React.HTMLAttributes<HTMLElement>, 'onKeyDown' | 'onPointerDown'> {
+  const keyed = useRef<KeyedRemoval | null>(null)
+  // A bar taken away with its picks kept (Compare opened) has no removal pending.
   useEffect(() => {
-    if (!shown) focused.current = null
+    if (!shown) keyed.current = null
   }, [shown])
   const ids = state.slots.filter((x): x is string => x !== null)
   const key = ids.join(' ')
@@ -166,13 +175,14 @@ function useFocusAfterRemoval(
     const prev = before.current
     const now = key ? key.split(' ') : []
     before.current = now
-    const was = focused.current
-    if (!was || was.el.isConnected) return
-    focused.current = null
+    const asked = keyed.current
+    if (!asked || !prev.some((id) => !now.includes(id))) return
+    keyed.current = null
+    if (Date.now() - asked.at > KEYED_MS) return
+    // Only when the focus fell with what went: never taken from wherever else it is.
     const active = document.activeElement
     if (active instanceof HTMLElement && active !== document.body && active.isConnected) return
-    if (!prev.some((id) => !now.includes(id))) return
-    const at = was.pick ? prev.indexOf(was.pick) : -1
+    const at = asked.pick ? prev.indexOf(asked.pick) : -1
     const next =
       at < 0
         ? now[0]
@@ -189,14 +199,22 @@ function useFocusAfterRemoval(
     target?.focus()
   }, [key, bar])
   return {
-    onFocus: (e) => {
-      const pick = e.target.closest('[data-tray-pick]')?.getAttribute('data-tray-pick')
-      focused.current = { el: e.target, pick: pick ?? null }
+    onKeyDown: (e) => {
+      // Before the removal the key makes: Enter or Space presses the button, C (Peek's, on the
+      // document) takes the name's pick out.
+      const press = e.key === 'Enter' || e.key === ' '
+      const c = (e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey
+      if (!press && !c) return
+      const el = e.target as HTMLElement
+      const pick = el.closest('[data-tray-pick]')?.getAttribute('data-tray-pick') ?? null
+      const removes = press
+        ? el.matches('[data-tray-remove], [data-tray-clear]')
+        : el.matches('button[data-name]')
+      keyed.current = removes ? { pick, at: Date.now() } : null
     },
-    onBlur: (e) => {
-      // Focus moved somewhere else on purpose; a removal blurs with nowhere to go.
-      const to = e.relatedTarget
-      if (to instanceof Node && !e.currentTarget.contains(to)) focused.current = null
+    // A press of the pointer is no keyboard removal, whatever key came before it.
+    onPointerDown: () => {
+      keyed.current = null
     }
   }
 }
@@ -254,6 +272,7 @@ function TrayPick({
         type="button"
         aria-label={`Remove ${name} from Compare`}
         title={`Remove ${name} from Compare`}
+        data-tray-remove=""
         onClick={() => onRemove(name)}
         className="flex size-6 cursor-pointer items-center justify-center rounded-full text-fg-3 outline-none hover:bg-hover hover:text-fg focus-visible:shadow-[0_0_0_2px_var(--ring)]"
       >

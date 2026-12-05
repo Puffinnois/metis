@@ -340,26 +340,36 @@ describe('the Compare tray (T1916)', () => {
     expect(onOpenPage).toHaveBeenCalledWith('BOS')
   })
 
-  it('moves the focus to the next pick’s name, else the previous, then to the nav (B2)', async () => {
+  /** The bar's own remove, not the row's pick of the same name. */
+  const own = (name: string): HTMLElement =>
+    [...document.querySelectorAll<HTMLElement>('[data-tray] button')].find(
+      (b) => b.getAttribute('aria-label') === `Remove ${name} from Compare`
+    )!
+  /** A press by keyboard: the focused button, Enter, then the click Enter makes. */
+  const byKeys = (el: HTMLElement): void => {
+    el.focus()
+    fireEvent.keyDown(el, { key: 'Enter' })
+    fireEvent.click(el)
+  }
+  /** A press by pointer: the button takes the focus on the press, then the click. */
+  const byPointer = (el: HTMLElement): void => {
+    fireEvent.pointerDown(el)
+    el.focus()
+    fireEvent.click(el)
+  }
+  const focusedName = (): string | null =>
+    (document.activeElement as HTMLElement).getAttribute('data-name')
+
+  it('moves the focus after a removal by keyboard: next name, else previous, then the nav (B2)', async () => {
     render(<Harness />)
     add('Boston Celtics')
     add('Los Angeles Lakers')
     add('New York Knicks')
-    const remove = (name: string): void => {
-      // The bar's own remove, not the row's pick of the same name.
-      const own = [...document.querySelectorAll<HTMLElement>('[data-tray] button')].find(
-        (b) => b.getAttribute('aria-label') === `Remove ${name} from Compare`
-      )!
-      own.focus()
-      fireEvent.click(own)
-    }
-    const name = (): string | null =>
-      (document.activeElement as HTMLElement).getAttribute('data-name')
-    remove('Los Angeles Lakers')
-    expect(name()).toBe('New York Knicks')
-    remove('New York Knicks')
-    expect(name()).toBe('Boston Celtics')
-    remove('Boston Celtics')
+    byKeys(own('Los Angeles Lakers'))
+    expect(focusedName()).toBe('New York Knicks')
+    byKeys(own('New York Knicks'))
+    expect(focusedName()).toBe('Boston Celtics')
+    byKeys(own('Boston Celtics'))
     expect(region()).toBeNull()
     // Where a change of page leaves it: the nav's button for the page on screen.
     expect(document.activeElement?.textContent).toBe('Leaderboards')
@@ -367,6 +377,42 @@ describe('the Compare tray (T1916)', () => {
     await act(() => undoLast(trayPlace('nba')))
     expect(region()).not.toBeNull()
     expect(document.activeElement?.textContent).toBe('Leaderboards')
+  })
+
+  it('moves the focus after C on a pick’s name, read from the key itself', () => {
+    let tray: Tray | null = null
+    render(<Harness grab={(t) => (tray = t)} />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    // C is the peek's, on the document: here it takes the focused name's pick out, as there.
+    const onC = (e: KeyboardEvent): void => {
+      const li = (e.target as HTMLElement).closest('[data-tray-pick]')
+      if (e.key === 'c' && li)
+        tray!.toggle({ entity: 'team', id: li.getAttribute('data-tray-pick')!, name: '' })
+    }
+    document.addEventListener('keydown', onC)
+    const boston = document.querySelector<HTMLElement>('[data-tray-pick="BOS"] button[data-name]')!
+    boston.focus()
+    fireEvent.keyDown(boston, { key: 'c' })
+    document.removeEventListener('keydown', onC)
+    expect(focusedName()).toBe('Los Angeles Lakers')
+  })
+
+  it('leaves the focus to fall after a removal by pointer, a pick’s X or Clear', () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    add('New York Knicks')
+    byPointer(own('Los Angeles Lakers'))
+    expect(document.querySelector('[data-tray-pick="LAL"]')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+    // A key pressed earlier on the bar makes no later pointer removal a keyboard one.
+    fireEvent.keyDown(own('Boston Celtics'), { key: 'Enter' })
+    byPointer(own('New York Knicks'))
+    expect(document.activeElement).toBe(document.body)
+    byPointer(screen.getByRole('button', { name: 'Clear' }))
+    expect(region()).toBeNull()
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('sends the focus to the nav after Clear by keyboard, and nowhere on a removal from elsewhere', () => {
@@ -378,11 +424,20 @@ describe('the Compare tray (T1916)', () => {
     other.focus()
     fireEvent.click(document.querySelectorAll<HTMLElement>('[data-pick="true"]')[0])
     expect(document.activeElement).toBe(other)
-    const clear = screen.getByRole('button', { name: 'Clear' })
-    clear.focus()
-    fireEvent.click(clear)
+    byKeys(screen.getByRole('button', { name: 'Clear' }))
     expect(region()).toBeNull()
     expect(document.activeElement?.textContent).toBe('Leaderboards')
+  })
+
+  it('takes no focus into the tray on a later undo after the focus left it for the page', async () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    own('Boston Celtics').focus()
+    // A click on blank space: the focus goes to the page.
+    ;(document.activeElement as HTMLElement).blur()
+    await act(() => undoLast(trayPlace('nba')))
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('gives the row a pick was made on once, and none after an undo or from a header', async () => {

@@ -161,7 +161,8 @@ export async function undoStar(
 ): Promise<void> {
   if (favourites.isFavourite(s.kind, s.id) === s.on)
     throw new UndoRefused(`${s.name} is already ${s.on ? 'starred' : 'without a star'}`)
-  if (!(await favourites.toggle(s.kind, s.id, s.name))) throw new Error('it was not saved')
+  if ((await favourites.toggle(s.kind, s.id, s.name)) === 'failed')
+    throw new Error('it was not saved')
 }
 
 /** The words of a star's step, its toast for one taken off, and what is said when the write fails. */

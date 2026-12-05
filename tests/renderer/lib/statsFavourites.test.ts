@@ -164,23 +164,23 @@ describe('useFavouritesState', () => {
     error.mockRestore()
   })
 
-  it('answers false for a failed write, true for one stored (T1916)', async () => {
+  it('answers how a write went: failed, then stored (T1916)', async () => {
     const source = fakeSource()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.mocked(source.add).mockRejectedValueOnce(new Error('disk full'))
     const { result } = renderHook(() => useFavouritesState('nba', source, now))
     await waitFor(() => expect(result.current.ready).toBe(true))
-    let failed: boolean | undefined
+    let failed: string | undefined
     await act(async () => void (failed = await result.current.toggle('player', '1', 'One')))
-    expect(failed).toBe(false)
-    let stored: boolean | undefined
+    expect(failed).toBe('failed')
+    let stored: string | undefined
     await act(async () => void (stored = await result.current.toggle('player', '1', 'One')))
-    expect(stored).toBe(true)
+    expect(stored).toBe('stored')
     expect(result.current.isFavourite('player', '1')).toBe(true)
     error.mockRestore()
   })
 
-  it('reports no failure for a write a later toggle of the same star stands over', async () => {
+  it('calls a failure under a later toggle of the same star superseded', async () => {
     const source = fakeSource()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     let fail: (e: Error) => void = () => {}
@@ -189,21 +189,21 @@ describe('useFavouritesState', () => {
     )
     const { result } = renderHook(() => useFavouritesState('nba', source, now))
     await waitFor(() => expect(result.current.ready).toBe(true))
-    let first: Promise<boolean> = Promise.resolve(false)
-    let second: Promise<boolean> = Promise.resolve(false)
+    let first: Promise<string> = Promise.resolve('')
+    let second: Promise<string> = Promise.resolve('')
     act(() => void (first = result.current.toggle('player', '1', 'One')))
     act(() => void (second = result.current.toggle('player', '1', 'One')))
     await act(async () => fail(new Error('disk full')))
-    // The first write failed, but the second decides what is stored: the first's press keeps its step.
-    expect(await first).toBe(true)
-    expect(await second).toBe(true)
+    // The first write failed, but the second decides what is stored.
+    expect(await first).toBe('superseded')
+    expect(await second).toBe('stored')
     expect(result.current.isFavourite('player', '1')).toBe(false)
     // Another star's later toggle does not stand over it.
     vi.mocked(source.add).mockRejectedValueOnce(new Error('disk full'))
-    let third: Promise<boolean> = Promise.resolve(true)
+    let third: Promise<string> = Promise.resolve('')
     act(() => void (third = result.current.toggle('player', '2', 'Two')))
     act(() => void result.current.toggle('team', '2', 'Two'))
-    expect(await act(() => third)).toBe(false)
+    expect(await act(() => third)).toBe('failed')
     error.mockRestore()
   })
 

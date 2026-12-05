@@ -30,7 +30,7 @@ const provider = (all = emptyFavourites()): Favourites => ({
   players: new Set(),
   teams: new Set(),
   isFavourite: () => true,
-  toggle: vi.fn(() => Promise.resolve(true)),
+  toggle: vi.fn(() => Promise.resolve('stored' as const)),
   all,
   ready: true
 })

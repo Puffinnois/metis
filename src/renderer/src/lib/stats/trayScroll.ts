@@ -8,9 +8,15 @@ import { useLayoutEffect, useRef } from 'react'
  * focused container (the rail's list) or another row of the same subject is never measured.
  */
 
-/** The row an element sits on: a table row, a list's row, a virtual list's row; else the element. */
+/**
+ * The row an element sits on: a table row, a list's row, a virtual list's row; a mini table's pick,
+ * which sits beside its row's button rather than in it, gives that row (`data-pick-row`); else the
+ * element.
+ */
 const rowOf = (el: HTMLElement): HTMLElement =>
-  el.closest<HTMLElement>('tr, [role="row"], [data-index]') ?? el
+  el.closest<HTMLElement>('tr, [role="row"], [data-index]') ??
+  el.closest('[data-pick-row]')?.querySelector<HTMLElement>('[role="row"]') ??
+  el
 
 /** The nearest ancestor that scrolls up and down. */
 function scroller(el: HTMLElement): HTMLElement | null {

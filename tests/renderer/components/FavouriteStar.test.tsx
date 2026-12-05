@@ -34,7 +34,7 @@ function provider(players: string[] = [], teams: string[] = []): Favourites {
     players: p,
     teams: t,
     isFavourite: (kind, id) => (kind === 'player' ? p : t).has(id),
-    toggle: vi.fn(() => Promise.resolve(true)),
+    toggle: vi.fn(() => Promise.resolve('stored' as const)),
     all: emptyFavourites(),
     ready: true
   }
@@ -228,7 +228,7 @@ describe('a star is a step of undo (T1916)', () => {
 
   it('drops its step and toast when the write fails, and says so', async () => {
     const f = provider([], ['5'])
-    vi.mocked(f.toggle).mockResolvedValue(false)
+    vi.mocked(f.toggle).mockResolvedValue('failed')
     renderIn(
       f,
       <>
@@ -248,15 +248,38 @@ describe('a star is a step of undo (T1916)', () => {
     const f = provider(players)
     const set = f.players as Set<string>
     vi.mocked(f.toggle).mockImplementation(async (_kind, id) => {
-      if (!stored) return false
+      if (!stored) return 'failed'
       if (set.has(id)) set.delete(id)
       else set.add(id)
-      return true
+      return 'stored'
     })
     return f
   }
   const undoStars = (f: Favourites): void =>
     void renderHook(() => useUndoHandler(starsPlace('nba'), (d) => undoStar(f, d as StarStep)))
+
+  it('drops each failed write’s own step: a star set then taken off at once, both failing', async () => {
+    const f = provider()
+    const set = f.players as Set<string>
+    // The first write fails under the second (superseded), the second fails as the latest.
+    vi.mocked(f.toggle).mockResolvedValueOnce('superseded').mockResolvedValueOnce('failed')
+    const ui = (): React.JSX.Element => (
+      <>
+        <FavouriteStar kind="player" id="1" name="One" />
+        <Toast />
+      </>
+    )
+    const { rerender } = renderIn(f, ui())
+    fireEvent.click(screen.getByRole('button', { name: 'Add One to favourites' }))
+    set.add('1')
+    rerender(<FavouritesContext.Provider value={f}>{ui()}</FavouritesContext.Provider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove One from favourites' }))
+    await waitFor(() => expect(undoSteps()).toHaveLength(0))
+    // Said once, for the write that decided.
+    expect(document.querySelector('[data-toast]')?.textContent).toBe(
+      'Could not take the star off One: it was not saved'
+    )
+  })
 
   it('keeps a star’s toast, and its Undo, after another star (T1916)', async () => {
     const f = live(['1'])

@@ -16,6 +16,9 @@ import type { LeagueId } from '@shared/leagues'
  * a toggle that shows at once and is then replaced by what the main process answers.
  * `docs/reference/stats-screens.md`, "Favourites", says what reads it.
  */
+/** How a toggle's write went. */
+export type ToggleResult = 'stored' | 'failed' | 'superseded'
+
 export interface Favourites {
   /** The league on screen's favourite player ids, a linked player starred in the paired league included. */
   players: ReadonlySet<string>
@@ -23,11 +26,12 @@ export interface Favourites {
   teams: ReadonlySet<string>
   isFavourite(kind: FavouriteKind, id: string): boolean
   /**
-   * Stars it, or takes the star away, in the league on screen. Answers false when the write failed
-   * and the star went back to what is stored, so a caller can take back what it said; true once it
-   * is stored, or when a later toggle of the same star was made meanwhile, whose write decides.
+   * Stars it, or takes the star away, in the league on screen. Answers how its write went: `stored`;
+   * `failed`, the star back to what is stored; or `superseded`, failed while a later toggle of the
+   * same star was made, whose write decides what is stored. A caller takes back what a failed write
+   * pushed either way, and says so only for `failed`.
    */
-  toggle(kind: FavouriteKind, id: string, name: string): Promise<boolean>
+  toggle(kind: FavouriteKind, id: string, name: string): Promise<ToggleResult>
   /** Every league's favourites, for the Favourites page: one read, each league's in starred order. */
   all: FavouritesByLeague
   /** False until the first read is in. */
@@ -105,7 +109,7 @@ const NO_SETS: FavouriteSets = { players: new Set(), teams: new Set() }
 const INERT: Favourites = {
   ...NO_SETS,
   isFavourite: () => false,
-  toggle: () => Promise.resolve(true),
+  toggle: () => Promise.resolve('stored'),
   all: emptyFavourites(),
   ready: false
 }
@@ -179,11 +183,11 @@ export function useFavouritesState(
 
   const sets = useMemo(() => setsOf(all[league] ?? []), [all, league])
 
-  // Each star's latest toggle: a write that fails under a later toggle of the same star is not
-  // reported, since the later write decides what is stored (T1916).
+  // Each star's latest toggle: a write that fails under a later toggle of the same star is
+  // `superseded`, since the later write decides what is stored (T1916).
   const latestOf = useRef(new Map<string, number>())
   const toggle = useCallback(
-    async (kind: FavouriteKind, id: string, name: string): Promise<boolean> => {
+    async (kind: FavouriteKind, id: string, name: string): Promise<ToggleResult> => {
       const current = allRef.current
       const on = !(current[league] ?? []).some((f) => f.kind === kind && f.id === id)
       const key = `${league}|${kind}|${id}`
@@ -194,7 +198,8 @@ export function useFavouritesState(
         () => (on ? source.add(league, kind, id, name) : source.remove(league, kind, id)),
         true
       )
-      return ok || latestOf.current.get(key) !== mine
+      if (ok) return 'stored'
+      return latestOf.current.get(key) === mine ? 'failed' : 'superseded'
     },
     [league, source, now, settle, put]
   )

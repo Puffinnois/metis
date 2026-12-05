@@ -71,6 +71,24 @@ describe('the first pick keeps its row in view (T1916, ruling 13)', () => {
   })
 })
 
+describe('a mini table’s pick (T1916)', () => {
+  it('measures the row beside it, not the 20 px button', () => {
+    const { list } = draw(380)
+    // A box score's row: the pick sits beside the row's button, both in a wrapper.
+    const wrap = document.createElement('div')
+    wrap.dataset.pickRow = ''
+    const row = document.createElement('button')
+    row.setAttribute('role', 'row')
+    row.getBoundingClientRect = () => ({ top: 386, bottom: 420 }) as DOMRect
+    const pick = document.createElement('button')
+    pick.getBoundingClientRect = () => ({ top: 393, bottom: 413 }) as DOMRect
+    wrap.append(row, pick)
+    list.append(wrap)
+    // The row ends 20 px under the foot, the button 13: the row's 20 are scrolled back.
+    expect(keepPickInView(pick, 52)).toBe(20)
+  })
+})
+
 describe('what brings it (T1916)', () => {
   interface Props {
     picks: number

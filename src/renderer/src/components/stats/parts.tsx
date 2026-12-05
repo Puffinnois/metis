@@ -138,7 +138,7 @@ export function MiniTable({
         return r.pick ? (
           // The pick is a labelled sibling of the row's button, not in the row: a button's children
           // are presentational, so no place inside the row would keep it a button (T1916).
-          <div key={r.key} className="group/fav relative">
+          <div key={r.key} className="group/fav relative" data-pick-row="">
             {row}
             <span className="absolute top-1/2 left-0 flex -translate-y-1/2">{r.pick}</span>
           </div>
