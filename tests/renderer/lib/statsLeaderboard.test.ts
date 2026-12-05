@@ -3,6 +3,8 @@ import {
   appliesTo,
   bestFirst,
   columnGroups,
+  columnLimit,
+  columnsLeftOut,
   csvFileName,
   defaultBoard,
   engineSort,
@@ -12,6 +14,9 @@ import {
   leaderboardCsv,
   leaderboardQuery,
   leaderRows,
+  leftOutWords,
+  limitWords,
+  MAX_COLUMNS,
   listsEverySample,
   ownQualifiers,
   qualifiesFor,
@@ -331,6 +336,69 @@ describe('the query', () => {
     expect(none.columns).toEqual(defaultBoard('player', 'ALL', BY_ID).columns)
     // Before the catalogue loads, nothing is judged.
     expect(normalizeBoard(board({ columns: ['gone'] }), new Map()).columns).toEqual(['gone'])
+  })
+})
+
+describe('a board’s column limit', () => {
+  const players = tabOf('player', 'ALL')
+  const team = tabOf('team', 'offense')
+  // Forty of the catalogue's player metrics other than Minutes, the order kept.
+  const forty = pickable(CATALOGUE, players)
+    .map((m) => m.id)
+    .filter((id) => id !== 'min')
+    .slice(0, 40)
+  const labelOf = (id: string): string | undefined => BY_ID.get(id)?.label
+
+  it('keeps one place for the qualifier on a player board, none on a team board', () => {
+    expect(forty).toHaveLength(40)
+    expect(columnLimit(players, forty)).toBe(39)
+    expect(columnLimit(players, ['min', ...forty.slice(0, 39)])).toBe(MAX_COLUMNS)
+    expect(columnLimit(team, forty)).toBe(MAX_COLUMNS)
+  })
+
+  it('never asks the engine for more than 40 metrics', () => {
+    const at = (columns: string[]): number =>
+      leaderboardQuery(board({ columns, sort: { by: columns[0], dir: 'desc' } }), SCOPE, BY_ID)
+        .metrics.length
+    expect(at(forty)).toBe(40)
+    expect(at(forty.slice(0, 39))).toBe(40)
+    expect(at(['min', ...forty.slice(0, 39)])).toBe(40)
+  })
+
+  it('reads a board saved with 40 columns and no qualifier with its first 39, naming the one left out', () => {
+    const saved = board({ columns: forty, sort: { by: forty[39], dir: 'desc' } })
+    const read = normalizeBoard(saved, BY_ID)
+    expect(read.columns).toEqual(forty.slice(0, 39))
+    // Its sort was on the column left out: the engine's, as for any column gone.
+    expect(read.columns).toContain(read.sort.by)
+    expect(columnsLeftOut(saved, BY_ID)).toEqual([forty[39]])
+    expect(leftOutWords([forty[39]], players, labelOf)).toBe(
+      `${labelOf(forty[39])} left out: the 40th place is kept for Minutes, which decides who qualifies.`
+    )
+    // Within the limit nothing is left out, and the board is the very same.
+    const fine = board({ columns: forty.slice(0, 39) })
+    expect(normalizeBoard(fine, BY_ID)).toBe(fine)
+    expect(columnsLeftOut(fine, BY_ID)).toEqual([])
+    expect(leftOutWords([], players, labelOf)).toBeNull()
+    const withMin = board({ columns: ['min', ...forty.slice(0, 39)] })
+    expect(normalizeBoard(withMin, BY_ID)).toBe(withMin)
+  })
+
+  it('leaves a team board of 40 whole', () => {
+    const ids = pickable(CATALOGUE, team)
+      .map((m) => m.id)
+      .slice(0, 40)
+    const saved = { ...defaultBoard('team', 'offense', BY_ID), columns: ids }
+    expect(normalizeBoard(saved, BY_ID).columns).toEqual(ids)
+    expect(columnsLeftOut(saved, BY_ID)).toEqual([])
+  })
+
+  it('says why at the limit, only where a place is kept', () => {
+    expect(limitWords(players, forty.slice(0, 39), labelOf)).toBe(
+      'The 40th place is kept for Minutes, which decides who qualifies.'
+    )
+    expect(limitWords(players, ['min'], labelOf)).toBeNull()
+    expect(limitWords(team, forty, labelOf)).toBeNull()
   })
 })
 

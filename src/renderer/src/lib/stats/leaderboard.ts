@@ -22,6 +22,11 @@ export interface LeaderboardOpen {
   nonce: number
   /** The saved view opened (its `ViewRef`: id and when first saved), so the board can say when it has changed since (D59, T1915). */
   view?: string | null
+  /**
+   * The columns left out when the board was read, past its limit (`columnsLeftOut`), for the board's
+   * line. Beside the board, never in it, so nothing saved or kept carries it.
+   */
+  leftOut?: string[]
 }
 
 /** A leaderboard tab: positions for players, an end of the floor for teams, its default columns. */
@@ -332,22 +337,71 @@ export function engineSort(
 }
 
 /**
+ * How many columns a board may hold: 40, the engine's most metrics a query, less the place kept for the
+ * tab's qualifier when it is not among them, since the board's query asks for it too (`extra` in
+ * `leaderboardQuery`). A player board holds 39 besides Minutes, or 40 with it; a team board 40. The
+ * picker and `normalizeBoard` both read it.
+ */
+export function columnLimit(tab: TabDef, columns: readonly string[]): number {
+  return tab.qualifier && !columns.includes(tab.qualifier) ? MAX_COLUMNS - 1 : MAX_COLUMNS
+}
+
+/**
  * A board the catalogue can answer: a saved view may name metrics it no longer has. Unknown columns are
  * dropped (the tab's defaults if none is left), and a sort on a dropped column falls back to the
- * engine's. Before the catalogue loads, the board is left as it is.
+ * engine's. A board past its limit (`columnLimit`: a view saved with 40 columns and no Minutes, which
+ * earlier builds allowed and the engine refused) keeps its first columns up to it; the board names
+ * the one left out (`columnsLeftOut`). Before the catalogue loads, the board is left as it is.
  */
 export function normalizeBoard(
   board: LeaderboardBoard,
   catalogue: ReadonlyMap<string, MetricInfo>
 ): LeaderboardBoard {
   if (catalogue.size === 0) return board
-  const kept = board.columns.filter((id) => catalogue.has(id))
+  const known = board.columns.filter((id) => catalogue.has(id))
+  const kept = known.slice(0, columnLimit(tabOf(board.entity, board.tab), known))
   if (kept.length === board.columns.length) return board
   const columns = kept.length > 0 ? kept : defaultBoard(board.entity, board.tab, catalogue).columns
   const next = { ...board, columns }
   if (next.sort.by === 'name' || columns.includes(next.sort.by)) return next
   const { metric, dir } = engineSort(next, catalogue)
   return { ...next, sort: { by: metric, dir } }
+}
+
+/** The columns `normalizeBoard` leaves out for the board's limit, in order: the catalogue's own ids. */
+export function columnsLeftOut(
+  board: LeaderboardBoard,
+  catalogue: ReadonlyMap<string, MetricInfo>
+): string[] {
+  const fixed = normalizeBoard(board, catalogue).columns
+  return board.columns.filter((id) => catalogue.has(id) && !fixed.includes(id))
+}
+
+/**
+ * The line a board says at its limit, the picker's and the board's: why one place is kept. Null where
+ * the board holds 40 (a team board, or a player board with Minutes among its columns).
+ */
+export function limitWords(
+  tab: TabDef,
+  columns: readonly string[],
+  labelOf: (id: string) => string | undefined
+): string | null {
+  if (columnLimit(tab, columns) === MAX_COLUMNS || !tab.qualifier) return null
+  const name = labelOf(tab.qualifier) ?? tab.qualifier
+  return `The 40th place is kept for ${name}, which decides who qualifies.`
+}
+
+/** The board's line for columns left out when it was read: which, and why the place is kept. */
+export function leftOutWords(
+  leftOut: readonly string[],
+  tab: TabDef,
+  labelOf: (id: string) => string | undefined
+): string | null {
+  if (leftOut.length === 0) return null
+  const names = leftOut.map((id) => labelOf(id) ?? id).join(', ')
+  const name = tab.qualifier ? (labelOf(tab.qualifier) ?? tab.qualifier) : null
+  const why = name ? `: the 40th place is kept for ${name}, which decides who qualifies` : ''
+  return `${names} left out${why}.`
 }
 
 export function leaderboardQuery(

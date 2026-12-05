@@ -5,11 +5,18 @@ import { StatsButton, StatsSelect } from '@/components/stats/controls'
 import { StabilityMark } from '@/components/stats/MetricCard'
 import { boardCategories, pickerGroups } from '@/lib/stats/categoryViews'
 import { familyLabel } from '@/lib/stats/format'
-import { MAX_COLUMNS, searchKey, type TabDef } from '@/lib/stats/leaderboard'
+import {
+  MAX_COLUMNS,
+  columnLimit,
+  limitWords,
+  searchKey,
+  type TabDef
+} from '@/lib/stats/leaderboard'
 import { cn } from '@/lib/utils'
 
 /**
- * Search the catalogue, check to add (at the end) or remove, reset to the preset's. At most 40 columns.
+ * Search the catalogue, check to add (at the end) or remove, reset to the preset's. At most 40 columns,
+ * 39 on a player board without Minutes (`columnLimit`), which says why at the limit.
  * The metrics are listed by category and sub-group (D52), each under every category it sits in; the
  * list opens on the board's category, and "Every category" lists them all.
  */
@@ -52,7 +59,14 @@ export function ColumnPicker({
     }))
     .filter((g) => g.metrics.length > 0)
   const chosen = new Set(columns)
-  const full = columns.length >= MAX_COLUMNS
+  const limit = columnLimit(tab, columns)
+  const full = columns.length >= limit
+  // At the limit the tab's qualifier can still come in as the 40th: the place kept is its own.
+  const lockedOut = (id: string): boolean =>
+    id === tab.qualifier ? columns.length >= MAX_COLUMNS : full
+  const why = full
+    ? limitWords(tab, columns, (id) => catalogue.find((m) => m.id === id)?.label)
+    : null
   const toggle = (id: string): void =>
     onChange(chosen.has(id) ? columns.filter((c) => c !== id) : [...columns, id])
 
@@ -110,7 +124,7 @@ export function ColumnPicker({
                 {g.metrics.map((m) => {
                   const on = chosen.has(m.id)
                   // The last column stays: a board needs one to query.
-                  const locked = (on && columns.length === 1) || (!on && full)
+                  const locked = (on && columns.length === 1) || (!on && lockedOut(m.id))
                   return (
                     <label
                       key={m.id}
@@ -142,7 +156,12 @@ export function ColumnPicker({
             )}
           </div>
           <div className="border-t border-line-2 px-3 py-2 text-[11.5px] text-fg-3">
-            {columns.length} of {MAX_COLUMNS} columns · new ones go at the end
+            {columns.length} of {limit} columns · new ones go at the end
+            {why && (
+              <div className="mt-0.5 text-fg-2" data-column-limit="">
+                {why}
+              </div>
+            )}
           </div>
         </Popover.Content>
       </Popover.Portal>

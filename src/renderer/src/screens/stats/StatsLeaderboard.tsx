@@ -36,6 +36,7 @@ import {
   engineSort,
   leaderboardCsv,
   leaderboardQuery,
+  leftOutWords,
   boardRows,
   placesFor,
   unlistedByName,
@@ -166,6 +167,11 @@ export function StatsLeaderboard({
     [savedView, data.byId]
   )
   const edited = savedBoard !== null && !sameBoard(board, savedBoard)
+  // A board read past its limit names the column left out, until its columns are changed.
+  const leftOut =
+    opened?.leftOut?.length && board.columns === opened.board.columns
+      ? leftOutWords(opened.leftOut, tabOf(entity, board.tab), (id) => data.byId.get(id)?.label)
+      : null
   const league = useLeague()
   const place = `${screen}|${league.id}`
   const viewPlace = viewsPlace(league.id)
@@ -858,6 +864,11 @@ export function StatsLeaderboard({
             </span>
           </div>
           {notice && <div className="truncate text-fg-2">{notice}</div>}
+          {leftOut && (
+            <div className="truncate text-fg-2" data-left-out="">
+              {leftOut}
+            </div>
+          )}
           {fquery && filterNote(result, board.filters ?? [], itemOf, entity) && (
             <div className="truncate text-fg-2" data-filter-note="">
               {filterNote(result, board.filters ?? [], itemOf, entity)}
