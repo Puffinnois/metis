@@ -13,7 +13,7 @@ import { useLeague } from '@/lib/stats/league'
 import type { LeagueId } from '@shared/leagues'
 import { pictureAddress, pictureSizeFor } from '@shared/pictures'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { heroArrival, takeCarried, useReveal, useVisit } from '@/lib/motion'
+import { heroArrival, takeCarried, useReveal, useVisit, type Carried } from '@/lib/motion'
 import { RollingFigure } from '@/components/stats/RollingFigure'
 
 /**
@@ -123,18 +123,16 @@ export function PageHero({
   // travels here, or the picture settles in place (T1908, lib/motion.ts).
   const visit = useVisit()
   const live = sweep.place !== null
-  // Once a visit: an effect run again (StrictMode's second run, a remount) neither takes another carry
-  // nor settles the picture the first run sent travelling.
-  // The arrival under way is cancelled when the next visit's starts and when the hero goes.
-  const arrived = useRef(0)
-  const cancel = useRef<() => void>(() => {})
+  // The carry is taken once a visit and kept, so the effect run twice (StrictMode) comes out as once:
+  // its cleanup ends the arrival completely (the travelling copy removed, the picture shown, every
+  // class, listener and timer gone) and the second run starts it again with the same carry. The
+  // cleanup also runs when the next visit's arrival starts and when the hero goes.
+  const carry = useRef<{ visit: number; c: Carried | null }>({ visit: 0, c: null })
   useLayoutEffect(() => {
-    if (arrived.current === visit.id) return
-    arrived.current = visit.id
-    cancel.current()
-    cancel.current = band.current ? heroArrival(band.current, live, takeCarried()) : () => {}
+    if (carry.current.visit !== visit.id) carry.current = { visit: visit.id, c: takeCarried() }
+    if (!band.current) return
+    return heroArrival(band.current, live, carry.current.c)
   }, [visit.id, live])
-  useEffect(() => () => cancel.current(), [])
   return (
     <header
       ref={band}

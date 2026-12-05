@@ -232,7 +232,7 @@ export function Scatter({
           </text>
         ))}
       </svg>
-      <ChartReveal />
+      <ChartReveal surface="scatter" />
       {info && (
         <div
           role="tooltip"

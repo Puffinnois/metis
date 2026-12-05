@@ -307,14 +307,24 @@ describe('a claim (the manager’s review)', () => {
     expect(claimReveal(visit(7), 'tab', 5000 + REVEAL_OPEN_MS + 1, 'u')).toBeNull()
   })
 
-  it("a part first opened by a key stays still: Explore's Chart, a key to Compare, then clicks", () => {
+  it("Explore's panels are surfaces of their own: one opened by a key stays still, another by the pointer moves", () => {
+    // Explore's tabs share one page key, so one visit: Chart (the scatter), Compare by Enter, Trends.
     setLastInput('pointer')
-    expect(claimReveal(visit(8), 'chart', 0, 'chart')).not.toBeNull()
+    expect(claimReveal(visit(8), 'scatter', 0, 'scatter')).not.toBeNull()
     setLastInput('key')
     expect(claimReveal(visit(8), 'compare', 100, 'compare')).toBeNull()
     setLastInput('pointer')
-    expect(claimReveal(visit(8), 'chart', 2000, 'chart again')).toBeNull()
+    // Chart again, past its window, and Compare again: still.
+    expect(claimReveal(visit(8), 'scatter', 2000, 'scatter again')).toBeNull()
     expect(claimReveal(visit(8), 'compare', 2100, 'compare again')).toBeNull()
+    // Trends, first opened now by the pointer: decided now, it moves.
+    expect(claimReveal(visit(8), 'trend', 2200, 'trend')).toEqual({ place: 0, since: 0 })
+  })
+
+  it("a player's or a team's page grows its bars once: a tab opened later grows none", () => {
+    setLastInput('pointer')
+    expect(claimReveal(visit(15), 'bars', 0, 'overview')).not.toBeNull()
+    expect(claimReveal(visit(15), 'bars', 3000, 'another tab')).toBeNull()
   })
 
   it('keeps the current visit’s decisions whatever is drawn, and drops them at the next visit', () => {
@@ -520,6 +530,29 @@ describe('a rolling figure, drawn', () => {
       // The next page opened by the pointer rolls again.
       rerender(figure(visit(14), '20-5'))
       expect(container.querySelectorAll('.m-roll')).toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an interrupted roll is not played again: whether it rolls follows from the claim’s time', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      setLastInput('pointer')
+      const { container, rerender } = render(figure(visit(16), '34-10'))
+      expect(container.querySelectorAll('.m-roll')).toHaveLength(5)
+      // Changed mid-roll (its timer cleared), then back to the claimed figure.
+      act(() => vi.advanceTimersByTime(100))
+      rerender(figure(visit(16), '20-5'))
+      expect(container.querySelector('.m-roll')).toBeNull()
+      rerender(figure(visit(16), '34-10'))
+      // Still within the roll's time: it goes on where it had got to, not from the start.
+      const first = container.querySelector<HTMLElement>('.m-roll')
+      expect(first?.style.getPropertyValue('--m-delay')).toBe('-100ms')
+      rerender(figure(visit(16), '20-5'))
+      act(() => vi.advanceTimersByTime(rollMs('34-10')))
+      rerender(figure(visit(16), '34-10'))
+      expect(container.querySelector('.m-roll')).toBeNull()
     } finally {
       vi.useRealTimers()
     }

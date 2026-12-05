@@ -1009,7 +1009,8 @@ function Header({
               {(tiles.length > 0 ? tiles : PENDING_TILES).map((t) => (
                 <HeroNumber
                   key={t.metric}
-                  scope={scopeKey(scope)}
+                  // A stand-in never rolls, nor claims the figures' reveal: the first real value does.
+                  scope={tiles.length > 0 ? scopeKey(scope) : undefined}
                   value={t.value}
                   label={t.label}
                   title={t.title}

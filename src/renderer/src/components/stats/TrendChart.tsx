@@ -247,7 +247,7 @@ export function TrendChart({
             </g>
           ))}
         </svg>
-        <ChartReveal />
+        <ChartReveal surface="trend" />
         {info && hover !== null && (
           <div
             role="tooltip"

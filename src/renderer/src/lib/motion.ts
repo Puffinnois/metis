@@ -431,7 +431,7 @@ export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null)
   // Hidden from the page's first paint; its box is read in the frame before that paint, once every
   // effect has run (the page's scroll back to its top among them), and the copy laid on.
   picture.classList.add('m-under')
-  let stop = none
+  let stop = (): void => picture.classList.remove('m-under')
   const frame = requestAnimationFrame(() => {
     const r = picture.getBoundingClientRect()
     const to = travelTo(from, { x: r.left, y: r.top, w: r.width, h: r.height })
@@ -441,6 +441,7 @@ export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null)
     }
     stop = travel(picture, ghost, from, to)
   })
+  // Ends it wherever it has got to: the frame dropped, the copy gone, the picture shown.
   return () => {
     cancelAnimationFrame(frame)
     stop()
@@ -448,8 +449,9 @@ export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null)
 }
 
 /**
- * The copy's travel to the hero's picture, and its hand-over there. Returns its cancel for the
- * picture's own class; the copy finds its own way out.
+ * The copy's travel to the hero's picture, and its hand-over there. Returns its cancel, which ends
+ * the travel completely: the copy removed, the picture shown with no class on, the listeners and the
+ * timer dropped.
  */
 function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string): () => void {
   Object.assign(ghost.style, {
@@ -471,12 +473,17 @@ function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string)
   let landed = false
   let loaded = imageReady(picture)
   let given = false
+  let late: ReturnType<typeof setTimeout> | undefined
   let arrive = (): void => {}
+  const unlisten = (): void => {
+    picture.removeEventListener('load', onLoad, true)
+    picture.removeEventListener('error', onLoad, true)
+    if (late !== undefined) clearTimeout(late)
+  }
   const give = (): void => {
     if (given) return
     given = true
-    picture.removeEventListener('load', onLoad, true)
-    picture.removeEventListener('error', onLoad, true)
+    unlisten()
     picture.classList.remove('m-under')
     arrive = playOnce(picture, 'm-arrive', 200)
     ghost.classList.add('m-ghost-out')
@@ -489,11 +496,18 @@ function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string)
   picture.addEventListener('load', onLoad, true)
   picture.addEventListener('error', onLoad, true)
   whenDone(ghost, () => {
+    if (given) return
     landed = true
     if (loaded) give()
-    else setTimeout(give, HANDOVER_MS)
+    else late = setTimeout(give, HANDOVER_MS)
   })
-  return () => arrive()
+  return () => {
+    given = true
+    unlisten()
+    arrive()
+    picture.classList.remove('m-under')
+    ghost.remove()
+  }
 }
 
 const HANDOVER_MS = 600
