@@ -2,6 +2,7 @@ import { CATEGORIES } from '@shared/stats/categories'
 import { categoryViews, primaryLabel } from './categoryViews'
 import { covers } from '@shared/stats/coverage'
 import { seasonLabel } from '@/lib/stats/league'
+import { groupReasons } from './pageTheme'
 import type {
   BoardMode,
   Entity,
@@ -639,3 +640,15 @@ export const betterSide = (info: MetricInfo | null): string =>
     : bestFirst(info) === 'asc'
       ? 'Lower is better'
       : 'Higher is better'
+
+/**
+ * What a Compare group says once about its rows with no value in any slot (D59, `groupReasons`); each
+ * row keeps its reason on its label's hover.
+ */
+export function compareGroupReasons(rows: readonly CompareRow[]): string[] {
+  return groupReasons(
+    rows
+      .filter((r) => r.missing !== null || r.cells.every((c) => c === null || c.text === '—'))
+      .map((r) => r.missing)
+  )
+}

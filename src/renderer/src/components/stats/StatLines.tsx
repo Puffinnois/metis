@@ -1,7 +1,7 @@
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import type { SectionView, StatLine } from '@/lib/stats/dashboard'
 import { heatColor } from '@/lib/stats/format'
-import { barTone, BELOW_SAMPLE, belowSample } from '@/lib/stats/pageTheme'
+import { barTone, BELOW_SAMPLE, belowSample, linesReasons } from '@/lib/stats/pageTheme'
 import { cn } from '@/lib/utils'
 import { growDelay, useReveal } from '@/lib/motion'
 
@@ -108,7 +108,14 @@ export function GlanceBar({
   )
 }
 
-function Line({ line }: { line: StatLine }): React.JSX.Element {
+function Line({
+  line,
+  quiet = false
+}: {
+  line: StatLine
+  /** The section says its reasons once below (`linesReasons`): this line keeps its own on hover only. */
+  quiet?: boolean
+}): React.JSX.Element {
   const label = (
     <span
       tabIndex={0}
@@ -179,7 +186,8 @@ function Line({ line }: { line: StatLine }): React.JSX.Element {
           title={line.missing ?? undefined}
           className="col-span-2 min-w-0 truncate px-[13px] text-[11.5px] text-fg-3"
         >
-          {line.missing ?? ''}
+          {/* Quiet: the reason said under the section, its own kept for the pointer and the screen reader. */}
+          {quiet ? <span className="sr-only">{line.missing}</span> : (line.missing ?? '')}
         </span>
       )}
     </div>
@@ -194,6 +202,47 @@ export function EmptyTrack(): React.JSX.Element {
       data-below-sample=""
       className="block h-2.5 rounded-[5px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--line)]"
     />
+  )
+}
+
+/**
+ * What a group of lines says once under it (D59): the reason its missing lines share, and the empty
+ * track's meaning when any line is under the sample.
+ */
+export function GroupNotes({
+  lines,
+  className
+}: {
+  lines: readonly StatLine[]
+  className?: string
+}): React.JSX.Element | null {
+  const reasons = linesReasons(lines)
+  if (reasons.length === 0 && !lines.some(belowSample)) return null
+  return (
+    <div className={cn('flex flex-col gap-0.5', className)}>
+      <GroupReasons reasons={reasons} />
+      <BelowSampleNote lines={lines} />
+    </div>
+  )
+}
+
+/** A group's reasons, each once (`groupReasons`), under its figures. */
+export function GroupReasons({
+  reasons,
+  className
+}: {
+  reasons: readonly string[]
+  className?: string
+}): React.JSX.Element | null {
+  if (reasons.length === 0) return null
+  return (
+    <>
+      {reasons.map((r) => (
+        <p key={r} className={cn('m-0 text-[11.5px] text-fg-3', className)} data-shared-reason="">
+          {r}
+        </p>
+      ))}
+    </>
   )
 }
 
@@ -215,6 +264,7 @@ export function BelowSampleNote({
 
 /** A titled list of stat lines: the value, its percentile and its rank. */
 export function StatSection({ section }: { section: SectionView }): React.JSX.Element {
+  const quiet = linesReasons(section.lines).length > 0
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
@@ -225,10 +275,10 @@ export function StatSection({ section }: { section: SectionView }): React.JSX.El
       </div>
       <div className="flex flex-col border-b border-line-2">
         {section.lines.map((l) => (
-          <Line key={l.metric} line={l} />
+          <Line key={l.metric} line={l} quiet={quiet} />
         ))}
       </div>
-      <BelowSampleNote lines={section.lines} />
+      <GroupNotes lines={section.lines} />
     </section>
   )
 }

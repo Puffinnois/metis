@@ -181,6 +181,37 @@ describe('the peek opens on Space and never steals the focus', () => {
     ).toEqual(['trb_pct', 'ts_pct', 'blk'])
   })
 
+  it('says a reason two bars share once under them, each bar keeping its own (T1917)', async () => {
+    const R = 'Recorded from 2013-14.'
+    const out = new Set(['trb_pct', 'blk'])
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = answer(q)
+      return Promise.resolve({
+        ...a,
+        columns: a.columns.map((c) => (out.has(c.id) ? { ...c, reason: R } : c)),
+        rows: a.rows.map((r) => ({
+          ...r,
+          values: Object.fromEntries(
+            Object.entries(r.values).map(([m, v]) => [m, out.has(m) ? { ...v, value: null } : v])
+          )
+        }))
+      })
+    })
+    const { row } = draw()
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    fireEvent.keyUp(row, { key: ' ' })
+    await screen.findByRole('dialog', { name: 'Nikola Jokić, 2024-25' })
+    await vi.waitFor(() => expect(card()!.querySelector('[data-shared-reason]')).toBeTruthy())
+    expect([...card()!.querySelectorAll('[data-shared-reason]')].map((e) => e.textContent)).toEqual(
+      [R]
+    )
+    for (const m of out) {
+      const own = card()!.querySelector(`[data-metric="${m}"] [title="${R}"]`)
+      expect(own?.querySelector('.sr-only')?.textContent).toBe(R)
+    }
+  })
+
   it('closes on Escape and gives the focus back to the row', async () => {
     const { row } = draw()
     row.focus()
