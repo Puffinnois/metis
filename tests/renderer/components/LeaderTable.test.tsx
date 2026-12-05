@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LeaderTable } from '@/components/stats/LeaderTable'
 import { PLAYER_TABS, defaultBoard } from '@/lib/stats/leaderboard'
+import { DoorProvider } from '@/lib/stats/doorway'
 import type { StatsRow } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
@@ -124,5 +125,102 @@ describe('LeaderTable, laid out (T1909)', () => {
     expect(document.activeElement).toBe(name)
     // Spacers stand between the kept rows and the rows in view.
     expect(document.querySelectorAll('tbody tr[data-spacer]').length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('a statistic’s doorway on the heads (T1910)', () => {
+  const shell = {
+    onBoard: vi.fn(),
+    onChart: vi.fn(),
+    onTrend: vi.fn(),
+    onGlossary: vi.fn()
+  }
+  function Doors({
+    onSort,
+    board = BOARD
+  }: {
+    onSort: (by: string) => void
+    board?: typeof BOARD
+  }): React.JSX.Element {
+    return (
+      <DoorProvider value={shell}>
+        <LeaderTable
+          rows={ROWS.slice(0, 5)}
+          board={board}
+          tab={PLAYER_TABS[0]}
+          columns={[]}
+          byId={BY_ID}
+          selected={null}
+          onSelect={() => {}}
+          onSort={onSort}
+        />
+      </DoorProvider>
+    )
+  }
+  const heads = (): HTMLButtonElement[] => [
+    ...document.querySelectorAll<HTMLButtonElement>('[data-head-door]')
+  ]
+  const sorted = BOARD.sort.by
+
+  it('are one Tab stop for the whole row, the sorted column’s, walked by the arrows, Home and End', () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    render(<Doors onSort={() => {}} />)
+    const all = heads()
+    expect(all.length).toBe(BOARD.columns.length)
+    expect(all.filter((d) => d.tabIndex === 0).map((d) => d.dataset.headDoor)).toEqual([sorted])
+    act(() => all[0].focus())
+    fireEvent.keyDown(all[0], { key: 'ArrowRight' })
+    expect(document.activeElement).toBe(heads()[1])
+    fireEvent.keyDown(heads()[1], { key: 'End' })
+    expect(document.activeElement).toBe(heads()[all.length - 1])
+    fireEvent.keyDown(heads()[all.length - 1], { key: 'Home' })
+    expect(document.activeElement).toBe(heads()[0])
+    // The stop follows the focus: still one.
+    expect(heads().filter((d) => d.tabIndex === 0)).toEqual([heads()[0]])
+    // Left, the row forgets the walk: the next Tab in lands on the sorted column again.
+    act(() => heads()[0].blur())
+    expect(
+      heads()
+        .filter((d) => d.tabIndex === 0)
+        .map((d) => d.dataset.headDoor)
+    ).toEqual([sorted])
+  })
+
+  it('never sort on a press of the door; a press beside it, on the head, does', () => {
+    const onSort = vi.fn()
+    render(<Doors onSort={onSort} />)
+    const id = BOARD.columns.find((c) => c !== sorted)!
+    const door = document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!
+    fireEvent.pointerDown(door, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(door)
+    expect(onSort).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-door-card]')).not.toBeNull()
+    const head = document.querySelector<HTMLElement>(`th[data-metric-head="${id}"]`)!
+    fireEvent.pointerDown(head, { button: 0, pointerType: 'mouse' })
+    expect(onSort).toHaveBeenCalledWith(id)
+  })
+
+  it('sort this board by the column from the card’s L door, and close on a sort', async () => {
+    const onSort = vi.fn()
+    const { rerender } = render(<Doors onSort={onSort} />)
+    const id = BOARD.columns.find((c) => c !== sorted)!
+    const door = document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!
+    act(() => door.focus())
+    fireEvent.click(door)
+    const l = document.querySelector<HTMLElement>('[data-door="L"]')!
+    expect(l.textContent).toContain('Sort this board by')
+    fireEvent.keyDown(l, { key: 'l' })
+    await waitFor(() => expect(onSort).toHaveBeenCalledWith(id))
+    expect(shell.onBoard).not.toHaveBeenCalled()
+    // Opened again, then the board is sorted another way: the card closes.
+    fireEvent.click(door)
+    expect(document.querySelector('[data-door-card]')).not.toBeNull()
+    rerender(<Doors onSort={onSort} board={{ ...BOARD, sort: { by: id, dir: 'desc' } }} />)
+    expect(document.querySelector('[data-door-card]')).toBeNull()
+  })
+
+  it('are not drawn where no doors are given', () => {
+    render(<Board />)
+    expect(heads()).toEqual([])
   })
 })

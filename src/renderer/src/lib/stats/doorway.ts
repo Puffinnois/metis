@@ -43,10 +43,14 @@ export const possessive = (name: string): string => (/s$/i.test(name) ? `${name}
  * statistic's own kind (a player's statistic on a player's page). A statistic the league does not have
  * opens its Glossary entry alone, where its reason is written.
  */
-export function doorsFor(info: MetricInfo, subject: DoorSubject | null): Door[] {
+export function doorsFor(
+  info: MetricInfo,
+  subject: DoorSubject | null,
+  boardWords = 'Leaderboard by'
+): Door[] {
   if (info.unavailable) return [{ key: 'G', label: 'In the Glossary' }]
   const doors: Door[] = [
-    { key: 'L', label: `Leaderboard by ${info.short}` },
+    { key: 'L', label: `${boardWords} ${info.short}` },
     { key: 'C', label: `Chart ${info.short} against…` }
   ]
   if (subject && subject.entity === info.entity) {
@@ -67,6 +71,11 @@ export interface DoorActions {
   onChart: (metric: string) => void
   onTrend: (subject: DoorSubject, metric: string) => void
   onGlossary: (metric: string) => void
+  /**
+   * How the L door reads where it acts on the board on show rather than opening one ("Sort this board
+   * by"): on a board's own column heads (T1910). Absent: "Leaderboard by".
+   */
+  boardWords?: string
 }
 
 const DoorContext = createContext<DoorActions | null>(null)

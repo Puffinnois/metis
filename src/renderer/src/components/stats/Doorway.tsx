@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Popover } from 'radix-ui'
 import { BookOpen, ChartLine, ChartScatter, ListOrdered } from 'lucide-react'
 import {
@@ -42,6 +42,8 @@ export function MetricDoor({
   subject,
   className,
   children,
+  closeKey,
+  boundary,
   ...rest
 }: {
   info: MetricInfo
@@ -49,15 +51,39 @@ export function MetricDoor({
   subject: DoorSubject | null
   className?: string
   children: React.ReactNode
+  /** A change of it closes the card: a board's sort, so the card never names a column moved away. */
+  closeKey?: string
+  /** The frame the card keeps within: a board's scroller. Absent: the window. */
+  boundary?: Element | null
 } & Omit<React.ComponentPropsWithRef<'button'>, 'children'>): React.JSX.Element {
   const actions = useDoors()
   const [open, setOpen] = useState(false)
+  const uid = useId()
+  // A new sort closes the card (React's way to adjust state to a prop: during render, not an effect).
+  const [closedAt, setClosedAt] = useState(closeKey)
+  if (closedAt !== closeKey) {
+    setClosedAt(closeKey)
+    if (open) setOpen(false)
+  }
+  // A scroll of anything that holds the name moves it from under the card: the card closes. A scroll
+  // inside the card, or elsewhere, leaves it.
+  useEffect(() => {
+    if (!open) return
+    const onScroll = (e: Event): void => {
+      const t = e.target
+      const el = document.querySelector(`[data-door-trigger="${CSS.escape(uid)}"]`)
+      if (el && (t === document || (t instanceof Node && t.contains(el)))) setOpen(false)
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', onScroll, { capture: true })
+  }, [open, uid])
   if (!actions) return <>{children}</>
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button
           {...rest}
+          data-door-trigger={uid}
           type="button"
           data-metric-door={info.id}
           aria-haspopup="dialog"
@@ -78,6 +104,7 @@ export function MetricDoor({
           align="start"
           sideOffset={6}
           collisionPadding={12}
+          collisionBoundary={boundary ?? undefined}
           data-door-content
           aria-label={`${info.label}: ways onward`}
           className="z-50 w-[300px] overflow-hidden rounded-[10px] bg-panel text-fg shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)] outline-none"
@@ -106,7 +133,7 @@ export function DoorCard({
   actions: DoorActions
   onClose: () => void
 }): React.JSX.Element {
-  const doors = doorsFor(info, subject)
+  const doors = doorsFor(info, subject, actions.boardWords)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const go = (door: Door): void => {
     onClose()

@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { MetricDoor } from '@/components/stats/Doorway'
+import { DoorProvider, useDoors, type DoorActions } from '@/lib/stats/doorway'
 import { BELOW_SAMPLE } from '@/lib/stats/pageTheme'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
@@ -156,6 +157,53 @@ export function LeaderTable({
   })
 
   const nameSorted = board.sort.by === 'name'
+  // The statistics' doorways on the heads (T1910). On the board itself the L door sorts this board by
+  // its column, the same act as pressing the head; a metric not on it opens its own board.
+  const outer = useDoors()
+  const doors = useMemo<DoorActions | null>(
+    () =>
+      outer && {
+        ...outer,
+        boardWords: 'Sort this board by',
+        onBoard: (m) =>
+          board.columns.includes(m) ? startTransition(() => onSort(m)) : outer.onBoard(m)
+      },
+    [outer, board.columns, onSort]
+  )
+  // One Tab stop for the head row, however many columns, so Tab never walks forty doors: while the
+  // focus is in the row, the door it is on; else the sorted column's, else the first. The arrows,
+  // Home and End walk the heads.
+  const [roving, setRoving] = useState<string | null>(null)
+  const tabStop =
+    roving !== null && board.columns.includes(roving)
+      ? roving
+      : board.columns.includes(board.sort.by)
+        ? board.sort.by
+        : (board.columns[0] ?? null)
+  const walkHeads = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    const all = [
+      ...(e.currentTarget.closest('tr')?.querySelectorAll<HTMLButtonElement>('[data-head-door]') ??
+        [])
+    ]
+    const at = all.indexOf(e.currentTarget)
+    const to =
+      e.key === 'ArrowRight'
+        ? at + 1
+        : e.key === 'ArrowLeft'
+          ? at - 1
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? all.length - 1
+              : null
+    if (to === null || at < 0) return
+    e.preventDefault()
+    const next = all[Math.max(0, Math.min(all.length - 1, to))]
+    next?.focus({ preventScroll: true })
+    // The head row scrolls with the door, the head clear of the sticky name column (its scroll margin).
+    next?.closest('th')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  const sortKey = `${board.sort.by}:${board.sort.dir}`
   const favourites = useFavourites()
   const screenLeague = useLeague().id
   // A name's press opens its page and its rest reads it ahead: both want the press, so they share it.
@@ -178,273 +226,301 @@ export function LeaderTable({
   }
   return (
     // Two head rows before the body's: `aria-rowcount` and each row's `aria-rowindex` count them.
-    <table aria-rowcount={rows.length + 2} className="min-w-full border-separate border-spacing-0">
-      <thead>
-        <tr aria-rowindex={1}>
-          <th className="sticky top-0 left-0 z-[4] h-6 bg-panel" />
-          <th className="sticky top-0 z-[3] h-6 bg-panel" />
-          {groups.map((g, i) => (
-            <th
-              key={`${g.label}-${i}`}
-              colSpan={g.span}
-              className="sticky top-0 z-[3] h-6 bg-panel px-2 pb-[5px] text-left align-bottom text-[11px] leading-none font-medium tracking-[0.06em] whitespace-nowrap text-fg-3 uppercase shadow-[inset_1px_0_0_var(--line)]"
-            >
-              {g.label}
-            </th>
-          ))}
-          <th className="sticky top-0 z-[2] w-full bg-panel" />
-        </tr>
-        <tr aria-rowindex={2}>
-          <th className="sticky top-6 left-0 z-[4] h-7 border-b border-fg-3 bg-panel p-0 align-middle">
-            <div
-              className={cn(
-                'grid items-center gap-x-2 pr-2.5 pl-3 text-left font-mono text-[11px] leading-none font-medium text-fg-3',
-                player
-                  ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
-                  : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
-              )}
-            >
-              <span>#</span>
-              <button
-                type="button"
-                {...onPress(() => onSort('name'))}
-                className={cn(
-                  'cursor-pointer justify-self-start uppercase',
-                  nameSorted ? 'font-semibold text-fg' : 'hover:text-fg'
-                )}
-              >
-                {player ? 'Player' : 'Team'} {nameSorted && arrow(board.sort.dir)}
-              </button>
-              {player && <span>TEAM</span>}
-              {player && <span>POS</span>}
-            </div>
-          </th>
-          <th
-            title="Games played"
-            className="sticky top-6 z-[2] h-7 border-b border-fg-3 bg-panel px-2 text-right align-middle font-mono text-[11px] leading-none font-medium text-fg-2"
-          >
-            G
-          </th>
-          {board.columns.map((id) => {
-            const info = byId.get(id)
-            const on = board.sort.by === id
-            const missing = resultCol.get(id)?.reason ?? null
-            const label = info?.short ?? id
-            const head = (
+    <DoorProvider value={doors}>
+      <table
+        aria-rowcount={rows.length + 2}
+        className="min-w-full border-separate border-spacing-0"
+      >
+        <thead>
+          <tr aria-rowindex={1}>
+            <th className="sticky top-0 left-0 z-[4] h-6 bg-panel" />
+            <th className="sticky top-0 z-[3] h-6 bg-panel" />
+            {groups.map((g, i) => (
               <th
-                key={id}
-                data-metric-head={id}
-                aria-sort={on ? (board.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                {...onPress(() => onSort(id))}
+                key={`${g.label}-${i}`}
+                colSpan={g.span}
+                className="sticky top-0 z-[3] h-6 bg-panel px-2 pb-[5px] text-left align-bottom text-[11px] leading-none font-medium tracking-[0.06em] whitespace-nowrap text-fg-3 uppercase shadow-[inset_1px_0_0_var(--line)]"
+              >
+                {g.label}
+              </th>
+            ))}
+            <th className="sticky top-0 z-[2] w-full bg-panel" />
+          </tr>
+          <tr aria-rowindex={2}>
+            <th className="sticky top-6 left-0 z-[4] h-7 border-b border-fg-3 bg-panel p-0 align-middle">
+              <div
                 className={cn(
-                  'group/head sticky top-6 z-[2] h-7 cursor-pointer border-b border-fg-3 px-2 text-right align-middle font-mono text-[11px] leading-none whitespace-nowrap',
-                  // The sorted head's tint is translucent: painted over the panel, so the rows scrolling
-                  // under the sticky header do not show through it.
-                  on
-                    ? 'bg-panel bg-[linear-gradient(var(--cobalt-soft),var(--cobalt-soft))] font-semibold text-cobalt'
-                    : 'bg-panel font-medium text-fg-2 hover:text-fg',
-                  missing && !on && 'text-fg-3 opacity-60'
+                  'grid items-center gap-x-2 pr-2.5 pl-3 text-left font-mono text-[11px] leading-none font-medium text-fg-3',
+                  player
+                    ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
+                    : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
                 )}
               >
-                <span className="inline-flex items-center gap-1">
-                  {label}
-                  {shrunkCol.has(id) && (
-                    <span
-                      title="Shrunk toward the league by its prior"
-                      data-shrunk="true"
-                      className="rounded-[3px] bg-cobalt-soft px-[3px] py-[1px] text-[9px] leading-none font-semibold text-cobalt"
-                    >
-                      <span aria-hidden="true">S</span>
-                      <span className="sr-only">shrunk</span>
-                    </span>
+                <span>#</span>
+                <button
+                  type="button"
+                  {...onPress(() => onSort('name'))}
+                  className={cn(
+                    'cursor-pointer justify-self-start uppercase',
+                    nameSorted ? 'font-semibold text-fg' : 'hover:text-fg'
                   )}
-                  {info && <StabilityMark info={info} />}
-                  {on && <span className="text-[8px]">{arrow(board.sort.dir)}</span>}
-                </span>
-                {/* The statistic's doorway (T1910): the head's press sorts, so the card opens from its
+                >
+                  {player ? 'Player' : 'Team'} {nameSorted && arrow(board.sort.dir)}
+                </button>
+                {player && <span>TEAM</span>}
+                {player && <span>POS</span>}
+              </div>
+            </th>
+            <th
+              title="Games played"
+              className="sticky top-6 z-[2] h-7 border-b border-fg-3 bg-panel px-2 text-right align-middle font-mono text-[11px] leading-none font-medium text-fg-2"
+            >
+              G
+            </th>
+            {board.columns.map((id) => {
+              const info = byId.get(id)
+              const on = board.sort.by === id
+              const missing = resultCol.get(id)?.reason ?? null
+              const label = info?.short ?? id
+              const head = (
+                <th
+                  key={id}
+                  data-metric-head={id}
+                  aria-sort={
+                    on ? (board.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                  }
+                  {...onPress(() => onSort(id))}
+                  className={cn(
+                    'group/head sticky top-6 z-[2] h-7 cursor-pointer border-b border-fg-3 px-2 text-right align-middle font-mono text-[11px] leading-none whitespace-nowrap',
+                    // Walked to by its door, the head stops clear of the sticky name column.
+                    player ? 'scroll-ml-[320px]' : 'scroll-ml-[260px]',
+                    // The sorted head's tint is translucent: painted over the panel, so the rows scrolling
+                    // under the sticky header do not show through it.
+                    on
+                      ? 'bg-panel bg-[linear-gradient(var(--cobalt-soft),var(--cobalt-soft))] font-semibold text-cobalt'
+                      : 'bg-panel font-medium text-fg-2 hover:text-fg',
+                    missing && !on && 'text-fg-3 opacity-60'
+                  )}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    {label}
+                    {shrunkCol.has(id) && (
+                      <span
+                        title="Shrunk toward the league by its prior"
+                        data-shrunk="true"
+                        className="rounded-[3px] bg-cobalt-soft px-[3px] py-[1px] text-[9px] leading-none font-semibold text-cobalt"
+                      >
+                        <span aria-hidden="true">S</span>
+                        <span className="sr-only">shrunk</span>
+                      </span>
+                    )}
+                    {info && <StabilityMark info={info} />}
+                    {on && <span className="text-[8px]">{arrow(board.sort.dir)}</span>}
+                  </span>
+                  {/* The statistic's doorway (T1910): the head's press sorts, so the card opens from its
                     own small control, shown on hover and on focus and reached by Tab. A press on it
                     is its own, never a sort. */}
-                {info && (
-                  <MetricDoor
-                    info={info}
-                    subject={null}
-                    aria-label={`${info.label}: ways onward`}
-                    className="absolute top-1/2 right-0 inline-flex h-4 w-2.5 -translate-y-1/2 items-center justify-center rounded-[3px] text-fg-3 no-underline opacity-0 group-hover/head:opacity-100 hover:text-fg focus-visible:opacity-100"
-                  >
-                    <ChevronDown className="size-2.5" aria-hidden="true" />
-                  </MetricDoor>
-                )}
-              </th>
-            )
-            return info ? (
-              <MetricHover key={id} info={info} missing={missing}>
-                {head}
-              </MetricHover>
-            ) : (
-              head
-            )
-          })}
-          <th className="sticky top-6 z-[2] w-full border-b border-fg-3 bg-panel" />
-        </tr>
-      </thead>
-      {/* The sticky head is 53 px (rows of 24 and 28, and the rule under them). A row's controls keep
+                  {info && doors && (
+                    <MetricDoor
+                      info={info}
+                      subject={null}
+                      data-head-door={id}
+                      tabIndex={id === tabStop ? 0 : -1}
+                      onFocus={() => setRoving(id)}
+                      // Leaving the row forgets the walk: the next Tab in lands on the sorted column.
+                      onBlur={(e) => {
+                        const to = e.relatedTarget as Element | null
+                        if (!to?.closest('[data-head-door], [data-door-content]')) setRoving(null)
+                      }}
+                      onKeyDown={walkHeads}
+                      closeKey={sortKey}
+                      boundary={scroller?.current ?? null}
+                      aria-label={`${info.label}: ways onward`}
+                      className={cn(
+                        // Over the head's own right padding (8 px): it takes no width and moves nothing.
+                        'absolute top-1/2 right-0 inline-flex h-4 w-2 -translate-y-1/2 items-center justify-center rounded-[3px] text-fg-3 no-underline opacity-0 group-hover/head:opacity-100 hover:text-fg focus-visible:opacity-100'
+                      )}
+                    >
+                      <ChevronDown className="size-2" aria-hidden="true" />
+                    </MetricDoor>
+                  )}
+                </th>
+              )
+              return info ? (
+                <MetricHover key={id} info={info} missing={missing}>
+                  {head}
+                </MetricHover>
+              ) : (
+                head
+              )
+            })}
+            <th className="sticky top-6 z-[2] w-full border-b border-fg-3 bg-panel" />
+          </tr>
+        </thead>
+        {/* The sticky head is 53 px (rows of 24 and 28, and the rule under them). A row's controls keep
           that much `scroll-margin-top`, so a row the browser scrolls to (Tab, a peek's Space) stops
           below the head, not under it. On the rows, not the scroller's padding: the head's own buttons
           are then never scrolled to, and Tab onto them leaves the board where it is. */}
-      <tbody ref={body} {...virtual.focusProps} className="[&_button]:scroll-mt-[53px]">
-        {virtual.rows.map(({ index: i, gap }) => {
-          const r = rows[i]
-          // The row's NQ: below the sorted metric's own minimum where it has the NBA's, else the tab's.
-          const ok = rowQualifies(r, tab, board.sort.by, own)
-          const tabOk = qualifies(r, tab)
-          const isSel = r.id === selected
-          const row = (
-            <tr
-              key={r.id}
-              data-index={i}
-              aria-rowindex={i + 3}
-              ref={virtual.measure}
-              aria-selected={isSel}
-              {...onPress(() => onSelect(r.id))}
-              className={cn(
-                'group/fav cursor-default',
-                isSel ? 'bg-sel' : 'bg-panel hover:bg-hover'
-              )}
-            >
-              <td
+        <tbody ref={body} {...virtual.focusProps} className="[&_button]:scroll-mt-[53px]">
+          {virtual.rows.map(({ index: i, gap }) => {
+            const r = rows[i]
+            // The row's NQ: below the sorted metric's own minimum where it has the NBA's, else the tab's.
+            const ok = rowQualifies(r, tab, board.sort.by, own)
+            const tabOk = qualifies(r, tab)
+            const isSel = r.id === selected
+            const row = (
+              <tr
+                key={r.id}
+                data-index={i}
+                aria-rowindex={i + 3}
+                ref={virtual.measure}
+                aria-selected={isSel}
+                {...onPress(() => onSelect(r.id))}
                 className={cn(
-                  'sticky left-0 z-[1] h-[30px] border-b border-line-2 bg-inherit p-0 align-middle',
-                  // The gold edge on the first cell: a row cannot carry a shadow (T1601.2).
-                  favouriteEdge(favourites.isFavourite(board.entity, r.id))
+                  'group/fav cursor-default',
+                  isSel ? 'bg-sel' : 'bg-panel hover:bg-hover'
                 )}
               >
-                <div
+                <td
                   className={cn(
-                    'grid items-center gap-x-2 pr-2.5 pl-3',
-                    player
-                      ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
-                      : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
+                    'sticky left-0 z-[1] h-[30px] border-b border-line-2 bg-inherit p-0 align-middle',
+                    // The gold edge on the first cell: a row cannot carry a shadow (T1601.2).
+                    favouriteEdge(favourites.isFavourite(board.entity, r.id))
                   )}
                 >
-                  <span className="font-mono text-[12px] leading-none text-fg-3">
-                    {ranks ? (ranks[i] ?? '—') : i + 1}
-                  </span>
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    {/* Before the name, its room kept while hidden: no column moves (D49). */}
-                    <FavouriteStar kind={board.entity} id={r.id} name={r.name} reveal />
-                    {league &&
-                      (player ? (
-                        <RowLogo
-                          league={league}
-                          team={r.team ? teams?.get(r.team) : undefined}
-                          name={r.team ?? ''}
-                          code={r.team}
-                        />
-                      ) : (
-                        <RowLogo league={league} teamId={r.id} name={r.name} code={r.team} />
-                      ))}
-                    {onOpen ? (
-                      <button
-                        type="button"
-                        title={`Open ${r.name}’s dashboard`}
-                        {...nameLink(r.id, () => onOpen(r.id))}
-                        className="cursor-pointer truncate text-left text-[13px] leading-[1.1] font-medium hover:text-cobalt"
-                      >
-                        {r.name}
-                      </button>
-                    ) : (
-                      <span
-                        title={r.name}
-                        className="truncate text-[13px] leading-[1.1] font-medium"
-                      >
-                        {r.name}
-                      </span>
+                  <div
+                    className={cn(
+                      'grid items-center gap-x-2 pr-2.5 pl-3',
+                      player
+                        ? 'w-[320px] grid-cols-[34px_minmax(0,1fr)_42px_28px]'
+                        : 'w-[260px] grid-cols-[34px_minmax(0,1fr)]'
                     )}
-                    {/* The row's pick for Compare (T1916), after the name, out of the Tab order. */}
-                    <PickButton entity={board.entity} id={r.id} name={r.name} className="ml-auto" />
-                    {!ok && (
-                      <span
-                        title={r.noLine ? 'No games played in range' : BELOW_SAMPLE}
-                        className="shrink-0 font-mono text-[10px] leading-none font-medium text-fg-3"
-                      >
-                        NQ
+                  >
+                    <span className="font-mono text-[12px] leading-none text-fg-3">
+                      {ranks ? (ranks[i] ?? '—') : i + 1}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {/* Before the name, its room kept while hidden: no column moves (D49). */}
+                      <FavouriteStar kind={board.entity} id={r.id} name={r.name} reveal />
+                      {league &&
+                        (player ? (
+                          <RowLogo
+                            league={league}
+                            team={r.team ? teams?.get(r.team) : undefined}
+                            name={r.team ?? ''}
+                            code={r.team}
+                          />
+                        ) : (
+                          <RowLogo league={league} teamId={r.id} name={r.name} code={r.team} />
+                        ))}
+                      {onOpen ? (
+                        <button
+                          type="button"
+                          title={`Open ${r.name}’s dashboard`}
+                          {...nameLink(r.id, () => onOpen(r.id))}
+                          className="cursor-pointer truncate text-left text-[13px] leading-[1.1] font-medium hover:text-cobalt"
+                        >
+                          {r.name}
+                        </button>
+                      ) : (
+                        <span
+                          title={r.name}
+                          className="truncate text-[13px] leading-[1.1] font-medium"
+                        >
+                          {r.name}
+                        </span>
+                      )}
+                      {/* The row's pick for Compare (T1916), after the name, out of the Tab order. */}
+                      <PickButton
+                        entity={board.entity}
+                        id={r.id}
+                        name={r.name}
+                        className="ml-auto"
+                      />
+                      {!ok && (
+                        <span
+                          title={r.noLine ? 'No games played in range' : BELOW_SAMPLE}
+                          className="shrink-0 font-mono text-[10px] leading-none font-medium text-fg-3"
+                        >
+                          NQ
+                        </span>
+                      )}
+                    </div>
+                    {player && (
+                      <span className="font-mono text-[12px] leading-none text-fg-2">{r.team}</span>
+                    )}
+                    {player && (
+                      <span className="font-mono text-[11.5px] leading-none font-semibold text-fg-2">
+                        {r.position}
                       </span>
                     )}
                   </div>
-                  {player && (
-                    <span className="font-mono text-[12px] leading-none text-fg-2">{r.team}</span>
-                  )}
-                  {player && (
-                    <span className="font-mono text-[11.5px] leading-none font-semibold text-fg-2">
-                      {r.position}
-                    </span>
-                  )}
-                </div>
-              </td>
-              <td className="border-b border-line-2 px-2 text-right font-mono text-[12.5px] leading-[30px] text-fg-2">
-                {r.games}
-              </td>
-              {board.columns.map((id) => {
-                const v = r.values[id]
-                const info = byId.get(id)
-                if (!v || !info) {
+                </td>
+                <td className="border-b border-line-2 px-2 text-right font-mono text-[12.5px] leading-[30px] text-fg-2">
+                  {r.games}
+                </td>
+                {board.columns.map((id) => {
+                  const v = r.values[id]
+                  const info = byId.get(id)
+                  if (!v || !info) {
+                    return (
+                      <td key={id} className="border-b border-line-2 px-2 text-right text-fg-3">
+                        —
+                      </td>
+                    )
+                  }
+                  const shrunk = shrunkCol.has(id)
+                  const cellOk = own.has(id) ? v.qualified : tabOk
+                  const ranked = shrunk || (cellOk && v.qualified)
+                  // A metric with no percentile by design is not shaded (`MetricDef.unranked`).
+                  const heat = ranked && !info.unranked ? heatOf(v.percentile, info.direction) : 'n'
+                  const reason = resultCol.get(id)?.reason
+                  const raw = shrunk ? rawLine(v, info) : null
+                  const z = board.zScores === true
+                  const title = [
+                    reason ?? cellTitle(v, info, player ? r.position : null),
+                    ...(z && v.value !== null && !reason
+                      ? [
+                          zTitle(v.z, amongWords(player ? r.position : null, 'teams'), (x) =>
+                            fmtStat(x, info, board.mode)
+                          )
+                        ]
+                      : [])
+                  ].join('\n')
                   return (
-                    <td key={id} className="border-b border-line-2 px-2 text-right text-fg-3">
-                      —
+                    <td
+                      key={id}
+                      title={raw ? `${raw}\n${title}` : title}
+                      className="border-b border-line-2 p-0 text-right align-middle font-mono text-[12.5px] leading-[30px] whitespace-nowrap"
+                    >
+                      <div
+                        className={cn(
+                          'px-2',
+                          HEAT[heat],
+                          ((!cellOk && !shrunk) || v.value === null) && 'text-fg-3'
+                        )}
+                      >
+                        {z ? fmtZ(v.z?.score) : fmtStat(v.value, info, board.mode)}
+                      </div>
                     </td>
                   )
-                }
-                const shrunk = shrunkCol.has(id)
-                const cellOk = own.has(id) ? v.qualified : tabOk
-                const ranked = shrunk || (cellOk && v.qualified)
-                // A metric with no percentile by design is not shaded (`MetricDef.unranked`).
-                const heat = ranked && !info.unranked ? heatOf(v.percentile, info.direction) : 'n'
-                const reason = resultCol.get(id)?.reason
-                const raw = shrunk ? rawLine(v, info) : null
-                const z = board.zScores === true
-                const title = [
-                  reason ?? cellTitle(v, info, player ? r.position : null),
-                  ...(z && v.value !== null && !reason
-                    ? [
-                        zTitle(v.z, amongWords(player ? r.position : null, 'teams'), (x) =>
-                          fmtStat(x, info, board.mode)
-                        )
-                      ]
-                    : [])
-                ].join('\n')
-                return (
-                  <td
-                    key={id}
-                    title={raw ? `${raw}\n${title}` : title}
-                    className="border-b border-line-2 p-0 text-right align-middle font-mono text-[12.5px] leading-[30px] whitespace-nowrap"
-                  >
-                    <div
-                      className={cn(
-                        'px-2',
-                        HEAT[heat],
-                        ((!cellOk && !shrunk) || v.value === null) && 'text-fg-3'
-                      )}
-                    >
-                      {z ? fmtZ(v.z?.score) : fmtStat(v.value, info, board.mode)}
-                    </div>
-                  </td>
-                )
-              })}
-              <td className="border-b border-line-2" />
-            </tr>
-          )
-          // One shape whether or not a spacer goes before it, so the row is never mounted again (and a
-          // focused row keeps the focus) when the rows skipped before it change.
-          return (
-            <Fragment key={r.id}>
-              {gap > 0 && <Spacer px={gap} />}
-              {row}
-            </Fragment>
-          )
-        })}
-        {virtual.after > 0 && <Spacer px={virtual.after} />}
-      </tbody>
-    </table>
+                })}
+                <td className="border-b border-line-2" />
+              </tr>
+            )
+            // One shape whether or not a spacer goes before it, so the row is never mounted again (and a
+            // focused row keeps the focus) when the rows skipped before it change.
+            return (
+              <Fragment key={r.id}>
+                {gap > 0 && <Spacer px={gap} />}
+                {row}
+              </Fragment>
+            )
+          })}
+          {virtual.after > 0 && <Spacer px={virtual.after} />}
+        </tbody>
+      </table>
+    </DoorProvider>
   )
 }
 

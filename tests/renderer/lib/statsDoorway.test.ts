@@ -26,6 +26,13 @@ describe('a statistic’s doors (T1910, card 5)', () => {
     expect(doorsFor(TS, null).map((d) => d.key)).toEqual(['L', 'C', 'G'])
   })
 
+  it('say on a board’s own head that the board door sorts it', () => {
+    expect(doorsFor(TS, null, 'Sort this board by')[0]).toEqual({
+      key: 'L',
+      label: 'Sort this board by TS%'
+    })
+  })
+
   it('open only the Glossary for a statistic the league lacks', () => {
     const lacking = { ...TS, unavailable: 'Not recorded for the WNBA.' }
     expect(doorsFor(lacking, jokic)).toEqual([{ key: 'G', label: 'In the Glossary' }])
