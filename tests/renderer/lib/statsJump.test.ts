@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ASK_ROWS,
   askFirst,
+  askOnHome,
   findMetrics,
   findPlayers,
   findScreens,
@@ -10,11 +11,14 @@ import {
   jumpRows,
   looksLikeQuestion,
   matchQuestion,
+  metricOf,
   questionsFor,
   stem,
   wordsOf
 } from '@/lib/stats/jump'
+import { BOARDS } from '@/lib/stats/boards'
 import { playerIndex } from '@/lib/stats/playerSearch'
+import { QUESTIONS } from '@shared/stats/catalogue/questions'
 import { LEAGUES } from '@shared/leagues'
 import { CATALOGUE, metricIn } from '@shared/stats/catalogue'
 import type { MetricInfo, StatsIndexedPlayer, StatsTeam } from '@shared/stats/types'
@@ -120,6 +124,35 @@ describe('the questions offered before anything is asked', () => {
     }
   })
 })
+
+describe('the home’s question chips', () => {
+  const boards = BOARDS.map((b) => b.metric)
+  it.each(['nba', 'wnba', 'ncaam', 'ncaaw'] as const)(
+    'in the %s ask about no statistic a home board shows, at most six',
+    (league) => {
+      const c = CATALOGUE.map((d) => metricIn(d, LEAGUES[league]) as unknown as MetricInfo)
+      const asked = askOnHome(byId(c), boards)
+      expect(asked.length).toBeGreaterThan(0)
+      expect(asked.length).toBeLessThanOrEqual(ASK_ROWS)
+      for (const q of asked) expect(boards).not.toContain(metricOfIn(q, c))
+      // In the list's order, and every question left out is one a board answers.
+      const all = questionsFor(byId(c))
+      const skipped = all
+        .slice(0, all.indexOf(asked[asked.length - 1]))
+        .filter((q) => !asked.includes(q))
+      for (const q of skipped) expect(boards).toContain(metricOfIn(q, c))
+    }
+  )
+
+  it('give way when a board is added for the same statistic', () => {
+    const first = askOnHome(byId(NBA), boards)[0]
+    const more = askOnHome(byId(NBA), [...boards, metricOfIn(first, NBA)])
+    expect(more).not.toContain(first)
+  })
+})
+
+const metricOfIn = (q: (typeof QUESTIONS)[number], c: MetricInfo[]): string =>
+  metricOf(q, byId(c))?.id ?? ''
 
 describe('names, statistics and screens', () => {
   const index = playerIndex(INDEX)

@@ -11,7 +11,7 @@ import type { FavouriteKind } from '@shared/favourites'
 import { ScopeBar } from '@/components/stats/ScopeBar'
 import { MetricHover } from '@/components/stats/MetricCard'
 import { MetricDoor } from '@/components/stats/Doorway'
-import { askFirst } from '@/lib/stats/jump'
+import { askOnHome } from '@/lib/stats/jump'
 import {
   BOARD_ROWS,
   BOARDS,
@@ -225,7 +225,8 @@ function Board({
               statistic's doorway on a click or Enter (T1910). */}
           {info ? (
             <MetricHover info={info}>
-              <MetricDoor info={info} subject={null}>
+              {/* Drawn as the title was: only the pointer and the focus ring are added. */}
+              <MetricDoor info={info} subject={null} className="no-underline">
                 {board.title}
               </MetricDoor>
             </MetricHover>
@@ -285,9 +286,9 @@ function Board({
 }
 
 /**
- * The questions the league can be asked, as chips (T1910): the very ones the empty jump box offers. A
- * chip opens the box with the question asked, answered there with the board's own first five, the
- * board one Enter away.
+ * Questions as chips (T1910): those the league can be asked about a statistic none of the home's boards
+ * shows (`askOnHome`). A chip opens the jump box with the question asked, answered there with the
+ * board's own first five at the league's default scope, the board one Enter away.
  */
 function HomeQuestions({
   byId,
@@ -296,7 +297,10 @@ function HomeQuestions({
   byId: ReadonlyMap<string, MetricInfo>
   onAsk?: (text: string) => void
 }): React.JSX.Element | null {
-  const asked = askFirst(byId)
+  const asked = askOnHome(
+    byId,
+    BOARDS.map((b) => b.metric)
+  )
   if (!onAsk || asked.length === 0) return null
   return (
     <nav

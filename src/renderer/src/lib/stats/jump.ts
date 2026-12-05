@@ -507,3 +507,19 @@ export const jumpRows = (found: JumpFound): Hit[] => [
 export const isJumpKey = (
   e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>
 ): boolean => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k'
+
+/**
+ * The questions the league home asks as chips (the manager's ruling on T1910): the first of the written
+ * list the league can be asked whose statistic is not one of the home's boards, so a chip leads
+ * somewhere the home does not already show. Fewer than six where the league has fewer; a board added
+ * later drops its chip.
+ */
+export function askOnHome(
+  byId: ReadonlyMap<string, MetricInfo>,
+  boards: readonly string[]
+): Question[] {
+  const shown = new Set(boards)
+  return questionsFor(byId)
+    .filter((q) => !shown.has(metricOf(q, byId)?.id ?? ''))
+    .slice(0, ASK_ROWS)
+}

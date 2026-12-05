@@ -63,7 +63,9 @@ export function MetricDoor({
           aria-haspopup="dialog"
           title={undefined}
           className={cn(
-            'cursor-pointer text-left underline decoration-line underline-offset-[3px] outline-none hover:decoration-current focus-visible:rounded-[3px] focus-visible:shadow-[0_0_0_2px_var(--cobalt)]',
+            // The name keeps the look of the text it stands in: a button resets the case (Tailwind's
+            // base), and a league style's display face sets its own (D58).
+            'cursor-pointer text-left [text-transform:inherit] underline decoration-line underline-offset-[3px] outline-none hover:decoration-current focus-visible:rounded-[3px] focus-visible:shadow-[0_0_0_2px_var(--cobalt)]',
             className
           )}
         >
