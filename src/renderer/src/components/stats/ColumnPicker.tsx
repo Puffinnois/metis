@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Popover } from 'radix-ui'
 import { Columns3 } from 'lucide-react'
 import { StatsButton, StatsSelect } from '@/components/stats/controls'
@@ -64,6 +64,7 @@ export function ColumnPicker({
   // At the limit the tab's qualifier can still come in as the 40th: the place kept is its own.
   const lockedOut = (id: string): boolean =>
     id === tab.qualifier ? columns.length >= MAX_COLUMNS : full
+  const whyId = useId()
   const why = full
     ? limitWords(tab, columns, (id) => catalogue.find((m) => m.id === id)?.label)
     : null
@@ -138,6 +139,8 @@ export function ColumnPicker({
                         type="checkbox"
                         checked={on}
                         disabled={locked}
+                        // A box locked by the limit points at the line that says why.
+                        aria-describedby={!on && why && lockedOut(m.id) ? whyId : undefined}
                         onChange={() => toggle(m.id)}
                         className="accent-[var(--cobalt)]"
                       />
@@ -158,7 +161,7 @@ export function ColumnPicker({
           <div className="border-t border-line-2 px-3 py-2 text-[11.5px] text-fg-3">
             {columns.length} of {limit} columns · new ones go at the end
             {why && (
-              <div className="mt-0.5 text-fg-2" data-column-limit="">
+              <div id={whyId} className="mt-0.5 text-fg-2" data-column-limit="">
                 {why}
               </div>
             )}

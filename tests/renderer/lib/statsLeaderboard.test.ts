@@ -5,6 +5,9 @@ import {
   columnGroups,
   columnLimit,
   columnsLeftOut,
+  boardOnScreen,
+  knownBoard,
+  nextBoard,
   csvFileName,
   defaultBoard,
   engineSort,
@@ -33,6 +36,7 @@ import {
   TEAM_TABS
 } from '@/lib/stats/leaderboard'
 import type { StatsScope } from '@/lib/stats/scope'
+import { sameBoard } from '@/lib/stats/boardLine'
 import type { LeaderboardBoard, MetricValue, StatsResult, StatsRow } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
@@ -369,8 +373,10 @@ describe('a board’s column limit', () => {
     const saved = board({ columns: forty, sort: { by: forty[39], dir: 'desc' } })
     const read = normalizeBoard(saved, BY_ID)
     expect(read.columns).toEqual(forty.slice(0, 39))
-    // Its sort was on the column left out: the engine's, as for any column gone.
-    expect(read.columns).toContain(read.sort.by)
+    // Its sort was on the column left out: the engine's, as for any column gone, the tab's own sort
+    // (Points) when the board holds it, else its first column, best first.
+    const by = forty.slice(0, 39).includes(players.sort) ? players.sort : forty[0]
+    expect(read.sort).toEqual({ by, dir: bestFirst(BY_ID.get(by)) })
     expect(columnsLeftOut(saved, BY_ID)).toEqual([forty[39]])
     expect(leftOutWords([forty[39]], players, labelOf)).toBe(
       `${labelOf(forty[39])} left out: the 40th place is kept for Minutes, which decides who qualifies.`
@@ -382,6 +388,62 @@ describe('a board’s column limit', () => {
     expect(leftOutWords([], players, labelOf)).toBeNull()
     const withMin = board({ columns: ['min', ...forty.slice(0, 39)] })
     expect(normalizeBoard(withMin, BY_ID)).toBe(withMin)
+  })
+
+  it('decides the limit on the first 40, so a Minutes past them is never asked for as a 41st', () => {
+    const saved = board({ columns: [...forty, 'min'] })
+    const read = normalizeBoard(saved, BY_ID)
+    expect(read.columns).toEqual(forty.slice(0, 39))
+    expect(leaderboardQuery(saved, SCOPE, BY_ID).metrics).toHaveLength(40)
+    expect(columnsLeftOut(saved, BY_ID)).toEqual([forty[39], 'min'])
+    // Minutes within the first 40 counts: 40 columns, Minutes among them.
+    const early = board({ columns: ['min', ...forty] })
+    expect(normalizeBoard(early, BY_ID).columns).toEqual(['min', ...forty.slice(0, 39)])
+    expect(leaderboardQuery(early, SCOPE, BY_ID).metrics).toHaveLength(40)
+  })
+
+  it('names several columns left out in one line', () => {
+    const [a, b, c] = forty
+    expect(leftOutWords([a, b], players, labelOf)).toBe(
+      `${labelOf(a)} and ${labelOf(b)} left out: the 40th place is kept for Minutes, which decides who qualifies.`
+    )
+    expect(leftOutWords([a, b, c], players, labelOf)).toBe(
+      `${labelOf(a)}, ${labelOf(b)} and ${labelOf(c)} left out: the 40th place is kept for Minutes, which decides who qualifies.`
+    )
+  })
+
+  it('keeps the board as held whole, and shows it within its limit, naming what is left out', () => {
+    const saved = board({ columns: forty, sort: { by: forty[1], dir: 'desc' } })
+    // Read as a view or a kept place is read: unknown ids dropped, nothing trimmed.
+    const held = knownBoard({ ...saved, columns: ['gone', ...forty] }, BY_ID)
+    expect(held.columns).toEqual(forty)
+    const opened = boardOnScreen(held, BY_ID)
+    expect(opened.board.columns).toEqual(forty.slice(0, 39))
+    expect(opened.leftOut).toEqual([forty[39]])
+    // The saved view reads the same way, so the board opened from it is not "Edited".
+    expect(sameBoard(opened.board, normalizeBoard(saved, BY_ID))).toBe(true)
+
+    // A sort, the mode or a position keeps the board as held: still named.
+    let now = held
+    for (const patch of [
+      { sort: { by: forty[2], dir: 'asc' as const } },
+      { mode: 'raw' as const },
+      { tab: 'G' }
+    ]) {
+      now = nextBoard(now, boardOnScreen(now, BY_ID).board, patch)
+      expect(boardOnScreen(now, BY_ID).leftOut, JSON.stringify(patch)).toEqual([forty[39]])
+    }
+    const beforeColumns = now
+    // A change of the columns starts from the board as shown: nothing is left out any more.
+    const shown = boardOnScreen(now, BY_ID).board
+    now = nextBoard(now, shown, { columns: shown.columns.slice(0, 38) })
+    expect(boardOnScreen(now, BY_ID).leftOut).toEqual([])
+    // Ctrl+Z puts back the board as held, the step `update` keeps: named again.
+    expect(boardOnScreen(beforeColumns, BY_ID).leftOut).toEqual([forty[39]])
+    // Revert puts back the view as stored (`knownBoard`): named again, though another array.
+    const reverted = nextBoard(now, boardOnScreen(now, BY_ID).board, knownBoard(saved, BY_ID))
+    expect(boardOnScreen(reverted, BY_ID).leftOut).toEqual([forty[39]])
+    expect(sameBoard(boardOnScreen(reverted, BY_ID).board, normalizeBoard(saved, BY_ID))).toBe(true)
   })
 
   it('leaves a team board of 40 whole', () => {

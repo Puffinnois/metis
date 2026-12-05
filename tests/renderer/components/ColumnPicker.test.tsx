@@ -43,7 +43,12 @@ describe('the column picker’s limit', () => {
       'The 40th place is kept for Minutes, which decides who qualifies.'
     )
     const other = CATALOGUE.find((m) => m.id === ids(players)[45])!
-    expect(boxes(other.label).every((b) => b.disabled)).toBe(true)
+    const locked = boxes(other.label)
+    expect(locked.length).toBeGreaterThan(0)
+    expect(locked.every((b) => b.disabled)).toBe(true)
+    // A box locked by the limit points at the line that says why.
+    const why = document.querySelector('[data-column-limit]')!.id
+    expect(locked.every((b) => b.getAttribute('aria-describedby') === why)).toBe(true)
     const minutes = boxes('Minutes')
     expect(minutes.length).toBeGreaterThan(0)
     expect(minutes.every((b) => !b.disabled)).toBe(true)
@@ -63,8 +68,23 @@ describe('the column picker’s limit', () => {
   })
 
   it('stops a team board at 40, with no place kept and no line', () => {
-    open(team, ids(team).slice(0, 39))
+    const onChange = open(team, ids(team).slice(0, 39))
     expect(screen.getByText(/39 of 40 columns/)).toBeTruthy()
+    expect(document.querySelector('[data-column-limit]')).toBeNull()
+    const fortieth = CATALOGUE.find((m) => m.id === ids(team)[39])!
+    const open40 = boxes(fortieth.label)
+    expect(open40.length).toBeGreaterThan(0)
+    expect(open40.every((b) => !b.disabled)).toBe(true)
+    fireEvent.click(open40[0])
+    expect(onChange).toHaveBeenCalledWith(ids(team).slice(0, 40))
+    cleanup()
+    // At 40 the rest are locked, and no line is drawn: a team board keeps no place.
+    open(team, ids(team).slice(0, 40))
+    expect(screen.getByText(/40 of 40 columns/)).toBeTruthy()
+    const forty1 = CATALOGUE.find((m) => m.id === ids(team)[45])!
+    const rest = boxes(forty1.label)
+    expect(rest.length).toBeGreaterThan(0)
+    expect(rest.every((b) => b.disabled && !b.hasAttribute('aria-describedby'))).toBe(true)
     expect(document.querySelector('[data-column-limit]')).toBeNull()
   })
 })

@@ -32,8 +32,7 @@ import type { GamesState } from '@/lib/stats/games'
 import {
   bestFirst,
   defaultBoard,
-  normalizeBoard,
-  columnsLeftOut,
+  knownBoard,
   tabOf,
   type LeaderboardOpen
 } from '@/lib/stats/leaderboard'
@@ -713,15 +712,7 @@ export function StatsApp({
   const [boardRead, setBoardRead] = useState(() => restoredPlace?.board == null)
   if (!boardRead && data.byId.size > 0) {
     setBoardRead(true)
-    setOpen((o) =>
-      o
-        ? {
-            ...o,
-            board: normalizeBoard(o.board, data.byId),
-            leftOut: columnsLeftOut(o.board, data.byId)
-          }
-        : o
-    )
+    setOpen((o) => (o ? { ...o, board: knownBoard(o.board, data.byId) } : o))
   }
 
   useNoteScreen(screen)
@@ -758,8 +749,7 @@ export function StatsApp({
   }
   const openView = (v: StatsView): void => {
     setOpen((o) => ({
-      board: normalizeBoard(v.board, data.byId),
-      leftOut: columnsLeftOut(v.board, data.byId),
+      board: knownBoard(v.board, data.byId),
       selected: null,
       nonce: (o?.nonce ?? 0) + 1,
       view: viewRef(v)

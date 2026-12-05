@@ -10,7 +10,7 @@ import {
   teamSide,
   viewOf
 } from '@/lib/stats/categoryViews'
-import { MAX_COLUMNS, tabOf } from '@/lib/stats/leaderboard'
+import { columnLimit, tabOf } from '@/lib/stats/leaderboard'
 import { LEAGUE_IDS, LEAGUES, type League } from '@shared/leagues'
 import { CATALOGUE, metricIn } from '@shared/stats/catalogue'
 import { sampleLabel } from '@shared/stats/samples'
@@ -287,7 +287,7 @@ describe("a board's category tabs (D52)", () => {
     expect(viewOf(views, 'no such view')?.key).toBe(viewOf(views, undefined)?.key)
   })
 
-  it.each(LEAGUE_IDS)('keeps every view to 40 metrics or fewer in the %s', (id) => {
+  it.each(LEAGUE_IDS)('keeps every view within a board’s limit in the %s', (id) => {
     const catalogue = catalogueInfo(LEAGUES[id])
     const tabs = [players, tabOf('player', 'G'), team, opponents]
     let views = 0
@@ -296,7 +296,10 @@ describe("a board's category tabs (D52)", () => {
         for (const v of categoryViews(catalogue, tab, c.id))
           for (const shown of v.children ?? [v]) {
             views++
-            expect(shown.metrics.length, `${tab.id} ${shown.key}`).toBeLessThanOrEqual(MAX_COLUMNS)
+            // 39 on a player board without Minutes: its query adds Minutes (`columnLimit`).
+            expect(shown.metrics.length, `${tab.id} ${shown.key}`).toBeLessThanOrEqual(
+              columnLimit(tab, shown.metrics)
+            )
             expect(shown.metrics.length, `${tab.id} ${shown.key}`).toBeGreaterThan(0)
           }
     expect(views).toBeGreaterThan(20)
