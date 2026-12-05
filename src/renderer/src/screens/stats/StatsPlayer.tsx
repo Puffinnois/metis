@@ -489,7 +489,12 @@ export function StatsPlayer({
             {played && (
               <GlanceStrip
                 title="At a glance"
-                note={`Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`}
+                // Their own row ranks nowhere: no bar or rank to explain.
+                note={
+                  own.outside
+                    ? undefined
+                    : `Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`
+                }
                 lines={glance ? glanceLines(glance.lines) : null}
                 error={overview.error}
               />
@@ -565,7 +570,12 @@ export function StatsPlayer({
                 notes={overview.result?.notes ?? []}
                 rankings={
                   glance
-                    ? { ...glance, note: `Among ${count(pool)} qualified ${amongWords(position)}` }
+                    ? own.outside
+                      ? glance
+                      : {
+                          ...glance,
+                          note: `Among ${count(pool)} qualified ${amongWords(position)}`
+                        }
                     : null
                 }
               />
@@ -1310,7 +1320,11 @@ function LinesTab({
       <StatSections sections={views} />
       <Notes
         notes={[
-          `Percentiles and ranks among ${count(poolSize(ranked, position))} qualified ${amongWords(position)}.`,
+          ...(outside
+            ? []
+            : [
+                `Percentiles and ranks among ${count(poolSize(ranked, position))} qualified ${amongWords(position)}.`
+              ]),
           ...unsaid(
             result.notes,
             views.flatMap((v) => v.lines)

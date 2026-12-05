@@ -994,7 +994,7 @@ export function splitNotes(results: ReadonlyMap<string, StatsResult>, scope: Sta
  * a position than the 1,000 with the most minutes the rankings read (`positionQuery`). Said by the
  * page, once per group, and by the peek.
  */
-export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read`
+export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read.`
 
 /**
  * One player's own figures for the metrics of a pool read, unranked: a rank among a read of one row

@@ -141,7 +141,8 @@ function SectionBody({
       <StatSections sections={views.map((v) => ({ ...v, title: '' }))} />
       <Notes
         notes={[
-          note(result),
+          // The subject's own row, read alone, is ranked among no one: who the ranks are among is moot.
+          ...(outside ? [] : [note(result)]),
           ...unsaid(
             result.notes,
             views.flatMap((v) => v.lines)

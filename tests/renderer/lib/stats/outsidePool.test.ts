@@ -60,7 +60,7 @@ const line = (metric: string, over: Partial<StatLine> = {}): StatLine => ({
 describe('a player outside the pool the rankings read', () => {
   it('says why in one wording, shared with the peek', () => {
     expect(OUTSIDE_POOL).toBe(
-      'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
+      'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read.'
     )
   })
 

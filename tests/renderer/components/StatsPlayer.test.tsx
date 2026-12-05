@@ -977,6 +977,9 @@ describe('a college player outside the pool the rankings read', () => {
     // Each line keeps the reason for the pointer and the screen reader, with no bar.
     const pts = document.querySelector('[data-glance] [data-metric="pts"]') as HTMLElement
     expect(pts.querySelector('.sr-only')?.textContent).toBe(OUTSIDE_POOL)
+    // No bar and no rank: no caption saying what they are among.
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
+    expect(screen.queryByText(/^Among .* qualified/)).toBeNull()
 
     // 1994-95: inside the pool, ranked, and nothing more is read for them.
     fireEvent.change(screen.getByRole('combobox', { name: 'Season' }), {
@@ -989,6 +992,7 @@ describe('a college player outside the pool the rankings read', () => {
       expect(document.querySelectorAll('[data-glance] [data-metric]').length).toBeGreaterThan(0)
     )
     expect(ownReads(1995)).toHaveLength(0)
+    expect(screen.getByText(/^Bar: percentile among/)).toBeTruthy()
     expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
 
     // Back to 2025-26: outside again, their own read kept, so straight to their figures.
@@ -1010,5 +1014,6 @@ describe('a college player outside the pool the rankings read', () => {
         )
       ).toBe(true)
     )
+    expect(screen.queryByText(/^Percentiles and ranks among/)).toBeNull()
   })
 })
