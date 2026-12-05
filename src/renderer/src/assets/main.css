@@ -1245,13 +1245,14 @@ html[data-dev-capture] [data-dev-overlay] {
   transform-origin: left center;
   animation: m-grow var(--motion-slow) var(--motion-ease-out) var(--m-delay, 0ms) both;
 }
-/* The chart draws once: a cover of the chart's own ground slides off it, left to right. Reduced: the
-   cover fades, base. Off: drawn whole (no cover). */
+/* The chart draws once: a cover of the chart's own ground slides off it, left to right. Both charts
+   (Trends, Chart) sit in a bg-panel box under every theme, intensity and league style, so the cover
+   is the panel. Reduced: the cover fades, base. Off: drawn whole (no cover). */
 .m-reveal {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  background: var(--m-ground, var(--panel));
+  background: var(--panel);
   animation: m-reveal var(--motion-chart) var(--motion-ease-out) var(--m-delay, 0ms) both;
 }
 /* Rolling figures: each character rises into place, 30 ms apart. Reduced: the figure fades in, fast.

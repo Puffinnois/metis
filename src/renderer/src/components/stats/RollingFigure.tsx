@@ -43,7 +43,8 @@ export function RollingFigure({
   return (
     <>
       <span className="sr-only">{value}</span>
-      <span key={next.roll} aria-hidden="true" data-rolling="">
+      {/* Not selectable, so a copy made mid-roll gives the figure once, from the line above. */}
+      <span key={next.roll} aria-hidden="true" data-rolling="" className="select-none">
         {[...value].map((c, i) => (
           <span
             key={i}

@@ -433,6 +433,9 @@ J and K through the rail, four runs at Full and at Off, with every `animationsta
 - **Faults found by this check, fixed:**
   - K back to a player whose figure had rolled drew the same roll again.
   - Choosing Full in Settings played the animations of the page under the dialog once. A change of level now settles what is on screen.
+- **After the review, recorded on 2026-12-05 at Full:** Explore's Trends tab chosen by Enter started no animation and drew no chart cover; the Chart tab chosen by the pointer drew its cover once. A change of level to Reduced, then J, started nothing and left no motion class on the page. The star's pop class was gone 700 ms after the press. The tray, back from Compare with its pick, did not rise. Players opened from the nav by the pointer started each element's animation once (one visit, not two). A board scrolled 1,500 px after its opening started no picture fade.
+- **The chart cover's ground:** behind Trends' and Chart's charts the nearest painted box is the chart's own `bg-panel` under all 36 looks (Light, Grey, Dark × Subtle, Vivid, Immersive × league styles on and off), so the cover is `--panel`.
+- **A rolled figure copied:** the team page's record after a change of season, "61-21", copies once during its roll and after it.
 - **A sort by the keyboard:** the rail's sort select, moved by the arrow key, re-sorted the rail (Points to Rebounds) with no animation started. The full leaderboard's column heads take no keyboard focus, so a sort there is by the pointer only.
 
 ### The marks against the data

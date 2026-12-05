@@ -402,15 +402,15 @@ Motion follows Settings, Appearance, Motion: Full, Reduced or Off, and the syste
 
 - **The press:** a pressed control scales to `--press-scale` and back.
 - **Bars and charts:** they grow and draw once, on a page opened by the pointer or at launch. A row drawn later (a scroll, a sort, a filter, a new scope) is drawn at its width at once. A part drawn again while the first reveal runs (its first 800 ms) joins it where it has got to.
-- **Rolling figures:** a page's headline numbers only. Over 240 ms, 30 ms a character, only the final figure is drawn; a screen reader reads it once.
-- **The star** pops on a pointer press that adds a favourite.
-- **The Compare tray** rises 8 px over 160 ms when a pointer pick brings it in, by transform alone: it is opaque from its first frame, so its note reads at once. Reduced and Off: there at once.
-- **A picture** that loads after it is drawn fades in over `--motion-base` on a page opened by the pointer. On a page reached by a key, or where the image was already loaded when drawn, it replaces the monogram at once.
+- **Rolling figures:** a page's headline numbers only. Over 240 ms, 30 ms a character, only the final figure is drawn; a screen reader reads it once. The moving copy cannot be selected, and once the roll ends the figure is plain text again, so a copy gives it once.
+- **The star** pops on a pointer press that adds a favourite. The pop's class is taken off after it, so a later visit or change of level never plays it again.
+- **The Compare tray** rises 8 px over 160 ms when a pointer pick brings it in, by transform alone: it is opaque from its first frame, so its note reads at once. Not when it comes back with picks in it (back from Compare, or by a key). Reduced and Off: there at once.
+- **A picture** that loads after it is drawn fades in over `--motion-base`, only within the opening of a page opened by the pointer (the reveal's 800 ms). One arriving later (a row scrolled to, a tab opened), on a page reached by a key, or already loaded when drawn replaces the monogram at once.
 - **A row carried into its page:** a pointer press on a row or a name whose picture is on screen notes where the picture is.
   - A copy of it travels to the new page's picture over 240 ms, by transform alone, then hands over to the page's own picture once that has loaded (600 ms at most). The name settles in.
   - Where there was no picture, or the page draws "Loading…" first, the band settles in place.
-- **Reduced** keeps short fades: the carry is a 160 ms fade. **Off** draws everything at once. Changing the level settles what is already on screen, so the page under Settings does not play again.
-- **Marks:** a career high (◆) and a league lead (▲), written where the data establishes them ([nba-statistics.md, section 23](nba-statistics.md#23-marks)). A row is kept for them under the headline figures, so nothing moves when they arrive.
+- **Reduced** keeps short fades: the carry is a 160 ms fade. **Off** draws everything at once. Changing the level, in Settings or the system's setting, settles what is already on screen, so the page under Settings does not play again; the next page moves as the new level says. Each motion's class is taken off by a timer when it ends, so nothing stays half-played if the animation is cut.
+- **Marks:** a career high (◆) and a league lead (▲), written where the data establishes them ([nba-statistics.md, section 23](nba-statistics.md#23-marks)). A row is kept for them under the headline figures, so nothing moves when they arrive. On a favourite's home card the mark has its own line under the last game's, so it never cuts the game's figures.
 
 ## Speed
 
