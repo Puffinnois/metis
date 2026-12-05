@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
+import { ChevronDown } from 'lucide-react'
+import { MetricDoor } from '@/components/stats/Doorway'
 import { BELOW_SAMPLE } from '@/lib/stats/pageTheme'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
@@ -235,7 +237,7 @@ export function LeaderTable({
                 aria-sort={on ? (board.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                 {...onPress(() => onSort(id))}
                 className={cn(
-                  'sticky top-6 z-[2] h-7 cursor-pointer border-b border-fg-3 px-2 text-right align-middle font-mono text-[11px] leading-none whitespace-nowrap',
+                  'group/head sticky top-6 z-[2] h-7 cursor-pointer border-b border-fg-3 px-2 text-right align-middle font-mono text-[11px] leading-none whitespace-nowrap',
                   // The sorted head's tint is translucent: painted over the panel, so the rows scrolling
                   // under the sticky header do not show through it.
                   on
@@ -259,6 +261,19 @@ export function LeaderTable({
                   {info && <StabilityMark info={info} />}
                   {on && <span className="text-[8px]">{arrow(board.sort.dir)}</span>}
                 </span>
+                {/* The statistic's doorway (T1910): the head's press sorts, so the card opens from its
+                    own small control, shown on hover and on focus and reached by Tab. A press on it
+                    is its own, never a sort. */}
+                {info && (
+                  <MetricDoor
+                    info={info}
+                    subject={null}
+                    aria-label={`${info.label}: ways onward`}
+                    className="absolute top-1/2 right-0 inline-flex h-4 w-2.5 -translate-y-1/2 items-center justify-center rounded-[3px] text-fg-3 no-underline opacity-0 group-hover/head:opacity-100 hover:text-fg focus-visible:opacity-100"
+                  >
+                    <ChevronDown className="size-2.5" aria-hidden="true" />
+                  </MetricDoor>
+                )}
               </th>
             )
             return info ? (
