@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { OUTSIDE_POOL, OVERVIEW_SECTION, positionQuery, selfQuery } from '@/lib/stats/player'
+import {
+  NO_POSITION,
+  OUTSIDE_POOL,
+  OVERVIEW_SECTION,
+  positionQuery,
+  selfQuery
+} from '@/lib/stats/player'
 import {
   PLAYER_BARS,
   TEAM_BARS,
@@ -330,7 +336,7 @@ describe('playerPeek', () => {
     expect(v.note).toBe(fetchWords)
   })
 
-  it('gives no cause for a qualified player whose row has no position, the pool full or not', () => {
+  it('says no position on record for a qualified player whose row has none, the pool cut or not', () => {
     const line = result([row('far', null, 5, true, 60)])
     for (const p of [full, pool]) {
       const v = playerPeek({
@@ -341,7 +347,7 @@ describe('playerPeek', () => {
         byId: BY_ID,
         infoPosition: 'G'
       })
-      expect(v.note).toBe('Not ranked')
+      expect(v.note).toBe(NO_POSITION)
     }
   })
 

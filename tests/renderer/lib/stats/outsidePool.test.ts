@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   markOutside,
+  NO_POSITION,
+  outsideReason,
   OUTSIDE_POOL,
   outsideFetch,
   poolCut,
@@ -179,5 +181,21 @@ describe('a player outside the pool the rankings read', () => {
     expect(wouldRank(r, pooled(r), 'shr', 'F')).toBe(true)
     r.values.shr = { ...r.values.shr, sample: 0 }
     expect(wouldRank(r, pooled(r), 'shr', 'F')).toBe(false)
+  })
+
+  it('says why from their own row: no position on record, or a pool cut by its limit', () => {
+    expect(NO_POSITION).toBe('Not ranked here: no position on record for this season.')
+    const none = { ...row('far'), position: null }
+    expect(outsideReason(full(), none)).toBe(NO_POSITION)
+    expect(outsideReason(result([row('p1')]), none)).toBe(NO_POSITION)
+    expect(outsideReason(full(), row('far'))).toBe(OUTSIDE_POOL)
+    // Positioned and missing from a pool that was not cut: nothing established, nothing said.
+    expect(outsideReason(result([row('p1')]), row('far'))).toBeNull()
+    expect(outsideReason(full(), undefined)).toBeNull()
+    // Under its own sample on rebounds: the empty track stays.
+    const short = { ...row('far', { reb: false }), position: null }
+    const [v] = markOutside(views(), pooled(short), 'far', 'F', NO_POSITION)
+    expect(v.lines[0].missing).toBe(NO_POSITION)
+    expect(v.lines[1].missing).toBeNull()
   })
 })

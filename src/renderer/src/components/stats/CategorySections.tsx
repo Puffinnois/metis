@@ -18,7 +18,7 @@ const FRESH = { keepLast: false }
 export interface OwnRead {
   query: (metrics: string[]) => StatsQuery
   /** The section's lines marked from the pool with the subject's own row added. */
-  mark: (views: SectionView[], result: StatsResult) => SectionView[]
+  mark: (views: SectionView[], result: StatsResult, reason: string) => SectionView[]
 }
 
 /**
@@ -115,11 +115,11 @@ function SectionBody({
   const q = useMemo(() => query(section.metrics), [query, section.metrics])
   const { result: pool, error } = useStatsQuery(q, version, FRESH)
   const oq = useMemo(() => (own ? own.query(section.metrics) : null), [own, section.metrics])
-  const { result, outside, error: ownError } = useOwnRow(pool, oq, subject, version)
+  const { result, outside, reason, error: ownError } = useOwnRow(pool, oq, subject, version)
   if (!result) return <Loading error={error ?? ownError} />
   const valued = valuedCount(section, result, subject)
   const read = view(section, result)
-  const views = outside && own ? own.mark(read, result) : read
+  const views = outside && own && reason ? own.mark(read, result, reason) : read
   // This line promises each missing figure its own reason only where every one has a reason from the
   // read and none is said once under the lines instead (D59).
   const below = views.some((v) => linesReasons(v.lines).length > 0)

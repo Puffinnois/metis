@@ -17,7 +17,7 @@ import type {
   StatsSeason
 } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
-import { OUTSIDE_POOL } from '@/lib/stats/player'
+import { NO_POSITION, OUTSIDE_POOL } from '@/lib/stats/player'
 
 vi.mock('@/lib/api', () => ({
   api: {
@@ -1043,7 +1043,7 @@ describe('a college player outside the pool the rankings read', () => {
     expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
   })
 
-  it('asks for no own read where the pool holds exactly 1,000 and was not cut', async () => {
+  it('says nothing of a cut where the pool holds exactly 1,000 and was not cut', async () => {
     vi.mocked(api.stats.query).mockImplementation((_league, q) => {
       const a = cut(q)
       return Promise.resolve(a.rows.length === 1000 ? { ...a, total: 1000 } : a)
@@ -1052,8 +1052,10 @@ describe('a college player outside the pool the rankings read', () => {
     await waitFor(() =>
       expect(document.querySelectorAll('[data-glance] [data-metric]').length).toBeGreaterThan(0)
     )
-    expect(ownReads(2026)).toHaveLength(0)
+    // Their own read has a position and the pool was not cut: nothing establishes a reason.
+    await waitFor(() => expect(ownReads(2026).length).toBeGreaterThan(0))
     expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+    expect(screen.queryByText(NO_POSITION)).toBeNull()
   })
 
   it('reads them again in another mode, still outside, with no dashes between', async () => {
@@ -1086,6 +1088,23 @@ describe('a college player outside the pool the rankings read', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
     expect(screen.getByText(/^Bar: percentile among/)).toBeTruthy()
+  })
+
+  it('reads a player with no position on record alone, and says so once', async () => {
+    // Their season row has no position, so the guards' pool (their position from their profile) never
+    // holds them, cut or not.
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = answer(q)
+      const rows = a.rows.map((r) => (r.id === '1' ? { ...r, position: null } : r))
+      const pool = !q.scope.players && q.scope.positions?.includes('G')
+      return Promise.resolve({ ...a, rows: pool ? rows.filter((r) => r.id !== '1') : rows })
+    })
+    await openDashboard()
+    await waitFor(() => expect(visible(NO_POSITION)).toHaveLength(1))
+    expect(ownReads(2026).length).toBeGreaterThan(0)
+    expect(dashes()).toBe(0)
+    expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
   })
 
   it('reads them alone on On/off too', async () => {

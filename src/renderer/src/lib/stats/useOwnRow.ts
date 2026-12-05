@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { StatsQuery, StatsResult } from '@shared/stats/types'
-import { outsideFetch, withOwnRow } from './player'
+import { outsideReason, withOwnRow } from './player'
 import { useStatsQuery } from './useStats'
 
 export interface OwnRowState {
@@ -11,6 +11,8 @@ export interface OwnRowState {
   result: StatsResult | null
   /** The player is outside the pool and their row is their own read's, unranked. */
   outside: boolean
+  /** Why: `OUTSIDE_POOL` (the pool was cut) or `NO_POSITION` (their row has none); null inside it. */
+  reason: string | null
   /**
    * Their own read answered with no row for them: the page says they played no games in the scope,
    * as it does for a player with no row, and ranks nothing.
@@ -33,17 +35,24 @@ export function useOwnRow(
   player: string,
   version: string | null
 ): OwnRowState {
-  const outside = pool !== null && ownQuery !== null && outsideFetch(pool, player)
+  // Asked whenever the pool answered without them: cut by its limit, or read by a position their
+  // season row does not have. Their own row then says which (`outsideReason`).
+  const outside = pool !== null && ownQuery !== null && !pool.rows.some((r) => r.id === player)
   const own = useStatsQuery(outside ? ownQuery : null, version, { keepLast: false })
-  const empty = outside && own.result !== null && !own.result.rows.some((r) => r.id === player)
+  const ownRow = own.result?.rows.find((r) => r.id === player)
+  const empty = outside && own.result !== null && !ownRow
+  const reason = outside && pool !== null ? outsideReason(pool, ownRow) : null
   const result = useMemo(() => {
     if (pool === null) return null
     if (!outside) return pool
-    return own.result ? withOwnRow(pool, own.result, player) : null
-  }, [pool, outside, own.result, player])
+    if (!own.result) return null
+    // A positioned row missing from a pool that was not cut: nothing to say for them, as before.
+    return reason === null ? pool : withOwnRow(pool, own.result, player)
+  }, [pool, outside, own.result, player, reason])
   return {
     result,
-    outside: outside && result !== null && !empty,
+    outside: outside && result !== null && reason !== null,
+    reason: result !== null ? reason : null,
     empty,
     error: outside ? own.error : null
   }

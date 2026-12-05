@@ -998,6 +998,22 @@ export function splitNotes(results: ReadonlyMap<string, StatsResult>, scope: Sta
 export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read.`
 
 /**
+ * Why a player whose season row has no position is not ranked: the pool is read by position, so it
+ * never holds them. Said by the same piece as `OUTSIDE_POOL`.
+ */
+export const NO_POSITION = 'Not ranked here: no position on record for this season.'
+
+/**
+ * Why the player's own row stands outside the pool, from that row: no position on record, or a pool
+ * cut by its limit; null where neither holds, and then nothing is said for them.
+ */
+export function outsideReason(pool: StatsResult, own: StatsRow | undefined): string | null {
+  if (!own) return null
+  if (!own.position) return NO_POSITION
+  return poolCut(pool) ? OUTSIDE_POOL : null
+}
+
+/**
  * One player's own figures for the metrics of a pool read, unranked: a rank among a read of one row
  * would be first of one, so the engine is asked for none (`ranks: false`).
  */
@@ -1087,7 +1103,9 @@ export function markOutside(
   views: SectionView[],
   result: StatsResult,
   player: string,
-  position: string | null
+  position: string | null,
+  /** `OUTSIDE_POOL`, or `NO_POSITION` for a row with no position (`outsideReason`). */
+  reason: string = OUTSIDE_POOL
 ): SectionView[] {
   const row = result.rows.find((r) => r.id === player)
   if (!row) return views
@@ -1098,7 +1116,7 @@ export function markOutside(
       l.value !== '—' &&
       !(l.info?.unranked && l.info.direction === 'neutral') &&
       wouldRank(row, result, l.metric, position)
-        ? { ...l, missing: OUTSIDE_POOL }
+        ? { ...l, missing: reason }
         : l
     )
   }))
