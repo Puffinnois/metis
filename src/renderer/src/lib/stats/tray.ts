@@ -21,10 +21,6 @@ export type PickOutcome = 'added' | 'removed' | 'other' | 'full'
 
 const count = (slots: Slots): number => slots.filter((s) => s !== null).length
 
-/** The picks in slot order, open slots left out. */
-export const pickedIds = (state: CompareState): string[] =>
-  state.slots.filter((s): s is string => s !== null)
-
 /** How many are picked. */
 export const pickCount = (state: CompareState): number => count(state.slots)
 
@@ -132,10 +128,6 @@ export const restorePicks = (state: CompareState, step: PickStep): CompareState 
   autofill: step.autofill
 })
 
-/** Whether two states hold the same picks: what makes a change a step of undo. */
-export const samePicks = (a: CompareState, b: CompareState): boolean =>
-  a.entity === b.entity && a.slots.every((s, k) => s === b.slots[k])
-
 /** The undo place of the league's picks: kept with the league, not with a screen. */
 export const trayPlace = (league: string): string => `tray|${league}`
 /** The undo place of the league's stars. */
@@ -150,9 +142,16 @@ export interface StarStep {
   on: boolean
 }
 
-/** The words of a star's step and, for one taken off, its toast. */
-export function starWords(name: string, on: boolean): { label: string; toast?: string } {
+/** The words of a star's step, its toast for one taken off, and what is said when the write fails. */
+export function starWords(
+  name: string,
+  on: boolean
+): { label: string; toast?: string; failed: string } {
   return on
-    ? { label: `taking the star off ${name}`, toast: `Took the star off ${name}` }
-    : { label: `starring ${name}` }
+    ? {
+        label: `taking the star off ${name}`,
+        toast: `Took the star off ${name}`,
+        failed: `Could not take the star off ${name}: it was not saved`
+      }
+    : { label: `starring ${name}`, failed: `Could not star ${name}: it was not saved` }
 }

@@ -2,7 +2,7 @@ import { Star } from 'lucide-react'
 import { favouriteLabel, useFavourites, useHasFavourites } from '@/lib/stats/favourites'
 import { useLeague } from '@/lib/stats/league'
 import { starsPlace, starWords, type StarStep } from '@/lib/stats/tray'
-import { pushUndo } from '@/lib/undo'
+import { dropUndo, noteInToast, pushUndo } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 import type { FavouriteKind } from '@shared/favourites'
 
@@ -108,11 +108,15 @@ export function FavouriteStar({
         // the star itself shows it.
         const words = starWords(name, on)
         const step: StarStep = { kind, id, name, on }
-        pushUndo(starsPlace(league), words.label, step, {
+        const pushed = pushUndo(starsPlace(league), words.label, step, {
           kind: 'lasting',
           ...(words.toast ? { toast: words.toast } : {})
         })
-        favourites.toggle(kind, id, name)
+        // A write that fails puts the star back: the step and its toast go, and the failure is said.
+        favourites.toggle(kind, id, name, () => {
+          dropUndo(pushed.id)
+          noteInToast(words.failed)
+        })
       }}
       className={cn(
         'inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] outline-none focus-visible:shadow-[0_0_0_2px_var(--ring)]',

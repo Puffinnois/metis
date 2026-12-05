@@ -7,11 +7,9 @@ import {
   pickCount,
   pickStep,
   pickWords,
-  pickedIds,
   refusalWords,
   removePick,
   restorePicks,
-  samePicks,
   starWords,
   starsPlace,
   togglePick,
@@ -80,7 +78,6 @@ describe('the tray (T1916)', () => {
   it('counts and reads the picks', () => {
     const s = picked(null, 'b', 'c')
     expect(pickCount(s)).toBe(2)
-    expect(pickedIds(s)).toEqual(['b', 'c'])
     expect(isPicked(s, player('b'))).toBe(true)
     expect(isPicked(s, team('b'))).toBe(false)
   })
@@ -111,11 +108,11 @@ describe('the tray (T1916)', () => {
     const step = pickStep(before)
     const after = addPick(before, team('BOS')).state
     const back = restorePicks({ ...after, mode: 'per36' }, step)
-    expect(samePicks(back, before)).toBe(true)
+    expect(back.slots).toEqual(before.slots)
+    expect(back.entity).toBe(before.entity)
     expect(back.autofill).toBe(true)
     // Undo puts back the picks only: the reader's other choices stay.
     expect(back.mode).toBe('per36')
-    expect(samePicks(after, before)).toBe(false)
   })
 
   it('keeps the tray’s and the stars’ steps with the league', () => {
@@ -124,10 +121,14 @@ describe('the tray (T1916)', () => {
   })
 
   it('words a star’s step, with a toast only for one taken off', () => {
-    expect(starWords('A’ja Wilson', false)).toEqual({ label: 'starring A’ja Wilson' })
+    expect(starWords('A’ja Wilson', false)).toEqual({
+      label: 'starring A’ja Wilson',
+      failed: 'Could not star A’ja Wilson: it was not saved'
+    })
     expect(starWords('A’ja Wilson', true)).toEqual({
       label: 'taking the star off A’ja Wilson',
-      toast: 'Took the star off A’ja Wilson'
+      toast: 'Took the star off A’ja Wilson',
+      failed: 'Could not take the star off A’ja Wilson: it was not saved'
     })
   })
 })

@@ -22,17 +22,19 @@ import type { Entity } from '@shared/stats/types'
 function useSubjectName(
   entity: Entity,
   id: string | null,
-  data: StatsData
+  data: StatsData,
+  /** The name the pick was made with, until (or unless) the record loads. */
+  given: string | null
 ): { name: string; team: string | null } {
   const info = usePlayerInfo(entity === 'player' ? id : null, data.version)
   if (!id) return { name: '', team: null }
   if (entity === 'player')
-    return { name: info.value?.name ?? '…', team: info.value?.team?.code ?? null }
+    return { name: info.value?.name ?? given ?? '…', team: info.value?.team?.code ?? null }
   for (const s of [...data.seasons].reverse()) {
     const t = s.teams.find((x) => x.id === id)
     if (t) return { name: t.name, team: t.code }
   }
-  return { name: id, team: null }
+  return { name: given ?? id, team: null }
 }
 
 /** How long a pick's line shows in the bar. */
@@ -46,12 +48,17 @@ const NOTE_MS = 4000
 export function TrayBar({
   tray,
   data,
-  shown
+  shown,
+  onOpenPlayer,
+  onOpenTeam
 }: {
   tray: Tray
   data: StatsData
   /** False on Compare, whose slot cards are the same picks. */
   shown: boolean
+  /** A pick's name opens its page, as a name anywhere does. */
+  onOpenPlayer: (id: string) => void
+  onOpenTeam: (id: string) => void
 }): React.JSX.Element {
   const { state } = tray
   const n = pickCount(state)
@@ -66,10 +73,14 @@ export function TrayBar({
   const what = state.entity === 'player' ? 'players' : 'teams'
   return (
     <>
-      {/* Polite, without the status role the undo toast's region has: one line said per pick. */}
-      <div aria-live="polite" aria-atomic="true" className="sr-only" data-tray-live="">
-        {tray.said.text}
-      </div>
+      {/* Polite, without the status role the undo toast's region has: one line said per pick. Two
+          regions taking turns, so a line the same as the last is heard again (a region whose text
+          does not change says nothing). */}
+      {[0, 1].map((k) => (
+        <div key={k} aria-live="polite" aria-atomic="true" className="sr-only" data-tray-live={k}>
+          {tray.said.live && tray.said.n % 2 === k ? tray.said.text : ''}
+        </div>
+      ))}
       {shown && n > 0 && (
         <section
           aria-label={`Compare tray, ${n} ${n === 1 ? what.slice(0, -1) : what}`}
@@ -90,7 +101,9 @@ export function TrayBar({
                   slot={k}
                   data={data}
                   league={tray.league}
+                  given={tray.nameOf(id)}
                   onRemove={(name) => tray.remove(id, name)}
+                  onOpen={() => (state.entity === 'team' ? onOpenTeam(id) : onOpenPlayer(id))}
                 />
               ) : null
             )}
@@ -127,16 +140,20 @@ function TrayPick({
   slot,
   data,
   league,
-  onRemove
+  given,
+  onRemove,
+  onOpen
 }: {
   entity: Entity
   id: string
   slot: number
   data: StatsData
   league: LeagueId
+  given: string | null
   onRemove: (name: string) => void
+  onOpen: () => void
 }): React.JSX.Element {
-  const { name, team } = useSubjectName(entity, id, data)
+  const { name, team } = useSubjectName(entity, id, data, given)
   return (
     <li
       data-tray-pick={id}
@@ -153,13 +170,18 @@ function TrayPick({
           <TeamLogo league={league} teamId={id} name={name} code={team} size={24} decorative />
         )}
       </span>
-      <span
+      {/* A name like any other: a press opens the page, it takes the focus, Space peeks and C on it
+          takes it out of the tray. */}
+      <button
+        type="button"
         {...linkRest({ kind: entity, id, league })}
-        className="max-w-[150px] truncate text-[12.5px] font-medium"
+        data-name={name}
+        onClick={onOpen}
+        className="max-w-[150px] cursor-pointer truncate rounded-[4px] text-[12.5px] font-medium outline-none hover:underline focus-visible:shadow-[0_0_0_2px_var(--ring)]"
         title={name}
       >
         {name}
-      </span>
+      </button>
       <button
         type="button"
         aria-label={`Remove ${name} from Compare`}
@@ -201,6 +223,7 @@ export function PickButton({
       aria-label={on ? `Remove ${name} from Compare` : `Add ${name} to Compare`}
       title={on ? `In Compare: remove ${name}` : (room ?? `Add ${name} to Compare`)}
       data-pick={on ? 'true' : 'false'}
+      data-pick-id={id}
       onClick={(e) => {
         e.stopPropagation()
         tray.toggle({ entity, id, name })

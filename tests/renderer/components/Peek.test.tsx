@@ -720,22 +720,23 @@ describe('the card’s Compare never drops a pick', () => {
     space(row)
     await screen.findByRole('dialog')
     const button = screen.getByRole('button', { name: /^Compare/ }) as HTMLButtonElement
-    // Refused but in the Tab order, so its reason is heard; a press goes to the tray, which says why
-    // and drops nothing (T1916).
+    // Refused but in the Tab order, so its reason is heard, once and in the tray's words; a press
+    // does nothing, so the tray does not say it again (T1916).
+    const why = 'Compare holds teams. Clear the tray to compare players'
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(button.disabled).toBe(false)
     fireEvent.click(button)
-    expect(teams.toggleCompare).toHaveBeenCalledTimes(1)
+    expect(teams.toggleCompare).not.toHaveBeenCalled()
     expect(teams.openCompare).not.toHaveBeenCalled()
-    expect(screen.getByText('Compare holds teams')).toBeTruthy()
-    expect(screen.getByRole('status').textContent).toMatch(/Compare holds teams$/)
+    expect(screen.getByText(why)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain(why)
     cleanup()
     const full = actions({ compare: { ...DEFAULT_COMPARE, slots: ['7', '8', '9'] } })
     const again = draw(full)
     again.row.focus()
     space(again.row)
     await screen.findByRole('dialog')
-    expect(screen.getByText('Compare is full')).toBeTruthy()
+    expect(screen.getByText('Compare is full, 3 of 3. Remove one to add Nikola Jokić')).toBeTruthy()
     expect(full.toggleCompare).not.toHaveBeenCalled()
   })
 })

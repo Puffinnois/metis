@@ -79,7 +79,7 @@ describe('FavouriteStar', () => {
       </table>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Add Someone to favourites' }))
-    expect(f.toggle).toHaveBeenCalledWith('player', '1', 'Someone')
+    expect(f.toggle).toHaveBeenCalledWith('player', '1', 'Someone', expect.any(Function))
     expect(onRow).not.toHaveBeenCalled()
   })
 
@@ -206,5 +206,22 @@ describe('a star is a step of undo (T1916)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Team Five from favourites' }))
     expect(undoSteps().at(-1)?.data).toEqual({ kind: 'team', id: '5', name: 'Team Five', on: true })
     expect(document.querySelector('[data-toast]')?.textContent).toBe('Took the star off Team Five')
+  })
+
+  it('drops its step and toast when the write fails, and says so', () => {
+    const f = provider([], ['5'])
+    vi.mocked(f.toggle).mockImplementation((_k, _i, _n, onFailed) => onFailed?.())
+    renderIn(
+      f,
+      <>
+        <FavouriteStar kind="team" id="5" name="Team Five" />
+        <Toast />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Team Five from favourites' }))
+    expect(undoSteps()).toHaveLength(0)
+    expect(document.querySelector('[data-toast]')?.textContent).toBe(
+      'Could not take the star off Team Five: it was not saved'
+    )
   })
 })

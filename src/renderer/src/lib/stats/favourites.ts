@@ -22,8 +22,11 @@ export interface Favourites {
   /** The league on screen's favourite team ids. */
   teams: ReadonlySet<string>
   isFavourite(kind: FavouriteKind, id: string): boolean
-  /** Stars it, or takes the star away, in the league on screen. */
-  toggle(kind: FavouriteKind, id: string, name: string): void
+  /**
+   * Stars it, or takes the star away, in the league on screen. `onFailed` is called when the write
+   * fails and the star goes back to what is stored, so a caller can take back what it said.
+   */
+  toggle(kind: FavouriteKind, id: string, name: string, onFailed?: () => void): void
   /** Every league's favourites, for the Favourites page: one read, each league's in starred order. */
   all: FavouritesByLeague
   /** False until the first read is in. */
@@ -138,7 +141,7 @@ export function useFavouritesState(
   }, [])
 
   const settle = useCallback(
-    (ask: () => Promise<FavouritesByLeague>, write: boolean): void => {
+    (ask: () => Promise<FavouritesByLeague>, write: boolean, onFailed?: () => void): void => {
       const answered = (mine: number) => (answer: FavouritesByLeague) => {
         if (mine !== seq.current) return
         put(answer)
@@ -147,6 +150,7 @@ export function useFavouritesState(
       const mine = ++seq.current
       void ask().then(answered(mine), (err: unknown) => {
         console.error(`favourites: the ${write ? 'change' : 'read'} failed`, err)
+        if (write) onFailed?.()
         // A failed change goes back to what is stored, whatever the toggle showed.
         if (!write || mine !== seq.current) return
         const again = ++seq.current
@@ -165,13 +169,14 @@ export function useFavouritesState(
   const sets = useMemo(() => setsOf(all[league] ?? []), [all, league])
 
   const toggle = useCallback(
-    (kind: FavouriteKind, id: string, name: string) => {
+    (kind: FavouriteKind, id: string, name: string, onFailed?: () => void) => {
       const current = allRef.current
       const on = !(current[league] ?? []).some((f) => f.kind === kind && f.id === id)
       put(toggled(current, league, kind, id, name, on, now()))
       settle(
         () => (on ? source.add(league, kind, id, name) : source.remove(league, kind, id)),
-        true
+        true,
+        onFailed
       )
     },
     [league, source, now, settle, put]

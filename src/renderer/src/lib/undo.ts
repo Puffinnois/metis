@@ -107,7 +107,12 @@ export function pushUndo(
     steps = [...steps, step].slice(-UNDO_MAX)
   }
   if (options.toast) showToast(options.toast, step.id, place)
-  else tell()
+  else {
+    // A later step at the toast's place stands before the toast's own: its Undo would reach over it
+    // and drop it, so the toast goes (T1916). Ctrl+Z still takes the steps back in order.
+    if (toast?.step !== undefined && toast.place === place && toast.step !== step.id) toast = null
+    tell()
+  }
   return step
 }
 
@@ -166,10 +171,20 @@ export function undoLast(places: string | readonly string[]): Promise<boolean> {
   return step ? run(step) : Promise.resolve(false)
 }
 
-/** Takes back one step (the toast's Undo), if it is still there. */
+/**
+ * Takes back one step (the toast's Undo), if it is still there and still its place's newest: a step
+ * with a later one at its place above it is refused and kept, since undoing it would write over the
+ * later change (T1916). Ctrl+Z takes the later one first.
+ */
 export function undoStep(id: number): Promise<boolean> {
   const step = steps.find((s) => s.id === id)
-  return step ? run(step) : Promise.resolve(false)
+  if (!step) return Promise.resolve(false)
+  const newest = steps.findLast((s) => s.place === step.place)
+  if (newest && newest.id !== step.id) {
+    showToast(`Not undone: ${step.label}, since a later change comes first`, undefined, step.place)
+    return Promise.resolve(true)
+  }
+  return run(step)
 }
 
 /** Whether `place` has a step to take back. */
@@ -180,6 +195,17 @@ export function forgetUndo(keep: (step: UndoStep) => boolean): void {
   const kept = steps.filter(keep)
   if (kept.length === steps.length) return
   steps = kept
+  tell()
+}
+
+/**
+ * Takes a step off the stack without undoing it: the change it stood for did not happen after all (a
+ * write that failed). Its toast goes with it.
+ */
+export function dropUndo(id: number): void {
+  if (!steps.some((s) => s.id === id) && toast?.step !== id) return
+  steps = steps.filter((s) => s.id !== id)
+  if (toast?.step === id) toast = null
   tell()
 }
 

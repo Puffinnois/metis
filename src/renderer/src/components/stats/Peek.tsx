@@ -35,7 +35,7 @@ import { usePlayerInfo, useSeasonGames, useStatsQuery, type StatsData } from '@/
 import type { StatLine } from '@/lib/stats/dashboard'
 import type { ExploreSubject } from '@/lib/stats/explore'
 import { compareRoom, type CompareState } from '@/lib/stats/compare'
-import type { PickOutcome, PickSubject } from '@/lib/stats/tray'
+import { pickWords, type PickOutcome, type PickSubject } from '@/lib/stats/tray'
 import { seasonLabel } from '@/lib/stats/league'
 import { hasOwnUndo } from '@/lib/undo'
 import { cn } from '@/lib/utils'
@@ -196,6 +196,10 @@ export function PeekProvider({
       if (e.key !== 'c' && e.key !== 'C') return
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.defaultPrevented) return
       if (hasOwnUndo(e.target)) return
+      // A game (its row or its link) names two teams: C there picks neither; a team's own name inside
+      // it picks that team.
+      if (e.target instanceof HTMLElement && parseLinkData(e.target.dataset.link)?.kind === 'game')
+        return
       const inCard = e.target instanceof Element && e.target.closest('[data-peek-card]') !== null
       const element = inCard ? null : spaceTarget(e.target)
       const link = parseLinkData(element?.dataset.link)
@@ -742,15 +746,16 @@ function CardFrame({
   onOpen: () => void
 }): React.JSX.Element {
   const room = compareRoom(actions.compare, subject)
+  // Refused, the card says why in the tray's own words, once: the press then does nothing, so the
+  // tray does not say it again (T1916).
   const refused =
-    room === 'other'
-      ? `Compare holds ${actions.compare.entity === 'player' ? 'players' : 'teams'}`
-      : room === 'full'
-        ? 'Compare is full'
-        : null
+    room === 'other' || room === 'full'
+      ? pickWords(room, name, actions.compare, subject.entity)
+      : null
   // Added to the tray, which says so in its line (and the seasons Compare reads, where they are more
-  // than the card's one); refused, the tray says why. In Compare already, the press opens Compare.
+  // than the card's one). In Compare already, the press opens Compare.
   const onCompare = (): void => {
+    if (refused) return
     if (room === 'in') actions.openCompare(subject)
     else actions.toggleCompare({ ...subject, name })
   }

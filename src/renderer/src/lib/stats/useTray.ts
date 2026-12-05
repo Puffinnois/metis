@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { spanLabel, spanSeasons, type CompareState } from '@/lib/stats/compare'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { noPicks, spanLabel, spanSeasons, type CompareState, type Slots } from '@/lib/stats/compare'
 import type { StatsScope } from '@/lib/stats/scope'
 import {
   clearPicks,
@@ -33,10 +33,31 @@ export interface Tray {
   clear: () => void
   /** Opens Compare with the picks. */
   open: () => void
-  /** The line said for the last pick, and when; empty when there is none. */
-  said: { text: string; at: number }
+  /**
+   * The bar's note for the last change of the tray, and when; `live` when a screen reader should hear
+   * it (a pick, a refusal), not for a removal or a Clear, whose toast says it. `n` counts the lines, so
+   * a line said twice in a row is heard twice.
+   */
+  said: Said
   /** A step of undo for a change made on Compare itself (a slot filled, replaced or emptied). */
-  mark: (label: string) => void
+  mark: (label: string, toast?: string) => void
+  /** The leaders Compare shows as its example, while it shows them; null elsewhere. */
+  setExample: (example: Example | null) => void
+  /** The name a pick was made with, for while its record loads. */
+  nameOf: (id: string) => string | null
+}
+
+/** Compare's example: the leaders it shows while the reader has no picks of their own. */
+export interface Example {
+  entity: CompareState['entity']
+  slots: Slots
+}
+
+export interface Said {
+  text: string
+  at: number
+  n: number
+  live: boolean
 }
 
 const TrayContext = createContext<Tray | null>(null)
@@ -71,14 +92,21 @@ export function useTrayState({
   useEffect(() => {
     latest.current = compare
   })
-  const [said, setSaid] = useState({ text: '', at: 0 })
-  const say = (text: string): void => setSaid({ text, at: Date.now() })
+  const [said, setSaid] = useState<Said>({ text: '', at: 0, n: 0, live: false })
+  const say = (text: string, live = true): void =>
+    setSaid((s) => ({ text, at: Date.now(), n: s.n + 1, live }))
   const place = trayPlace(league)
+  // The leaders on Compare's screen while they show (Compare sets them), and the names picks were made
+  // with: neither is state of the screens, so refs.
+  const example = useRef<Example | null>(null)
+  const names = useRef(new Map<string, string>())
 
   useUndoHandler(place, (step) => {
     const next = restorePicks(latest.current, step as PickStep)
     latest.current = next
     setCompare(() => next)
+    // The note goes with what it said: an undone change leaves none.
+    say('', false)
   })
 
   const put = (next: CompareState): void => {
@@ -88,6 +116,28 @@ export function useTrayState({
 
   const toggle = (s: PickSubject): PickOutcome => {
     const before = latest.current
+    names.current.set(s.id, s.name)
+    // An act on one of Compare's example leaders makes the three on screen the reader's picks, the
+    // pressed one among them (the manager's ruling 1a), as the slot cards' own search and remove do.
+    const shown = example.current
+    if (
+      shown &&
+      before.autofill &&
+      noPicks(before.slots) &&
+      shown.entity === s.entity &&
+      shown.slots.includes(s.id)
+    ) {
+      const next: CompareState = {
+        ...before,
+        entity: shown.entity,
+        slots: shown.slots,
+        autofill: false
+      }
+      pushUndo(place, 'keeping the leaders in Compare', pickStep(before), { kind: 'lasting' })
+      put(next)
+      say(pickWords('added', s.name, next, s.entity))
+      return 'added'
+    }
     const { state: next, outcome } = togglePick(before, s)
     if (outcome === 'added') {
       pushUndo(place, `adding ${s.name} to Compare`, pickStep(before), { kind: 'lasting' })
@@ -102,6 +152,7 @@ export function useTrayState({
         toast: words
       })
       put(next)
+      say(words, false)
     } else say(pickWords(outcome, s.name, before, s.entity))
     return outcome
   }
@@ -113,6 +164,7 @@ export function useTrayState({
       toast: pickWords('removed', name, before)
     })
     put(removePick(before, id))
+    say(pickWords('removed', name, before), false)
   }
   const clear = (): void => {
     const before = latest.current
@@ -122,11 +174,31 @@ export function useTrayState({
       toast: pickWords('cleared', '', before)
     })
     put(clearPicks(before))
+    say(pickWords('cleared', '', before), false)
   }
-  const mark = (label: string): void => {
-    pushUndo(place, label, pickStep(latest.current), { kind: 'lasting' })
+  const mark = (label: string, toast?: string): void => {
+    pushUndo(place, label, pickStep(latest.current), {
+      kind: 'lasting',
+      ...(toast ? { toast } : {})
+    })
   }
-  return { state: compare, league, toggle, remove, clear, open: onOpen, said, mark }
+  // Stable, since they only read or write a ref: Compare sets its example from an effect.
+  const setExample = useCallback((shown: Example | null): void => {
+    example.current = shown
+  }, [])
+  const nameOf = useCallback((id: string): string | null => names.current.get(id) ?? null, [])
+  return {
+    state: compare,
+    league,
+    toggle,
+    remove,
+    clear,
+    open: onOpen,
+    said,
+    mark,
+    setExample,
+    nameOf
+  }
 }
 
 /** The tray's height when shown: the screens above it give up this much, nothing is laid over. */

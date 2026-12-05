@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CompareToggle, PickButton, TrayBar } from '@/components/stats/Tray'
 import { DEFAULT_COMPARE, type CompareState } from '@/lib/stats/compare'
 import { trayPlace } from '@/lib/stats/tray'
-import { TrayProvider, useTrayState } from '@/lib/stats/useTray'
+import { TrayProvider, useTrayState, type Example } from '@/lib/stats/useTray'
 import type { StatsData } from '@/lib/stats/useStats'
-import { resetUndo, undoLast, undoSteps, useUndoToast } from '@/lib/undo'
+import { resetUndo, undoLast, undoStep, undoSteps, useUndoToast } from '@/lib/undo'
 import type { StatsSeason } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
@@ -15,7 +15,8 @@ vi.mock('@/lib/api', () => ({
   api: {
     stats: {
       query: vi.fn(),
-      player: vi.fn(async (_league: unknown, id: string) => ({ id, name: `Player ${id}` }))
+      // A record that never comes: the tray keeps the name the pick was made with.
+      player: vi.fn(() => new Promise(() => {}))
     }
   }
 }))
@@ -69,11 +70,19 @@ const toast = (): string => document.querySelector('[data-toast]')?.textContent 
 function Harness({
   initial = DEFAULT_COMPARE,
   shown = true,
-  onOpen = () => {}
+  onOpen = () => {},
+  onOpenPage = () => {},
+  example = null,
+  player = false
 }: {
   initial?: CompareState
   shown?: boolean
   onOpen?: () => void
+  onOpenPage?: (id: string) => void
+  /** The leaders Compare would show as its example. */
+  example?: Example | null
+  /** A player's pick button too, for a tray of players. */
+  player?: boolean
 }): React.JSX.Element {
   const [compare, setCompare] = useState(initial)
   const tray = useTrayState({
@@ -84,6 +93,8 @@ function Harness({
     scope: { season: 2026, seasonType: 'regular', range: { kind: 'season' } },
     onOpen
   })
+  const { setExample } = tray
+  useEffect(() => setExample(example), [setExample, example])
   return (
     <TrayProvider value={tray}>
       <ul>
@@ -94,7 +105,14 @@ function Harness({
         ))}
       </ul>
       <CompareToggle entity="team" id="BOS" name="Boston Celtics" />
-      <TrayBar tray={tray} data={DATA} shown={shown} />
+      {player && <PickButton entity="player" id="P9" name="Pat Nine" />}
+      <TrayBar
+        tray={tray}
+        data={DATA}
+        shown={shown}
+        onOpenPlayer={onOpenPage}
+        onOpenTeam={onOpenPage}
+      />
       <Toast />
     </TrayProvider>
   )
@@ -104,7 +122,8 @@ const add = (name: string): void => {
   fireEvent.click(screen.getByRole('button', { name: `Add ${name} to Compare` }))
 }
 const region = (): HTMLElement | null => document.querySelector('[data-tray]')
-const live = (): string => document.querySelector('[data-tray-live]')?.textContent ?? ''
+const live = (): string =>
+  [...document.querySelectorAll('[data-tray-live]')].map((e) => e.textContent).join('')
 
 beforeEach(() => resetUndo())
 afterEach(() => {
@@ -116,7 +135,9 @@ describe('the Compare tray (T1916)', () => {
   it('is absent while empty, its live line mounted so the first pick is heard', () => {
     render(<Harness />)
     expect(region()).toBeNull()
-    expect(document.querySelector('[data-tray-live]')?.getAttribute('aria-live')).toBe('polite')
+    expect(
+      [...document.querySelectorAll('[data-tray-live]')].map((e) => e.getAttribute('aria-live'))
+    ).toEqual(['polite', 'polite'])
   })
 
   it('shows each pick from a row, says it once, and keeps the row button out of the Tab order', () => {
@@ -208,5 +229,99 @@ describe('the Compare tray (T1916)', () => {
       />
     )
     expect(region()).toBeNull()
+  })
+
+  it('takes the toast away when a later pick comes, so its Undo never drops that pick', async () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    add('New York Knicks')
+    fireEvent.click(
+      region()!.querySelector(
+        '[aria-label="Remove Los Angeles Lakers from Compare"]'
+      ) as HTMLElement
+    )
+    const removed = undoSteps().at(-1)!.id
+    expect(toast()).toBe('Removed Los Angeles Lakers from Compare')
+    add('Miami Heat')
+    expect(toast()).toBe('')
+    // Pressed anyway (a stale button), it is refused and Miami stays.
+    await act(() => undoStep(removed))
+    expect(document.querySelector('[data-tray-pick="MIA"]')).not.toBeNull()
+    expect(toast()).toMatch(/^Not undone/)
+  })
+
+  it('makes the three leaders of Compare’s example the picks on a pick of one of them', () => {
+    const example: Example = { entity: 'team', slots: ['BOS', 'LAL', 'NYK'] }
+    render(<Harness example={example} />)
+    add('Los Angeles Lakers')
+    expect(
+      [...document.querySelectorAll('[data-tray-pick]')].map((e) =>
+        e.getAttribute('data-tray-pick')
+      )
+    ).toEqual(['BOS', 'LAL', 'NYK'])
+    expect(live()).toBe('Added Los Angeles Lakers to Compare, 3 of 3')
+    // A second pick of it takes that one out, and only that one.
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Remove Los Angeles Lakers from Compare' })[0]
+    )
+    expect(
+      [...document.querySelectorAll('[data-tray-pick]')].map((e) =>
+        e.getAttribute('data-tray-pick')
+      )
+    ).toEqual(['BOS', 'NYK'])
+  })
+
+  it('says a line the same as the last again, in the other region', () => {
+    render(<Harness />)
+    const holder = (): string | null =>
+      [...document.querySelectorAll('[data-tray-live]')]
+        .find((e) => e.textContent)
+        ?.getAttribute('data-tray-live') ?? null
+    add('Boston Celtics')
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Remove Boston Celtics from Compare' })[0]
+    )
+    // A removal is the toast's to say: no region holds a line, so the next one is heard.
+    expect(live()).toBe('')
+    add('Boston Celtics')
+    expect(live()).toBe('Added Boston Celtics to Compare, 1 of 3')
+    // The same refusal twice in a row moves to the other region, so it is heard twice.
+    add('Los Angeles Lakers')
+    add('New York Knicks')
+    add('Miami Heat')
+    const first = holder()
+    add('Miami Heat')
+    expect(live()).toBe('Compare is full, 3 of 3. Remove one to add Miami Heat')
+    expect(holder()).not.toBe(first)
+  })
+
+  it('keeps the bar’s note true to the tray after a removal', () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Miami Heat')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove Miami Heat from Compare' })[0])
+    expect(document.querySelector('[data-tray-note]')?.textContent).toBe(
+      'Removed Miami Heat from Compare'
+    )
+  })
+
+  it('opens a pick’s page from its name, a button that takes the focus', () => {
+    const onOpenPage = vi.fn()
+    render(<Harness onOpenPage={onOpenPage} />)
+    add('Boston Celtics')
+    const name = region()!.querySelector('button[data-link]') as HTMLButtonElement
+    expect(name.textContent).toBe('Boston Celtics')
+    name.focus()
+    expect(document.activeElement).toBe(name)
+    fireEvent.click(name)
+    expect(onOpenPage).toHaveBeenCalledWith('BOS')
+  })
+
+  it('names a player by the name they were picked with until their record loads', () => {
+    render(<Harness player />)
+    add('Pat Nine')
+    expect(region()!.querySelector('button[data-link]')?.textContent).toBe('Pat Nine')
+    expect(region()!.querySelector('[aria-label="Remove Pat Nine from Compare"]')).not.toBeNull()
   })
 })

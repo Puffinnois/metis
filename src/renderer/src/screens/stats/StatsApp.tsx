@@ -24,6 +24,7 @@ import type { BoardDef } from '@/lib/stats/boards'
 import type { ChartState } from '@/lib/stats/chart'
 import type { CompareState } from '@/lib/stats/compare'
 import { TrayBar } from '@/components/stats/Tray'
+import { keepPickInView } from '@/lib/stats/trayScroll'
 import { TRAY_PX, TrayProvider, useTrayState } from '@/lib/stats/useTray'
 import { pickCount, starsPlace, trayPlace, type StarStep } from '@/lib/stats/tray'
 import { lastSubject, type ExploreSubject, type ExploreTab } from '@/lib/stats/explore'
@@ -61,7 +62,7 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
-import { useUndoHandler } from '@/lib/undo'
+import { noteInToast, UndoRefused, useUndoHandler } from '@/lib/undo'
 import { useFavourites } from '@/lib/stats/favourites'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
@@ -323,16 +324,26 @@ export function StatsApp({
     setCompare,
     data,
     scope,
+    // Not a press of the nav: Compare reached from a page keeps the trail back to it, as on main. On
+    // Compare itself there is no change of page, so nothing is marked at all.
     onOpen: () => {
-      onNavVia?.()
-      startTransition(() => {
-        setExploreTab('compare')
-        setScreen('explore')
-      })
+      if (screen === 'explore' && exploreTab === 'compare') return
+      setExploreTab('compare')
+      setScreen('explore')
     }
   })
   const onCompareScreen = screen === 'explore' && exploreTab === 'compare'
   const trayShown = !onCompareScreen && pickCount(compare) > 0
+  // The first pick brings the tray in and the list above gets shorter: the row just picked is kept in
+  // view, by at most the tray's height (the manager's ruling 13).
+  const picksBefore = useRef(pickCount(compare))
+  const picks = pickCount(compare)
+  const firstPick = compare.slots.find((s) => s !== null) ?? null
+  useLayoutEffect(() => {
+    const came = trayShown && picks === 1 && picksBefore.current === 0
+    picksBefore.current = picks
+    if (came && firstPick) keepPickInView(firstPick, TRAY_PX)
+  }, [trayShown, picks, firstPick])
   // What floats at the foot of the window (the undo toast, the dev note button) stands above the
   // tray, never over it. Set on the document because the dev tools sit outside this screen.
   useEffect(() => {
@@ -345,8 +356,12 @@ export function StatsApp({
   const favourites = useFavourites()
   useUndoHandler(starsPlace(league), (step) => {
     const s = step as StarStep
-    if (favourites.isFavourite(s.kind, s.id) === s.on) return
-    favourites.toggle(s.kind, s.id, s.name)
+    // Nothing to put back (changed since, or a write that failed): say so, never "Undone".
+    if (favourites.isFavourite(s.kind, s.id) === s.on)
+      throw new UndoRefused(`${s.name} is already ${s.on ? 'starred' : 'without a star'}`)
+    favourites.toggle(s.kind, s.id, s.name, () =>
+      noteInToast(`Could not undo the star of ${s.name}: it was not saved`)
+    )
   })
   // Explore's entry from other screens: Trends on one player or team, optionally on a metric.
   const openTrends = (subject: ExploreSubject, metric?: string): void => {
@@ -962,7 +977,13 @@ export function StatsApp({
                   empty
                 )}
               </main>
-              <TrayBar tray={tray} data={data} shown={!onCompareScreen} />
+              <TrayBar
+                tray={tray}
+                data={data}
+                shown={!onCompareScreen}
+                onOpenPlayer={openPlayer}
+                onOpenTeam={openTeam}
+              />
             </TrayProvider>
           </PeekProvider>
         </div>
