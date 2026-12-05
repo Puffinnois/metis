@@ -357,4 +357,7 @@ _As built (T1910), the manager's rulings of 2026-12-05:_
   - L sorts this board by that column, the same act as the head's press.
   - The card keeps within the board's frame and closes on a scroll of the head or on a sort.
 - **The Glossary's card names the abbreviation** beside the plain name. No plain name was written: the Glossary's labels are already plain.
-- **The heroes' plain names wait** for the player page's fix outside the pool (PR 197).
+- **The heroes.** A player's four headline figures keep their plain names (the catalogue's labels). Each name shows the statistic's card on a rest and opens its doorway on a press, as on the home. The figure's own title, its percentile and sample, sits on the figure, so it never opens over the card. The "At a glance" strips of both pages carry the doorway on every line's name; the team's door T is the team's trend.
+  - **A player outside a college pool** (PR 197) gets the same doors. No door names a rank, a percentile or a place on a board: L opens the board sorted by the statistic, with nobody selected. So the page's single "Not ranked here: …" stands, and the quiet lines' reasons keep T1917's title and screen-reader text.
+- **A press inside a card is the card's.** A click on a door in a head's card reached the head through React's portal and sorted the board in its place. `onPress` now leaves an event whose target is outside the control's own DOM.
+- **The box never says "nothing" while it reads.** After a league switch, the league's teams and statistics come with its seasons and catalogue, seconds later behind a college league's other reads; meanwhile the box says "Reading the teams and statistics…", as it says "Reading the players…" for its index.

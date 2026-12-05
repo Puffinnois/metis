@@ -489,6 +489,10 @@ Measured on 2026-12-05 in the built app on the T1903 copy of the four-league pro
 - End walked to the last head, scrolled 2,501 px (NBA), 2,004 px (WNBA) and 2,202 px (both college leagues), with the door kept in view;
 - a click on a door in the card goes where the door says: before the fix of 2026-12-05 the click also reached the head under the card, which sorted the board and kept G from leaving it (by key it worked).
 
+**The heroes' doors.** Driven by keyboard alone, each league in one theme: from a player's headline figure, L opened the board sorted by it, C Explore's chart, G the Glossary on the entry, marked and in view, and T the player's trend; from the team's "At a glance" strip, T the team's trend. The players: Nikola Jokić (NBA), A'ja Wilson (WNBA), Ali Diouf (NCAA Men, outside the pool: "Not ranked here" on 20 lines, the strip's 5 quiet lines keeping their title and screen-reader text) and Jemima Yowa (NCAA Women, the 1,181st forward by minutes, outside the pool: every line below the qualifying sample, said once). No card named a rank, a percentile or a place, in any league. The teams: Denver, Las Vegas, Duke and South Carolina.
+
+**A league's teams and statistics after a switch.** After an NBA team's trend, switching to NCAA Women, the league's seasons and catalogue (which carry the box's teams and statistics) arrived 9.4 s and 8.8 s later in two runs, behind the league's other reads; from the home, or after a team page, they were there within the drive's first look. The box says it is reading them meanwhile.
+
 **With a view trimmed to its limit** (a 40-column view without Minutes, opened at 39 with its line since #198), in NBA Dark and NCAA Women Light: a head's L sorts the board by its column, the line stays and the view reads edited; the picker still reads 39 of 39 with its reason; G opens the Glossary on the statistic, and Back returns the board with its line and its sort.
 
 ## Coverage
