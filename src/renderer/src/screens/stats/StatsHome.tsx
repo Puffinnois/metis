@@ -9,6 +9,9 @@ import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
 import type { FavouriteKind } from '@shared/favourites'
 import { ScopeBar } from '@/components/stats/ScopeBar'
+import { MetricHover } from '@/components/stats/MetricCard'
+import { MetricDoor } from '@/components/stats/Doorway'
+import { askFirst } from '@/lib/stats/jump'
 import {
   BOARD_ROWS,
   BOARDS,
@@ -26,7 +29,7 @@ import { useLinkRest } from '@/lib/linkRest'
 import { useSlowMark, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { cn } from '@/lib/utils'
 import type { LeagueId } from '@shared/leagues'
-import type { StatsTeam, StatsView } from '@shared/stats/types'
+import type { MetricInfo, StatsTeam, StatsView } from '@shared/stats/types'
 
 // Everything here reads the league's style from the root (D58): `--lg-*` in main.css.
 const DISPLAY = 'lg-display'
@@ -216,10 +219,19 @@ function Board({
         <h2
           className={cn(DISPLAY, 'm-0 truncate leading-none')}
           style={{ fontSize: 'var(--lg-h2)' }}
-          title={info?.description}
         >
           {board.entity === 'team' && <span className="text-fg-3">Teams </span>}
-          {board.title}
+          {/* The plain name, the Glossary's card on hover (its abbreviation and formula), and the
+              statistic's doorway on a click or Enter (T1910). */}
+          {info ? (
+            <MetricHover info={info}>
+              <MetricDoor info={info} subject={null}>
+                {board.title}
+              </MetricDoor>
+            </MetricHover>
+          ) : (
+            board.title
+          )}
         </h2>
         {view?.sub && <span className="text-[11.5px] whitespace-nowrap text-fg-3">{view.sub}</span>}
         <button
@@ -273,6 +285,42 @@ function Board({
 }
 
 /**
+ * The questions the league can be asked, as chips (T1910): the very ones the empty jump box offers. A
+ * chip opens the box with the question asked, answered there with the board's own first five, the
+ * board one Enter away.
+ */
+function HomeQuestions({
+  byId,
+  onAsk
+}: {
+  byId: ReadonlyMap<string, MetricInfo>
+  onAsk?: (text: string) => void
+}): React.JSX.Element | null {
+  const asked = askFirst(byId)
+  if (!onAsk || asked.length === 0) return null
+  return (
+    <nav
+      aria-label="Ask"
+      data-home-questions=""
+      className="flex flex-wrap items-center gap-1.5 px-8 pt-[18px]"
+    >
+      <span className="mr-1 text-[12px] font-semibold text-fg-3">Ask</span>
+      {asked.map((q) => (
+        <button
+          key={q.id}
+          type="button"
+          data-question={q.id}
+          onClick={() => onAsk(q.ask)}
+          className="inline-flex h-7 cursor-pointer items-center rounded-[var(--lg-pill)] border border-line bg-panel px-3 text-[12.5px] text-fg-2 hover:bg-hover hover:text-fg"
+        >
+          {q.ask}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+/**
  * The home (D58, T1905): the scope row; the league's band with its word, the scope, the figures switch
  * and the saved views; the reader's favourites of the league (T1912); then eight boards, the leader of
  * each with their picture. A board's "All →"
@@ -285,7 +333,8 @@ export function StatsHome({
   views,
   onOpenBoard,
   onOpenView,
-  onOpenPage
+  onOpenPage,
+  onAsk
 }: {
   data: StatsData
   scope: StatsScope
@@ -295,6 +344,8 @@ export function StatsHome({
   onOpenView: (view: StatsView) => void
   /** A favourite's page or game, from the row of the reader's favourites (T1912). */
   onOpenPage?: (to: NavLocation) => void
+  /** A question chip: the jump box, opened with it asked and answered in place (T1910). */
+  onAsk?: (text: string) => void
 }): React.JSX.Element {
   const [perGame, setPerGame] = useScreenState('home', 'perGame', true)
   const league = useLeague()
@@ -367,6 +418,7 @@ export function StatsHome({
           </div>
         </div>
       </LeagueBand>
+      <HomeQuestions byId={data.byId} onAsk={onAsk} />
       <HomeFavourites
         league={league.id}
         season={scope.season}

@@ -173,6 +173,17 @@ export function questionsFor(
   return list.filter((q) => metricOf(q, byId) !== null)
 }
 
+/** How many questions are offered before anything is typed: the empty box's and the home's chips. */
+export const ASK_ROWS = 6
+
+/**
+ * The questions offered before anything is asked, the same in the empty box and as the league home's
+ * chips (T1910): the first of the written list the league can be asked, in the list's order.
+ */
+export function askFirst(byId: ReadonlyMap<string, MetricInfo>): Question[] {
+  return questionsFor(byId).slice(0, ASK_ROWS)
+}
+
 /** The metric a question reads in the league: the first of its metrics the league has. */
 export function metricOf(q: Question, byId: ReadonlyMap<string, MetricInfo>): MetricInfo | null {
   for (const id of q.metrics) {

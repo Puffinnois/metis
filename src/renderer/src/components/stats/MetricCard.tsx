@@ -126,7 +126,15 @@ export function MetricCardBody({
   return (
     <div className={cn('flex flex-col gap-2 text-[12px] leading-[1.4] text-fg-2', className)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13.5px] font-semibold text-fg">{info.label}</span>
+        {/* The plain name with its abbreviation (T1910): a page that shows one finds the other here. */}
+        <span className="min-w-0">
+          <span className="text-[13.5px] font-semibold text-fg">{info.label}</span>
+          {info.short && info.short !== info.label && (
+            <span className="ml-1.5 font-mono text-[11px] text-fg-3" data-metric-short="">
+              {info.short}
+            </span>
+          )}
+        </span>
         <span className="shrink-0 rounded-[4px] bg-cobalt-soft px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-cobalt">
           {familyLabel(info.family)}
         </span>

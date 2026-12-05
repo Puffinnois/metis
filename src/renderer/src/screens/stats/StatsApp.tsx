@@ -76,7 +76,7 @@ import { useAnyRefreshBusy, useReadAhead } from '@/lib/stats/readAhead'
 import { showKeptSize } from '@/lib/stats/kept'
 import { carryInto } from '@/lib/carry'
 import { MotionVisits, PENDING } from '@/lib/motion'
-import { JumpBox } from '@/components/stats/JumpBox'
+import { JumpBox, type JumpHandle } from '@/components/stats/JumpBox'
 import { DoorProvider, type DoorActions } from '@/lib/stats/doorway'
 import { boardFor } from '@/lib/stats/answer'
 import { chartAxes, resetChart } from '@/lib/stats/chart'
@@ -739,6 +739,8 @@ export function StatsApp({
     if (info.unavailable) return openGlossary(info.label, info.entity)
     openBoard(boardFor(info.entity, metric, 'perGame', data.catalogue, data.byId), null)
   }
+  // The jump box, opened with a question by the league home's chips (T1910).
+  const jump = useRef<JumpHandle>(null)
   const doors: DoorActions = {
     onBoard: openMetricBoard,
     onChart: (metric) => {
@@ -919,6 +921,7 @@ export function StatsApp({
                         onOpenBoard={openFromHome}
                         onOpenView={openView}
                         onOpenPage={onOpenPage}
+                        onAsk={(text) => jump.current?.ask(text)}
                       />
                     ) : screen === 'player' ? (
                       shownPlayer !== null ? (
@@ -1029,6 +1032,7 @@ export function StatsApp({
                     )}
                   </main>
                   <JumpBox
+                    ref={jump}
                     data={data}
                     recent={history?.list ?? []}
                     onGo={(i) => history?.onGo(i)}

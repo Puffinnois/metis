@@ -1,9 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui'
 import { Search } from 'lucide-react'
 import type { BackItem } from '@/components/stats/HistoryButtons'
 import { ANSWER_ROWS, answerFor, answerNote, answerRows, NO_ROWS } from '@/lib/stats/answer'
-import { isJumpKey, jumpFind, jumpRows, questionsFor, type Found, type Hit } from '@/lib/stats/jump'
+import {
+  askFirst,
+  isJumpKey,
+  jumpFind,
+  jumpRows,
+  questionsFor,
+  type Found,
+  type Hit
+} from '@/lib/stats/jump'
 import { playerIndex } from '@/lib/stats/playerSearch'
 import { defaultScope, typeLabel } from '@/lib/stats/scope'
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
@@ -52,8 +60,11 @@ type Option =
 
 const NO_TEAMS: StatsTeam[] = []
 
-/** Questions listed before anything is typed. */
-const ASK_ROWS = 6
+/** What the shell may ask of the box: open it with a question already asked (a home chip). */
+export interface JumpHandle {
+  ask: (text: string) => void
+}
+
 /** Pages of Back's list shown before anything is typed. */
 const RECENT_ROWS = 5
 
@@ -62,8 +73,23 @@ const RECENT_ROWS = 5
  * under it. Ctrl+K opens it from anywhere, a text field included, unless another dialog holds the
  * window (Settings, a confirmation): the box does not stack over one.
  */
-export function JumpBox(props: JumpBoxProps): React.JSX.Element {
+export function JumpBox({
+  ref,
+  ...props
+}: JumpBoxProps & { ref?: React.Ref<JumpHandle> }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  // The text the box opens with: empty from Ctrl+K, a question from a home chip.
+  const [first, setFirst] = useState('')
+  useImperativeHandle(
+    ref,
+    () => ({
+      ask: (text) => {
+        setFirst(text)
+        setOpen(true)
+      }
+    }),
+    []
+  )
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (!isJumpKey(e)) return
@@ -71,6 +97,7 @@ export function JumpBox(props: JumpBoxProps): React.JSX.Element {
       if (other && !other.closest('[data-jump-box]')) return
       e.preventDefault()
       e.stopPropagation()
+      setFirst('')
       setOpen(true)
     }
     window.addEventListener('keydown', onKey, true)
@@ -87,7 +114,7 @@ export function JumpBox(props: JumpBoxProps): React.JSX.Element {
         >
           <Dialog.Title className="sr-only">Jump to</Dialog.Title>
           {/* Built while open only, so each opening starts empty. */}
-          {open && <JumpBody {...props} onClose={() => setOpen(false)} />}
+          {open && <JumpBody {...props} first={first} onClose={() => setOpen(false)} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -97,12 +124,13 @@ export function JumpBox(props: JumpBoxProps): React.JSX.Element {
 function JumpBody({
   data,
   recent,
+  first,
   onClose,
   ...actions
-}: JumpBoxProps & { onClose: () => void }): React.JSX.Element {
+}: JumpBoxProps & { first: string; onClose: () => void }): React.JSX.Element {
   const league = currentLeague()
   const listId = useId()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(first)
   const [active, setActive] = useState(0)
   const list = useRef<HTMLDivElement | null>(null)
   const index = usePlayerIndex(true, data.version)
@@ -124,6 +152,7 @@ function JumpBody({
     keepLast: false
   })
   const asked = useMemo(() => questionsFor(data.byId), [data.byId])
+  const offered = useMemo(() => askFirst(data.byId), [data.byId])
   const also = useMemo(
     () =>
       found.question
@@ -146,9 +175,7 @@ function JumpBody({
       ]
     : [
         ...mine.map((item) => ({ kind: 'recent' as const, key: `r:${item.index}`, item })),
-        ...asked
-          .slice(0, ASK_ROWS)
-          .map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q }))
+        ...offered.map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q }))
       ]
   const at = Math.min(active, Math.max(0, options.length - 1))
   const activeKey = options[at]?.key ?? null
@@ -265,7 +292,7 @@ function JumpBody({
               </Group>
             )}
             <Group title="Ask">
-              {asked.slice(0, ASK_ROWS).map((q) => {
+              {offered.map((q) => {
                 const o = options.find((x) => x.key === `q:${q.id}`)!
                 return <Row key={o.key} {...optionProps(o)} name={q.ask} detail="Answer here" />
               })}
