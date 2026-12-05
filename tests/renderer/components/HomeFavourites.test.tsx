@@ -16,7 +16,10 @@ vi.mock('@/lib/api', () => ({
       seasons: vi.fn(),
       catalogue: vi.fn(),
       games: vi.fn(),
-      query: vi.fn()
+      query: vi.fn(),
+      playerGames: vi.fn(() =>
+        Promise.resolve({ playerId: '', games: [], draftYear: null, reason: null })
+      )
     },
     pictures: {
       state: vi.fn(async () => ({ on: false, available: false })),

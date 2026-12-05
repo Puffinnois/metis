@@ -370,6 +370,7 @@ export function StatsHome({
         league={league.id}
         season={scope.season}
         version={data.version}
+        byId={data.byId}
         onOpenPage={onOpenPage}
       />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(272px,100%),1fr))] gap-4 px-8 pt-[18px] pb-7">

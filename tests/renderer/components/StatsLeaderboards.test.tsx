@@ -38,6 +38,9 @@ vi.mock('@/lib/api', () => ({
       catalogue: vi.fn(),
       seasons: vi.fn(),
       query: vi.fn(),
+      playerGames: vi.fn(() =>
+        Promise.resolve({ playerId: '', games: [], draftYear: null, reason: null })
+      ),
       player: vi.fn(),
       games: vi.fn(),
       standings: vi.fn(),

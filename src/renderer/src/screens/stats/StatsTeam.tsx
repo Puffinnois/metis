@@ -33,9 +33,14 @@ import {
 } from '@/components/stats/PageHero'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
-import { useLeague } from '@/lib/stats/league'
+import { seasonLabel, useLeague } from '@/lib/stats/league'
 import { linkRest } from '@/lib/linkRest'
 import { RollingFigure } from '@/components/stats/RollingFigure'
+import { FigureMark, MarkRow } from '@/components/stats/Mark'
+import { useTeamMarks } from '@/lib/stats/useMarks'
+
+/** The band's figures a league lead is marked on: the record and the margin (T1908). */
+const TEAM_MARKED = ['team_win_pct', 'team_point_diff']
 import { growDelay, useReveal } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 import { StatSection } from '@/components/stats/StatLines'
@@ -341,6 +346,11 @@ function Header({
   // Until the team's games arrive, the band shows no other team's record.
   const rec = games ? teamRecord(inScope) : null
   const line = recordLine(rec)
+  // The record's and the margin's league leads (T1908), read once the band's figures are in. The
+  // margin is per game, as the band writes it.
+  const marks = useTeamMarks(team, TEAM_MARKED, scope, 'perGame', data, !!line?.margin)
+  const format = (m: string) => (v: number) =>
+    fmtStat(v, data.byId.get(m) ?? { unit: 'number', decimals: 1 }, 'perGame')
   const { value: staff } = useCoaches(team, scope.season, data.version)
   const coaches = coachLines(staff)
   const i = teams.findIndex((t) => t.id === team)
@@ -396,6 +406,14 @@ function Header({
                 {line.margin && <ToneChip tone={line.tone}>{line.margin}</ToneChip>}
               </span>
             )}
+            {/* The record's mark, else the margin's, on the row kept for it (T1908). */}
+            <MarkRow>
+              <FigureMark
+                marks={marks.team_win_pct.lead ? marks.team_win_pct : marks.team_point_diff}
+                format={format(marks.team_win_pct.lead ? 'team_win_pct' : 'team_point_diff')}
+                seasonName={seasonLabel}
+              />
+            </MarkRow>
           </div>
         }
       />
