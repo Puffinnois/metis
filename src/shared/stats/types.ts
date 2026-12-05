@@ -760,12 +760,19 @@ export interface StatsPlayerGames {
 
 /** What the data publishes of a career's start: each null where the file has none. */
 export interface StatsCareerStart {
-  /** The earliest year the draft lists them in. */
-  firstDraft: number | null
-  /** The roster's years of experience in their first season with a counted game: 0 for a rookie. */
+  /**
+   * The draft year `player_attributes` gives them: one row per player, the latest draft that lists
+   * them (a player who has played cannot be drafted again, so no earlier game hides behind it).
+   */
+  draftYear: number | null
+  /** Their first season with a counted game (not All-Star, not preseason). */
+  firstSeason: number | null
+  /** The roster's years of experience in that season: 0 for a rookie. */
   experience: number | null
   /** The college class in that season: "Fr." for a freshman. */
   class: string | null
+  /** Whether every team they played for that season was Division I (the colleges); null elsewhere. */
+  divisionI: boolean | null
 }
 
 /** A game of a player's team with no line for that team: the player may have played in it. */

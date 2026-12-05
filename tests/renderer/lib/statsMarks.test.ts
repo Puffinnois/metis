@@ -23,12 +23,14 @@ import {
   leadsLeague,
   markName,
   meetsWholeSeason,
+  runningSeasonGames,
   wholeSeasonLines,
   wholeCareer,
   type SeasonLine,
   wholeSeason
 } from '@/lib/stats/marks'
 import { boardRows } from '@/lib/stats/leaderboard'
+import { fmtStat } from '@/lib/stats/format'
 import { sampleLabel } from '@shared/stats/samples'
 import type { StatsScope } from '@/lib/stats/scope'
 
@@ -36,9 +38,11 @@ const NBA = LEAGUES.nba
 const WNBA = LEAGUES.wnba
 const NCAAM = LEAGUES.ncaam
 const START = (over: Partial<StatsCareerStart> = {}): StatsCareerStart => ({
-  firstDraft: null,
+  draftYear: null,
+  firstSeason: null,
   experience: null,
   class: null,
+  divisionI: null,
   ...over
 })
 
@@ -166,25 +170,40 @@ describe('whether the data holds the whole career', () => {
 
   it('in the NBA, not from the first game alone: a gap season before it proves nothing', () => {
     // Michael Jordan: drafted 1984, first game here in 1994-95 after a season out.
-    expect(wholeCareer(games(1995), START({ firstDraft: 1984 }), NBA)).toBe(false)
+    expect(wholeCareer(games(1995), START({ draftYear: 1984 }), NBA)).toBe(false)
     // Magic Johnson in 1995-96, under an id with no draft row and no experience published.
     expect(wholeCareer(games(1996), START(), NBA)).toBe(false)
   })
 
   it('in the NBA, from a draft year no earlier than 1993, or a rookie’s experience of 0', () => {
     // A 1993 draftee playing in the data's first season is whole.
-    expect(wholeCareer(games(1994), START({ firstDraft: 1993 }), NBA)).toBe(true)
-    expect(wholeCareer(games(1994), START({ firstDraft: 1992 }), NBA)).toBe(false)
+    expect(wholeCareer(games(1994), START({ draftYear: 1993 }), NBA)).toBe(true)
+    expect(wholeCareer(games(1994), START({ draftYear: 1992 }), NBA)).toBe(false)
     // Ben Wallace, undrafted, a rookie on the 1996-97 roster.
     expect(wholeCareer(games(1997), START({ experience: 0 }), NBA)).toBe(true)
     expect(wholeCareer(games(1997), START({ experience: 3 }), NBA)).toBe(false)
   })
 
-  it('in the colleges, only from a freshman’s class in their first season here', () => {
-    expect(wholeCareer(games(2024), START({ class: 'Fr.' }), NCAAM)).toBe(true)
+  it('in the NBA, not for a player with no season row or a null experience, and no draft', () => {
+    // No row in player_season_attributes: every field of the start is null.
+    expect(wholeCareer(games(2005), START({ firstSeason: 2005 }), NBA)).toBe(false)
+    expect(wholeCareer(games(2005), START({ firstSeason: 2005, experience: null }), NBA)).toBe(
+      false
+    )
+  })
+
+  it('in the colleges, only a Division I freshman whose first season here is 2022-23 or later', () => {
+    const fr = { class: 'Fr.', divisionI: true, firstSeason: 2024 }
+    expect(wholeCareer(games(2024), START(fr), NCAAM)).toBe(true)
+    expect(wholeCareer(games(2023), START({ ...fr, firstSeason: 2023 }), NCAAM)).toBe(true)
+    // 2020-21 did not count against eligibility: a freshman of 2021-22 may have played before it.
+    expect(wholeCareer(games(2022), START({ ...fr, firstSeason: 2022 }), NCAAM)).toBe(false)
+    // A freshman of a team outside Division I, seen against Division I sides, then transferring in.
+    expect(wholeCareer(games(2024), START({ ...fr, divisionI: false }), NCAAM)).toBe(false)
+    expect(wholeCareer(games(2024), START({ ...fr, divisionI: null }), NCAAM)).toBe(false)
     // A transfer arriving as a junior, or no class published.
-    expect(wholeCareer(games(2024), START({ class: 'Jr.' }), NCAAM)).toBe(false)
-    expect(wholeCareer(games(2024), START(), NCAAM)).toBe(false)
+    expect(wholeCareer(games(2024), START({ ...fr, class: 'Jr.' }), NCAAM)).toBe(false)
+    expect(wholeCareer(games(2024), START({ ...fr, class: null }), NCAAM)).toBe(false)
   })
 
   it('never with no games', () => {
@@ -236,6 +255,18 @@ describe('a career high, a season figure', () => {
     ).toBe(33.44)
   })
 
+  it('compares a percentage stored 0 to 1 as the page shows it, in percent', () => {
+    const pct = (v: number): string => fmtStat(v, { unit: 'pct', decimals: 1 })
+    // 63.1% and 63.5%: apart as shown, where a raw toFixed(1) would read both as 0.6.
+    expect(
+      careerHighSeason([line(2020, 0.631), line(2021, 0.635)], 2021, 'higher', true, pct)?.before
+    ).toBe(0.631)
+    // 63.12% and 63.14% both show 63.1%: a tie.
+    expect(
+      careerHighSeason([line(2020, 0.6312), line(2021, 0.6314)], 2021, 'higher', true, pct)
+    ).toBeNull()
+  })
+
   it('reads the better side the catalogue states: lower for a figure where less is better', () => {
     expect(careerHighSeason([line(2020, 3), line(2021, 2)], 2021, 'lower', true)?.before).toBe(3)
   })
@@ -282,6 +313,16 @@ const catalogue = new Map<string, MetricInfo>(
 )
 const board = (metric: string): ReturnType<typeof leadBoard> =>
   leadBoard('player', metric, 'perGame', catalogue)
+
+describe('the length a running season is judged on', () => {
+  it('is the running season’s own, not the last one’s, and none in the colleges', () => {
+    // The NBA's 2011-12 ran to 66 games; 2012-13 to 82.
+    expect(runningSeasonGames(NBA, 2012)).toBe(66)
+    expect(runningSeasonGames(NBA, 2013)).toBe(82)
+    expect(runningSeasonGames(NBA, null)).toBeNull()
+    expect(runningSeasonGames(NCAAM, 2026)).toBeNull()
+  })
+})
 
 describe('a season still being played', () => {
   const scaled = {
@@ -418,6 +459,15 @@ describe('leads the league', () => {
     ])
     expect(leadsLeague(close, board('pts'), 'a', 'higher', (v) => v.toFixed(1))).toBeNull()
     expect(leadsLeague(close, board('pts'), 'a', 'higher', (v) => v.toFixed(2))).not.toBeNull()
+    // A percentage stored 0 to 1, as the board shows it.
+    const pct = (v: number): string => fmtStat(v, { unit: 'pct', decimals: 1 })
+    const pcts = (a: number, b: number): ReturnType<typeof result> =>
+      result('ts_pct', [
+        ['a', a, true],
+        ['b', b, true]
+      ])
+    expect(leadsLeague(pcts(0.635, 0.631), board('ts_pct'), 'a', 'higher', pct)).not.toBeNull()
+    expect(leadsLeague(pcts(0.6314, 0.6312), board('ts_pct'), 'a', 'higher', pct)).toBeNull()
     expect(leadsLeague(result('tov', [['a', 5, true]]), board('tov'), 'a', 'neutral')).toBeNull()
   })
 

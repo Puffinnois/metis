@@ -1,5 +1,5 @@
 import { countOf } from '@shared/stats/highs'
-import { gamesToQualifyIn, type League } from '@shared/leagues'
+import { gamesToQualifyIn, seasonGamesIn, type League } from '@shared/leagues'
 import { sampleLabel } from '@shared/stats/samples'
 import type {
   BoardMode,
@@ -59,11 +59,15 @@ const FRESHMAN = 'Fr.'
  * (the manager's rulings of 2026-12-05). A missing mark is fine; a false one is a fault, so a career
  * is whole only where something published proves its start:
  * - a league with no seasons before the data's first (the WNBA, which began in 1997): always;
- * - the colleges: a class of freshman in their first season in the data. Without it (a transfer from
- *   a junior college, Division II or abroad, a class not published) nothing is marked;
- * - the NBA: a first draft year no earlier than the year before the data's first season (a 1993
- *   draftee could not have played before 1993-94), or the roster's experience of 0, a rookie, in
- *   their first season in the data. Neither, and nothing is marked: the first game's season proves
+ * - the colleges: a freshman, for Division I teams only, in a first season in the data after the
+ *   data's first (2022-23 or later). 2020-21 did not count against eligibility, so a "Fr." of 2021-22
+ *   may have played the season before the data; a transfer from a junior college, Division II or
+ *   abroad, a freshman of a team outside Division I seen only against Division I sides, or a class
+ *   not published, and nothing is marked;
+ * - the NBA: a draft year no earlier than the year before the data's first season (a 1993 draftee
+ *   could not have played before 1993-94; the attributes give the latest draft, and a player who has
+ *   played is not drafted again), or the roster's experience of 0, a rookie, in their first season in
+ *   the data. Neither, and nothing is marked: the first game's season proves
  *   nothing (Michael Jordan's first game here is in 1994-95; he sat out 1993-94).
  */
 export function wholeCareer(
@@ -73,9 +77,15 @@ export function wholeCareer(
 ): boolean {
   if (games.length === 0) return false
   if (!league.playedBefore) return true
-  if (league.divisionIOnly) return start.class === FRESHMAN
+  if (league.divisionIOnly)
+    return (
+      start.class === FRESHMAN &&
+      start.divisionI === true &&
+      start.firstSeason !== null &&
+      start.firstSeason > league.firstSeason
+    )
   return (
-    (start.firstDraft !== null && start.firstDraft >= league.firstSeason - 1) ||
+    (start.draftYear !== null && start.draftYear >= league.firstSeason - 1) ||
     start.experience === 0
   )
 }
@@ -367,6 +377,15 @@ export function meetsWholeSeason(
  * The lines a season figure's career high is judged on: a finished season as qualified on its own
  * games; the season still being played (`running`) only where it meets the whole season's minimum.
  */
+/**
+ * The games a whole season of the running season's own length gives a team (`seasonGamesIn`, the
+ * running season's, never the last one's), for `meetsWholeSeason`; null where no season is running.
+ * Null in the colleges too: a college season runs to 31 to 40 games by how deep a team goes, so a
+ * running one is never judged and gets no career high (the manager's ruling of 2026-12-05).
+ */
+export const runningSeasonGames = (league: League, running: number | null): number | null =>
+  running === null || league.divisionIOnly ? null : seasonGamesIn(league, running)
+
 export const wholeSeasonLines = (
   lines: readonly SeasonLine[],
   running: number | null,

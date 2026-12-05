@@ -9,6 +9,7 @@ import {
   leadsLeague,
   leadWords,
   meetsWholeSeason,
+  runningSeasonGames,
   seasonLines,
   wholeCareer,
   wholeSeasonLines,
@@ -21,7 +22,6 @@ import {
 import { seasonComplete, type StatsScope } from '@/lib/stats/scope'
 import { usePlayerGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { fmtStat } from '@/lib/stats/format'
-import { seasonGamesIn } from '@shared/leagues'
 import type { BoardMode } from '@shared/stats/types'
 
 /** A headline figure's marks: its career high and its league lead, where the data establishes them. */
@@ -109,12 +109,12 @@ export function usePlayerMarks(
     [games, league]
   )
   // The season still being played, judged on the whole season's minimum over its own length; a
-  // finished season is judged on its own games, as the boards qualify it.
+  // finished season is judged on its own games, as the boards qualify it (`runningSeasonGames`).
   const status = data.status
   const through = status?.through?.season ?? null
   const running =
     status && through !== null && !seasonComplete(league, status, new Date()) ? through : null
-  const fullGames = running === null ? null : seasonGamesIn(league, running)
+  const fullGames = runningSeasonGames(league, running)
   const figures: Record<string, FigureMarks> = {}
   for (const m of metrics) {
     const info = data.byId.get(m)

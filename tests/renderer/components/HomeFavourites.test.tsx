@@ -29,7 +29,13 @@ vi.mock('@/lib/api', () => ({
           playerId: '',
           games: [],
           draftYear: null,
-          start: { firstDraft: null, experience: null, class: null },
+          start: {
+            draftYear: null,
+            firstSeason: null,
+            experience: null,
+            class: null,
+            divisionI: null
+          },
           gaps: [],
           reason: null
         })
@@ -575,7 +581,7 @@ describe('a favourite card’s mark (T1908)', () => {
   const careerTo = (pts: number): StatsPlayerGames => ({
     playerId: '1',
     draftYear: 2017,
-    start: { firstDraft: 2017, experience: 0, class: null },
+    start: { draftYear: 2017, firstSeason: 2018, experience: 0, class: null, divisionI: null },
     gaps: [],
     reason: null,
     games: [
