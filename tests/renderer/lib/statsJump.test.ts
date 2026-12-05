@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ASK_ROWS,
+  askFirst,
   findMetrics,
   findPlayers,
   findScreens,
@@ -8,6 +10,7 @@ import {
   jumpRows,
   looksLikeQuestion,
   matchQuestion,
+  questionsFor,
   stem,
   wordsOf
 } from '@/lib/stats/jump'
@@ -105,6 +108,16 @@ describe('a question answered from the written list', () => {
       }).question?.id
     expect(at(NBA)).toBe('isolation')
     expect(at(WNBA)).toBe('isolation')
+  })
+})
+
+describe('the questions offered before anything is asked', () => {
+  it('are the same six in the empty box and on the home: the first the league can be asked', () => {
+    for (const c of [NBA, WNBA]) {
+      const asked = askFirst(byId(c))
+      expect(asked).toHaveLength(ASK_ROWS)
+      expect(asked).toEqual(questionsFor(byId(c)).slice(0, ASK_ROWS))
+    }
   })
 })
 

@@ -12,7 +12,9 @@ import {
 } from '@/lib/stats/leaderboard'
 import { metricOf } from '@/lib/stats/jump'
 import type { StatsScope } from '@/lib/stats/scope'
-import type { League } from '@shared/leagues'
+import { api } from '@/lib/api'
+import { peekKept, pendingKept, readKept, screenReadsUnderWay } from '@/lib/stats/kept'
+import type { League, LeagueId } from '@shared/leagues'
 import { coverageReason } from '@shared/stats/coverage'
 import type { Question } from '@shared/stats/catalogue/questions'
 import type {
@@ -161,3 +163,28 @@ export function answerNote(
 
 /** No answer rows at all: the board has no qualified row yet (the season's first days). */
 export const NO_ROWS = 'No one qualifies yet this season.'
+
+/** How long the highlight rests on a question before its answer is read ahead. */
+export const ANSWER_AHEAD_MS = 150
+
+/**
+ * Reads ahead the answer to the question highlighted in the box (T1910), so asking it finds its five
+ * kept. By the read-ahead's rules (readAhead.ts, T1909): through the screens' one store with the
+ * board's own key, so the answer joins it; never while a read the screen asked for is under way;
+ * nothing sent when it is kept or asked already. One read, no more. Returns whether it sent one.
+ */
+export function readAnswerAhead(
+  league: LeagueId,
+  version: string | null,
+  query: StatsQuery
+): boolean {
+  if (version === null) return false
+  const key = `q|${JSON.stringify(query)}`
+  if (peekKept(league, version, key) !== undefined || pendingKept(league, version, key))
+    return false
+  if (screenReadsUnderWay() > 0) return false
+  readKept(league, version, key, () => api.stats.query(league, query), { ahead: true }).catch(
+    () => undefined
+  )
+  return true
+}

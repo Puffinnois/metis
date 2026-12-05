@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { answerFor, answerNote, answerRows, boardFor } from '@/lib/stats/answer'
 import { boardRows, leaderboardQuery, rankedForBoard, tabOf } from '@/lib/stats/leaderboard'

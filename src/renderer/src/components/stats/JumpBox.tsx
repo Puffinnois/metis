@@ -2,7 +2,15 @@ import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from
 import { Dialog } from 'radix-ui'
 import { Search } from 'lucide-react'
 import type { BackItem } from '@/components/stats/HistoryButtons'
-import { ANSWER_ROWS, answerFor, answerNote, answerRows, NO_ROWS } from '@/lib/stats/answer'
+import {
+  ANSWER_AHEAD_MS,
+  ANSWER_ROWS,
+  answerFor,
+  answerNote,
+  answerRows,
+  NO_ROWS,
+  readAnswerAhead
+} from '@/lib/stats/answer'
 import {
   askFirst,
   isJumpKey,
@@ -179,6 +187,20 @@ function JumpBody({
       ]
   const at = Math.min(active, Math.max(0, options.length - 1))
   const activeKey = options[at]?.key ?? null
+  const highlighted = options[at]?.kind === 'question' ? options[at].question : null
+
+  // A question the highlight rests on is read ahead (T1910), so asking it finds its five kept. A walk
+  // past it sends nothing: the read waits for the rest.
+  useEffect(() => {
+    if (!highlighted) return
+    const a = answerFor(highlighted, data.catalogue, data.byId, scope, league)
+    if (a.kind !== 'board') return
+    const timer = setTimeout(
+      () => readAnswerAhead(league.id, data.version, a.query),
+      ANSWER_AHEAD_MS
+    )
+    return () => clearTimeout(timer)
+  }, [highlighted, data.catalogue, data.byId, data.version, scope, league])
 
   // The option walked to stays in view.
   useEffect(() => {
