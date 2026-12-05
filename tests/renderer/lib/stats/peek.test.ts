@@ -294,9 +294,34 @@ describe('playerPeek', () => {
 
   // A reason only where the reads establish it (the review of T1913): the fetch only when the pool came
   // back full and the player's season row has a position the engine filtered it on.
-  const full = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
+  // Cut by the engine: 1,000 rows of 1,838 (`total`, its count before the limit).
+  const full = {
+    ...result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100))),
+    total: 1838
+  }
   // The page says the same words (`OUTSIDE_POOL`), pinned once in outsidePool.test.ts.
   const fetchWords = OUTSIDE_POOL
+
+  it('says the sample, not the cut, for a player under the minutes qualifier, as the page does', () => {
+    // Every bar's own flag holds but the minutes do not: the pool ranks them nowhere, in it or out.
+    const r = row('far', 'G', 5, true, 60)
+    r.values.min = { ...r.values.min, qualified: false }
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: full,
+      line: result([r]),
+      byId: BY_ID
+    })
+    expect(v.note).toBe('Not ranked: below the qualifying sample, on 60 games')
+  })
+
+  it('gives no cause for a pool of exactly 1,000 that was not cut', () => {
+    const exactly = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
+    const line = result([row('far', 'G', 5, true, 60)])
+    const v = playerPeek({ id: 'far', self: self('far'), pool: exactly, line, byId: BY_ID })
+    expect(v.note).toBe('Not ranked')
+  })
 
   it('says the fetch for a qualified player missing from a full pool, their row positioned', () => {
     const line = result([row('far', 'G', 5, true, 60)])

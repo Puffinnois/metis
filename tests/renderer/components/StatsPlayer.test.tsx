@@ -59,7 +59,9 @@ vi.mock('@/lib/api', () => ({
       officialCareer: vi.fn(() => Promise.resolve(null)),
       otherCareer: vi.fn(),
       otherPlayers: vi.fn(() => Promise.resolve([])),
-      playerIndex: vi.fn(() => Promise.resolve([]))
+      playerIndex: vi.fn(() => Promise.resolve([])),
+      // On/off's with-or-without table: left reading, as no test reads it.
+      withOrWithout: vi.fn(() => new Promise(() => {}))
     },
     dev: { mode: vi.fn().mockResolvedValue(false), onModeChanged: vi.fn(() => () => {}) }
   }
@@ -1001,6 +1003,103 @@ describe('a college player outside the pool the rankings read', () => {
     })
     await waitFor(() => expect(visible(OUTSIDE_POOL)).toHaveLength(1))
     expect(dashes()).toBe(0)
+  })
+
+  const outsideOnce = async (): Promise<void> =>
+    waitFor(() => expect(visible(OUTSIDE_POOL)).toHaveLength(1))
+
+  it('heads their own figures "Key figures", and keeps a note on a figure with a value', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = cut(q)
+      const pool = !q.scope.players && q.scope.positions?.includes('G') && q.limit === 1000
+      return Promise.resolve(pool ? { ...a, notes: ['Points: as of the last game in scope.'] } : a)
+    })
+    await openDashboard()
+    await outsideOnce()
+    expect(await screen.findByText('Key figures')).toBeTruthy()
+    expect(screen.queryByText('Percentile rankings')).toBeNull()
+    // Their Points line has a value and says "Not ranked here", not its coverage: the note stays.
+    expect(screen.getByText('Points: as of the last game in scope.')).toBeTruthy()
+  })
+
+  it('says a failed own read as an error, never the pool’s dashes with no reason', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) =>
+      own(q) ? Promise.reject(new Error('The read failed.')) : Promise.resolve(cut(q))
+    )
+    await openDashboard()
+    expect(await screen.findByText(/The read failed\./)).toBeTruthy()
+    expect(dashes()).toBe(0)
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
+  })
+
+  it('says they played no games where their own read has no row for them', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) =>
+      Promise.resolve(own(q) ? { ...cut(q), rows: [], total: 0 } : cut(q))
+    )
+    await openDashboard()
+    expect(await screen.findByText(/played no games in/)).toBeTruthy()
+    expect(dashes()).toBe(0)
+    expect(screen.queryByText(/^Bar: percentile among/)).toBeNull()
+    expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+  })
+
+  it('asks for no own read where the pool holds exactly 1,000 and was not cut', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const a = cut(q)
+      return Promise.resolve(a.rows.length === 1000 ? { ...a, total: 1000 } : a)
+    })
+    await openDashboard()
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-glance] [data-metric]').length).toBeGreaterThan(0)
+    )
+    expect(ownReads(2026)).toHaveLength(0)
+    expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+  })
+
+  it('reads them again in another mode, still outside, with no dashes between', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => Promise.resolve(cut(q)))
+    await openDashboard()
+    await outsideOnce()
+    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }))
+    await waitFor(() => expect(ownReads(2026).some((q) => q.transform === 'raw')).toBe(true))
+    await outsideOnce()
+    expect(dashes()).toBe(0)
+  })
+
+  it('drops an own read that lands after the season changed', async () => {
+    let release = (): void => {}
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      if (own(q) && q.scope.seasons[0] === 2026)
+        return new Promise((resolve) => {
+          release = () => resolve(cut(q))
+        })
+      return Promise.resolve(cut(q))
+    })
+    await openDashboard()
+    await waitFor(() => expect(ownReads(2026).length).toBeGreaterThan(0))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Season' }), {
+      target: { value: '1995' }
+    })
+    await waitFor(() => expect(screen.getByText(/^Bar: percentile among/)).toBeTruthy())
+    release()
+    // 1994-95 stays as it is: in the pool, ranked, with nothing said of a cut.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(OUTSIDE_POOL)).toBeNull()
+    expect(screen.getByText(/^Bar: percentile among/)).toBeTruthy()
+  })
+
+  it('reads them alone on On/off too', async () => {
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => Promise.resolve(cut(q)))
+    await openDashboard()
+    fireEvent.click(await screen.findByRole('tab', { name: 'On/off' }))
+    await waitFor(() =>
+      expect(
+        [...document.querySelectorAll('main [data-shared-reason]')].some(
+          (e) => e.textContent === OUTSIDE_POOL && !e.closest('[data-glance]')
+        )
+      ).toBe(true)
+    )
+    expect(screen.queryByText(/^Percentiles and ranks among/)).toBeNull()
   })
 
   it('reads them alone on a category tab too, the reason said once under a section', async () => {

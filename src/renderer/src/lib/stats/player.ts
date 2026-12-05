@@ -18,6 +18,7 @@ import {
   engineRanksFor,
   ownQualifiers,
   qualifies,
+  qualifiesFor,
   rankWithinTab,
   ROW_LIMIT,
   rowQualifies,
@@ -1017,12 +1018,37 @@ export function ownQuery(
 }
 
 /**
- * Whether a pool read left the player out because it was cut: it came back full. A pool that is not
- * full holds every player of the position, so one missing from it is not there for another reason,
- * and nothing is said for them.
+ * Whether a read was cut by its limit: the engine's `total` counts the rows before it. The page and
+ * the peek say "outside the 1,000" only of a read cut this way.
+ */
+export const poolCut = (pool: StatsResult): boolean => pool.total > pool.rows.length
+
+/**
+ * Whether a pool read left the player out because it was cut. A pool that is not cut holds every
+ * player of the position, so one missing from it is not there for another reason, and nothing is
+ * said for them.
  */
 export const outsideFetch = (pool: StatsResult, player: string): boolean =>
-  pool.rows.length >= ROW_LIMIT && !pool.rows.some((r) => r.id === player)
+  poolCut(pool) && !pool.rows.some((r) => r.id === player)
+
+/**
+ * Whether the position's pool would rank this value of the row: the engine's rule with `rankAmong`,
+ * as the client's `qualifiesFor` has it. Its own flag, and the minutes qualifier too unless the metric
+ * qualifies by its own minimum alone (D33); a shrunk rate with any sample. So a player under the
+ * minutes qualifier is ranked nowhere, inside the pool or out, and their line says the sample, not
+ * the cut. The page and the peek decide by this one rule.
+ */
+export function wouldRank(
+  row: StatsRow,
+  result: StatsResult,
+  metric: string,
+  position: string | null
+): boolean {
+  const v = row.values[metric]
+  if (!v || v.value === null) return false
+  if (result.columns.find((c) => c.id === metric)?.shrunk) return (v.sample ?? 0) > 0
+  return qualifiesFor(row, poolTab(position), metric, ownQualifiers(result))
+}
 
 /** A row with nothing ranked: no percentile, rank, pool or z-score, its values and flags kept. */
 export function unrankedRow(row: StatsRow): StatsRow {
@@ -1051,20 +1077,27 @@ export function withOwnRow(pool: StatsResult, own: StatsResult, player: string):
 }
 
 /**
- * The lines of a player outside the pool: a line they qualify for gets the reason it has no rank
- * (`OUTSIDE_POOL`), said once under its group. A line under the sample keeps its empty track, and one
- * with no value or with a reason from the read keeps what it had. The qualified flags of a read of one
- * row are the pool's: each is the value's sample against the metric's minimum.
+ * The lines of a player outside the pool: a line the pool would rank (`wouldRank`) gets the reason it
+ * has none (`OUTSIDE_POOL`), said once under its group. A line under the sample, theirs or the
+ * minutes qualifier's, keeps its empty track; one with no value or with a reason from the read keeps
+ * what it had, as does one that never has a rank (an unranked metric with no direction). `result` is
+ * the pool with their own row added (`withOwnRow`).
  */
-export function markOutside(views: SectionView[], row: StatsRow | undefined): SectionView[] {
+export function markOutside(
+  views: SectionView[],
+  result: StatsResult,
+  player: string,
+  position: string | null
+): SectionView[] {
+  const row = result.rows.find((r) => r.id === player)
   if (!row) return views
   return views.map((v) => ({
     ...v,
     lines: v.lines.map((l) =>
       l.missing === null &&
       l.value !== '—' &&
-      !l.info?.unranked &&
-      row.values[l.metric]?.qualified === true
+      !(l.info?.unranked && l.info.direction === 'neutral') &&
+      wouldRank(row, result, l.metric, position)
         ? { ...l, missing: OUTSIDE_POOL }
         : l
     )

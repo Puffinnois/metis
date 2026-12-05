@@ -3,9 +3,11 @@ import {
   markOutside,
   OUTSIDE_POOL,
   outsideFetch,
+  poolCut,
   ownQuery,
   unrankedRow,
-  withOwnRow
+  withOwnRow,
+  wouldRank
 } from '@/lib/stats/player'
 import type { SectionView, StatLine } from '@/lib/stats/dashboard'
 import type { StatsResult, StatsRow } from '@shared/stats/types'
@@ -18,7 +20,7 @@ const row = (id: string, qualified: Record<string, boolean> = {}): StatsRow => (
   group: {},
   games: 8,
   values: Object.fromEntries(
-    ['pts', 'reb', 'ast'].map((m) => [
+    ['pts', 'reb', 'ast', 'min', 'fg3_pct', 'go_ahead', 'flat'].map((m) => [
       m,
       {
         value: 10,
@@ -43,7 +45,11 @@ const result = (rows: StatsRow[]): StatsResult => ({
   ms: 1
 })
 
-const full = (): StatsResult => result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`)))
+/** The forwards' pool as the engine cuts it: 1,000 rows of 1,886. */
+const full = (): StatsResult => ({
+  ...result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`))),
+  total: 1886
+})
 
 const line = (metric: string, over: Partial<StatLine> = {}): StatLine => ({
   metric,
@@ -81,11 +87,13 @@ describe('a player outside the pool the rankings read', () => {
     expect(q.scope.positions).toBeUndefined()
   })
 
-  it('is outside only when the pool came back full without them', () => {
+  it('is outside only when the read was cut without them, by the engine’s count', () => {
     expect(outsideFetch(full(), 'far')).toBe(true)
     expect(outsideFetch(full(), 'p3')).toBe(false)
-    // A pool that is not full holds every player of the position: one missing is missing for
-    // another reason, and nothing is said for them.
+    // Exactly 1,000 players, all of them read: not cut, so one missing is missing for another reason.
+    const exactly = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`)))
+    expect(poolCut(exactly)).toBe(false)
+    expect(outsideFetch(exactly, 'far')).toBe(false)
     expect(outsideFetch(result([row('p1')]), 'far')).toBe(false)
   })
 
@@ -109,32 +117,67 @@ describe('a player outside the pool the rankings read', () => {
     expect(unrankedRow(row('x')).values.reb.pool).toBeUndefined()
   })
 
-  it('gives a qualified line the reason, and leaves the rest as the read has them', () => {
-    const views: SectionView[] = [
-      {
-        title: '',
-        lines: [
-          line('pts'),
-          line('reb'),
-          line('ast', { value: '—' }),
-          line('plus_minus', { value: '—', missing: 'No plus-minus here.' }),
-          line('per', { info: { unranked: true } as StatLine['info'] })
-        ]
-      }
-    ]
-    const own = row('far', { reb: false })
-    own.values.per = { ...own.values.pts }
-    const [v] = markOutside(views, own)
+  /** The pool with the player's own row added, its columns saying who qualifies alone or is shrunk. */
+  const pooled = (own: StatsRow): StatsResult => ({
+    ...withOwnRow(full(), result([own]), 'far'),
+    columns: [
+      { id: 'fg3_pct', ownQualifier: true },
+      { id: 'shr', shrunk: true }
+    ] as StatsResult['columns']
+  })
+  const views = (): SectionView[] => [
+    {
+      title: '',
+      lines: [
+        line('pts'),
+        line('reb'),
+        line('ast', { value: '—' }),
+        line('plus_minus', { value: '—', missing: 'No plus-minus here.' }),
+        line('fg3_pct'),
+        line('go_ahead', { info: { unranked: true, direction: 'higher' } as StatLine['info'] }),
+        line('flat', { info: { unranked: true, direction: 'neutral' } as StatLine['info'] })
+      ]
+    }
+  ]
+
+  it('gives the reason to a line the pool would rank, and leaves the rest as the read has them', () => {
+    const [v] = markOutside(views(), pooled(row('far', { reb: false })), 'far', 'F')
     expect(v.lines.map((l) => l.missing)).toEqual([
       OUTSIDE_POOL,
-      // Under the sample: its empty track says so.
+      // Under its own sample: its empty track says so.
       null,
       // No value: nothing to rank.
       null,
       'No plus-minus here.',
-      // Ranked by no one by design.
+      OUTSIDE_POOL,
+      // Ranked with no bar: it would have a rank.
+      OUTSIDE_POOL,
+      // Never ranked: no reason to give.
       null
     ])
-    expect(markOutside(views, undefined)).toBe(views)
+    expect(markOutside(views(), result([]), 'far', 'F')).toEqual(views())
+  })
+
+  it('says nothing of the cut to a player under the minutes qualifier, as the pool ranks them nowhere', () => {
+    const under = row('far', { min: false })
+    const [v] = markOutside(views(), pooled(under), 'far', 'F')
+    // Only the metric that qualifies by its own minimum alone (D33) would be ranked.
+    expect(v.lines.map((l) => l.missing)).toEqual([
+      null,
+      null,
+      null,
+      'No plus-minus here.',
+      OUTSIDE_POOL,
+      null,
+      null
+    ])
+  })
+
+  it('ranks a shrunk rate with any sample, as the engine does', () => {
+    const r = row('far', { min: false })
+    r.values.shr = { ...r.values.pts, qualified: false, sample: 3 }
+    expect(wouldRank(r, pooled(r), 'shr', 'F')).toBe(true)
+    r.values.shr = { ...r.values.shr, sample: 0 }
+    expect(wouldRank(r, pooled(r), 'shr', 'F')).toBe(false)
   })
 })

@@ -92,6 +92,14 @@ describe('a category section’s count line (T1917)', () => {
     expect(document.querySelector('[data-shared-reason]')).toBeNull()
   })
 
+  it('counts a shared reason beside a missing line with no reason, saying nothing for that one', () => {
+    draw([line('pts', '21.4', null), line('defl', '—', R), line('scr', '—', null)], [])
+    expect(document.querySelector('[data-shared-reason]')?.textContent).toBe(`1 figure: ${R}`)
+    expect(valued()).toBe(
+      '1 of 3 have a value here; the rest are not recorded for this league or scope.'
+    )
+  })
+
   it('leaves out a note restating a line’s reason and keeps one on a metric with a value', () => {
     draw(
       [line('pts', '21.4', null), line('defl', '—', R), line('scr', '—', R)],

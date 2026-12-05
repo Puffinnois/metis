@@ -7,7 +7,7 @@ import type { SectionView } from '@/lib/stats/dashboard'
 import { linesReasons, unsaid } from '@/lib/stats/pageTheme'
 import { useOwnRow } from '@/lib/stats/useOwnRow'
 import { useStatsQuery } from '@/lib/stats/useStats'
-import type { StatsQuery, StatsResult, StatsRow } from '@shared/stats/types'
+import type { StatsQuery, StatsResult } from '@shared/stats/types'
 
 const FRESH = { keepLast: false }
 
@@ -17,7 +17,8 @@ const FRESH = { keepLast: false }
  */
 export interface OwnRead {
   query: (metrics: string[]) => StatsQuery
-  mark: (views: SectionView[], row: StatsRow | undefined) => SectionView[]
+  /** The section's lines marked from the pool with the subject's own row added. */
+  mark: (views: SectionView[], result: StatsResult) => SectionView[]
 }
 
 /**
@@ -114,17 +115,11 @@ function SectionBody({
   const q = useMemo(() => query(section.metrics), [query, section.metrics])
   const { result: pool, error } = useStatsQuery(q, version, FRESH)
   const oq = useMemo(() => (own ? own.query(section.metrics) : null), [own, section.metrics])
-  const { result, outside } = useOwnRow(pool, oq, subject, version)
-  if (!result) return <Loading error={error} />
+  const { result, outside, error: ownError } = useOwnRow(pool, oq, subject, version)
+  if (!result) return <Loading error={error ?? ownError} />
   const valued = valuedCount(section, result, subject)
   const read = view(section, result)
-  const views =
-    outside && own
-      ? own.mark(
-          read,
-          result.rows.find((r) => r.id === subject)
-        )
-      : read
+  const views = outside && own ? own.mark(read, result) : read
   // This line promises each missing figure its own reason only where every one has a reason from the
   // read and none is said once under the lines instead (D59).
   const below = views.some((v) => linesReasons(v.lines).length > 0)

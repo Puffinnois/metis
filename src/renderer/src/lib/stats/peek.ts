@@ -8,7 +8,14 @@ import type {
 import { statLine, type StatLine } from './dashboard'
 import { amongWords, fmtStat, ordinal } from './format'
 import { seasonLabel } from './league'
-import { OUTSIDE_POOL, OVERVIEW_SECTION, positionQuery, rankedPool } from './player'
+import {
+  OUTSIDE_POOL,
+  OVERVIEW_SECTION,
+  poolCut,
+  positionQuery,
+  rankedPool,
+  wouldRank
+} from './player'
 import {
   defaultType,
   moveToSeason,
@@ -20,7 +27,6 @@ import {
   type SeasonType,
   type StatsScope
 } from './scope'
-import { ROW_LIMIT } from './leaderboard'
 import { RATINGS_SECTION, teamPoolQuery, teamRecord, type TeamGame } from './team'
 import { belowSample } from './pageTheme'
 import type { LinkTarget } from '@/lib/linkRest'
@@ -294,13 +300,14 @@ export function playerPeek(args: {
   const among = `Percentiles among qualified ${amongWords(position)}`
   const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
   // Outside the pool the page ranks no one either and gives no reason. A reason is said only where the
-  // reads establish it: below the sample from the player's own flags (each bar's value against its
-  // minimum); outside the fetch only when the pool came back full and the player's season row has a
-  // position, since the engine filters the pool on that row's position and a row with none is never
-  // in it, whatever its minutes. Anything else is "Not ranked" with no cause.
-  const valued = metrics.map((m) => row.values[m]).filter((v) => v && v.value !== null)
-  const belowAll = valued.length > 0 && valued.every((v) => !v?.qualified)
-  const poolFull = pool.rows.length >= ROW_LIMIT && !!me.position
+  // reads establish it: below the sample where the pool would rank none of the bars (`wouldRank`, the
+  // page's rule: each value's flag, and the minutes qualifier unless the metric qualifies alone);
+  // outside the fetch only when the pool was cut and the player's season row has a position, since
+  // the engine filters the pool on that row's position and a row with none is never in it, whatever
+  // its minutes. Anything else is "Not ranked" with no cause.
+  const valued = metrics.filter((m) => row.values[m] && row.values[m].value !== null)
+  const belowAll = valued.length > 0 && valued.every((m) => !wouldRank(row, from, m, position))
+  const poolFull = poolCut(pool) && !!me.position
   const note = !inPool
     ? belowAll
       ? `Not ranked: below the qualifying sample, on ${games}`
