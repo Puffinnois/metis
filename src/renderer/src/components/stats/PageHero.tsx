@@ -123,7 +123,12 @@ export function PageHero({
   // travels here, or the picture settles in place (T1908, lib/motion.ts).
   const visit = useVisit()
   const live = sweep.place !== null
+  // Once a visit: an effect run again (StrictMode's second run, a remount) neither takes another carry
+  // nor settles the picture the first run sent travelling.
+  const arrived = useRef(0)
   useLayoutEffect(() => {
+    if (arrived.current === visit.id) return
+    arrived.current = visit.id
     if (band.current) heroArrival(band.current, live, takeCarried())
   }, [visit.id, live])
   return (

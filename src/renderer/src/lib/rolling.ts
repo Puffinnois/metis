@@ -58,3 +58,6 @@ export const sameRoll = (a: RollState | null, b: RollState): boolean =>
   a.shown === b.shown &&
   a.rolled === b.rolled &&
   a.roll === b.roll
+
+/** A roll's length: moderate (240 ms), the last character 30 ms a place late, and a frame's margin. */
+export const rollMs = (value: string): number => 240 + 30 * Math.max(0, value.length - 1) + 50

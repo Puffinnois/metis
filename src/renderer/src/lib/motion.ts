@@ -1,18 +1,11 @@
-import {
-  createContext,
-  createElement,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useState
-} from 'react'
+import { createContext, createElement, useContext, useEffect, useId, useState } from 'react'
 
 /**
  * Motion (D58, T1908): what moves, when, and only on the tokens of T1902 (`--motion-*` in main.css).
  *
  * - **The level** is the reader's choice in Settings (`data-motion` on <html>), and until they choose,
- *   the system's reduced-motion setting. CSS reads it through the tokens; what script starts (a view
- *   transition) asks `motionLevel()`.
+ *   the system's reduced-motion setting. CSS reads it through the tokens; what script decides (a
+ *   claim, the hero's arrival, the carry) asks `motionLevel()`.
  * - **Nothing moves on a keyboard action** (D58's "Never"): J and K, the arrows, Enter on a row, a
  *   sort by keyboard, Space, Ctrl+Z, Back and Forward by key. The last input is noted before any
  *   handler sees it, so whatever a key sets going (a new page, a sort, a new scope) knows it was a key.
@@ -57,7 +50,9 @@ export const ONCE = ['m-grow', 'm-reveal', 'm-roll', 'm-pop', 'm-rise', 'm-settl
 
 /**
  * Settles what is on screen: each element drawn with a motion is marked as shown, so choosing another
- * level in Settings (Off to Full) does not play the page under the dialog again.
+ * level in Settings (Off to Full), or the system's setting changing while none is chosen, does not
+ * play the page under it again. A settled element keeps its mark until it goes: an element that moves
+ * again is a new one (keyed by its visit), or has its class taken off and put back (`playOnce`).
  */
 export function settleShown(root: ParentNode = document): void {
   for (const el of root.querySelectorAll(ONCE.map((c) => `.${c}`).join(',')))
@@ -69,6 +64,21 @@ if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
     attributes: true,
     attributeFilter: ['data-motion']
   })
+  if (typeof window.matchMedia === 'function') {
+    window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => {
+      if (!document.documentElement.dataset.motion) settleShown()
+    })
+  }
+}
+
+/**
+ * Plays a motion class on an element the page keeps (the hero's picture): put on now, taken off after
+ * `ms` by a timer, not by `animationend`, which never comes where the level draws no animation.
+ */
+export function playOnce(el: HTMLElement, cls: string, ms: number): void {
+  el.classList.remove('m-settled')
+  el.classList.add(cls)
+  setTimeout(() => el.classList.remove(cls), ms)
 }
 
 // ---- The press ----
@@ -162,6 +172,8 @@ export interface Visit {
   id: number
   key: string
   live: boolean
+  /** When it opened (`performance.now()`): a picture arriving within its opening may fade in. */
+  at?: number
 }
 
 let visits = 0
@@ -197,7 +209,20 @@ export function noteReturn(): void {
 }
 
 function nextVisit(key: string): Visit {
-  return { id: ++visits, key, live: !returning && last !== 'key' }
+  return { id: ++visits, key, live: !returning && last !== 'key', at: performance.now() }
+}
+
+/** A page key's subject not chosen yet (the leader shown by default arrives once read). */
+export const PENDING = '?'
+
+/**
+ * Whether `next` is the same opening as `was`: the same page, with a subject that was pending now
+ * known (Players opened with no player chosen, then its default arriving). One opening, one visit.
+ */
+export function sameOpening(was: string, next: string): boolean {
+  const a = was.split('|')
+  const b = next.split('|')
+  return a.length === b.length && a.every((p, i) => p === b[i] || p === PENDING)
 }
 
 const VisitContext = createContext<Visit>({ id: 0, key: '', live: true })
@@ -216,17 +241,13 @@ export function MotionVisits({
   children: React.ReactNode
 }): React.JSX.Element {
   const [visit, setVisit] = useState(() => nextVisit(page))
-  if (visit.key !== page) setVisit(nextVisit(page))
+  if (visit.key !== page)
+    setVisit(sameOpening(visit.key, page) ? { ...visit, key: page } : nextVisit(page))
   // The return is spent once the page it named is shown, and so is a carry: a hero not drawn with its
   // page's first draw (a page still loading) settles in place instead (`useHeroArrival`).
   useEffect(() => {
     returning = false
     carried = null
-  }, [visit.id])
-  // A new page's motions are its own: what was settled by a change of level is released before the
-  // page first paints, so an element kept from the last page moves again when this one says so.
-  useLayoutEffect(() => {
-    for (const el of document.querySelectorAll('.m-settled')) el.classList.remove('m-settled')
   }, [visit.id])
   return createElement(VisitContext.Provider, { value: visit }, children)
 }
@@ -242,7 +263,7 @@ export const useVisit = (): Visit => useContext(VisitContext)
  * section read later, a sort, a filter, a new scope) is drawn at once: null.
  */
 export const REVEAL_OPEN_MS = 800
-const claimed = new Map<string, { at: number; n: number }>()
+const claimed = new Map<string, { at: number; n: number; by: Map<string, Claim | null> }>()
 
 export interface Claim {
   place: number
@@ -250,20 +271,53 @@ export interface Claim {
   since: number
 }
 
-export function claimReveal(visit: Visit, surface: string, now = performance.now()): Claim | null {
-  if (!visit.live) return null
+/**
+ * An element's claim (`by`: the element's own id, so a render done twice, under StrictMode or redone
+ * after an interruption, claims once). Refused on a page reached by a key, when the last input is a
+ * key (a tab or a scope changed by the keyboard), and at Off; a part first shown later on the same
+ * page by a pointer press may still move once.
+ */
+export function claimReveal(
+  visit: Visit,
+  surface: string,
+  now = performance.now(),
+  by: string | null = null
+): Claim | null {
   const key = `${visit.id}|${surface}`
   const was = claimed.get(key)
-  if (!was) {
+  if (by !== null && was?.by.has(by)) return was.by.get(by) ?? null
+  const claim = decide(visit, key, was, now)
+  if (by !== null) claimed.get(key)?.by.set(by, claim)
+  return claim
+}
+
+function decide(
+  visit: Visit,
+  key: string,
+  was: { at: number; n: number; by: Map<string, Claim | null> } | undefined,
+  now: number
+): Claim | null {
+  if (!visit.live || last === 'key' || motionLevel() === 'off') {
+    if (!was) claimed.set(key, { at: -Infinity, n: 0, by: new Map() })
+    return null
+  }
+  if (!was || was.at === -Infinity) {
     // Old visits' claims are dropped as new ones come, so the map stays small.
     if (claimed.size > 200) claimed.clear()
-    claimed.set(key, { at: now, n: 1 })
+    claimed.set(key, { at: now, n: 1, by: was?.by ?? new Map() })
     return { place: 0, since: 0 }
   }
   const since = now - was.at
   if (since > REVEAL_OPEN_MS) return null
   return { place: was.n++, since: Math.round(since) }
 }
+
+/** Whether a picture arriving now may fade in: within its page's opening, by the pointer, not at Off. */
+export const arrivingFades = (visit: Visit, now = performance.now()): boolean =>
+  visit.live &&
+  last !== 'key' &&
+  motionLevel() !== 'off' &&
+  (visit.at === undefined || now - visit.at <= REVEAL_OPEN_MS)
 
 /** For tests. */
 export function forgetMotion(): void {
@@ -289,7 +343,7 @@ export function travelTo(from: Box, to: Box): string | null {
   return `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${s.toFixed(3)})`
 }
 
-/** Removes an element's motion class once its own animation ends (not a child's). */
+/** Runs `done` once an element's own animation ends (not a child's): for the travelling copy, at Full. */
 function whenDone(el: HTMLElement, done: () => void): void {
   const end = (e: AnimationEvent): void => {
     if (e.target !== el) return
@@ -309,17 +363,15 @@ function whenDone(el: HTMLElement, done: () => void): void {
  * crossfade and Off nothing (main.css); neither carries.
  */
 export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null): void {
-  if (!live) return
+  if (!live || motionLevel() === 'off') return
   const sel =
     c?.kind === 'team'
       ? '[data-picture="team"]'
       : '[data-picture="portrait"], [data-picture="team"]'
   const picture = band.querySelector<HTMLElement>(sel)
   if (!picture) return
-  const settle = (): void => {
-    picture.classList.add('m-settle')
-    whenDone(picture, () => picture.classList.remove('m-settle'))
-  }
+  // The settle's longest (moderate, 240 ms) and a frame's margin.
+  const settle = (): void => playOnce(picture, 'm-settle', 300)
   const from = c?.from
   const ghost = c?.ghost
   if (!from || !ghost) {
@@ -367,8 +419,7 @@ function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string)
     picture.removeEventListener('load', onLoad, true)
     picture.removeEventListener('error', onLoad, true)
     picture.classList.remove('m-under')
-    picture.classList.add('m-arrive')
-    whenDone(picture, () => picture.classList.remove('m-arrive'))
+    playOnce(picture, 'm-arrive', 200)
     ghost.classList.add('m-ghost-out')
     whenDone(ghost, () => ghost.remove())
   }
@@ -405,11 +456,13 @@ export function useReveal(
   ready = true
 ): { place: number | null; since: number; key: number } {
   const visit = useVisit()
+  const id = useId()
   const [decided, setDecided] = useState<{ visit: number; claim: Claim | null } | null>(null)
   let claim: Claim | null = null
   if (surface !== null && ready && decided?.visit !== visit.id) {
-    // Decided in render, once per visit (React draws again at once with it kept).
-    claim = claimReveal(visit, surface)
+    // Decided in render, once per visit (React draws again at once with it kept); the element's id
+    // makes a render done twice the same claim.
+    claim = claimReveal(visit, surface, undefined, id)
     setDecided({ visit: visit.id, claim })
   } else if (surface !== null && decided?.visit === visit.id) {
     claim = decided.claim

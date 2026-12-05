@@ -25,6 +25,7 @@ import { fmtStat } from '@/lib/stats/format'
 import {
   CARD_LEADS,
   cardLead,
+  markName,
   cardMark,
   careerHighGames,
   leaderQuery,
@@ -240,7 +241,7 @@ function Placeholder(): React.JSX.Element {
     <div
       aria-hidden="true"
       data-home-fav-placeholder=""
-      className="flex h-[92px] items-center gap-3 rounded-[var(--lg-radius)] border border-line bg-panel px-4"
+      className="flex h-[110px] items-center gap-3 rounded-[var(--lg-radius)] border border-line bg-panel px-4"
     >
       <div className="size-11 flex-none animate-pulse rounded-full bg-panel-2" />
       <div className="flex flex-1 flex-col gap-2">
@@ -291,7 +292,7 @@ function Shell({
       aria-label={fav.name}
       data-home-fav={kind}
       style={vars as React.CSSProperties}
-      className="relative flex h-[92px] items-center gap-3 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel py-2.5 pr-3 pl-4"
+      className="relative flex h-[110px] items-center gap-3 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel py-2.5 pr-3 pl-4"
     >
       {/* The team's colour, as a mark: fitted to 3:1 on the panel. */}
       <span
@@ -546,23 +547,6 @@ function PlayerCard({
             >
               {lineText}
             </span>
-            {mark && 'count' in mark && (
-              <MarkChip
-                kind="career-high"
-                title={`Career high in this game: ${mark.value} ${byId?.get(mark.count === 'fg3m' ? 'fg3m' : mark.count)?.label.toLowerCase() ?? mark.count}, above every earlier game of the same season type (${mark.of}). Before: ${mark.before}.`}
-              >
-                Career high
-              </MarkChip>
-            )}
-            {mark && 'lead' in mark && (
-              <MarkChip
-                kind="leads"
-                title={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`}`}
-              >
-                {/* Named, so it does not read as the last game's: "Leads the NBA in points". */}
-                {leadWords(own)} in {byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}
-              </MarkChip>
-            )}
           </span>
           <span className="flex min-w-0">
             <GameLink
@@ -572,6 +556,28 @@ function PlayerCard({
               league={section.league}
             />
           </span>
+          {/* The mark on its own line, so it never cuts the game's figures (T1908). */}
+          {mark && (
+            <span className="flex h-[18px] min-w-0 items-center">
+              {mark && 'count' in mark && (
+                <MarkChip
+                  kind="career-high"
+                  title={`Career high in this game: ${mark.value} ${byId?.get(mark.count === 'fg3m' ? 'fg3m' : mark.count)?.label.toLowerCase() ?? mark.count}, above every earlier game of the same season type (${mark.of}). Before: ${mark.before}.`}
+                >
+                  Career high
+                </MarkChip>
+              )}
+              {mark && 'lead' in mark && (
+                <MarkChip
+                  kind="leads"
+                  title={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`}`}
+                >
+                  {/* Named, so it does not read as the last game's: "Leads the NBA in points". */}
+                  {leadWords(own)} in {markName(byId?.get(mark.metric), mark.metric)}
+                </MarkChip>
+              )}
+            </span>
+          )}
         </>
       )}
     </Shell>

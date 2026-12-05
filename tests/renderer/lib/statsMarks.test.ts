@@ -17,6 +17,7 @@ import {
   leaderQuery,
   leadWords,
   leadsLeague,
+  markName,
   meetsWholeSeason,
   teamGamesIn,
   wholeSeasonLines,
@@ -333,5 +334,13 @@ describe("a favourite's card", () => {
     ])
     expect(cardLead([pts, reb], ['pts', 'reb'], 'a', byId)?.metric).toBe('reb')
     expect(cardLead([pts, reb], ['pts', 'reb'], 'c', byId)).toBeNull()
+  })
+})
+
+describe('a statistic named in a card’s mark', () => {
+  it('is its name where short, else its short form, so the longest wording fits', () => {
+    expect(markName({ label: 'Points', short: 'PTS' }, 'pts')).toBe('points')
+    expect(markName({ label: 'True shooting percentage', short: 'TS%' }, 'ts_pct')).toBe('TS%')
+    expect(markName(undefined, 'pts')).toBe('pts')
   })
 })

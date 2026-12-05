@@ -338,3 +338,12 @@ export function cardLead(
   }
   return null
 }
+
+/**
+ * A statistic named in a mark on a card: its name where short ("points"), else its short form ("TS%"),
+ * so "Leads Division I in …" fits a card at 1280 px.
+ */
+export function markName(info: { label: string; short?: string } | undefined, id: string): string {
+  if (!info) return id
+  return info.label.length <= 12 ? info.label.toLowerCase() : (info.short ?? info.label)
+}

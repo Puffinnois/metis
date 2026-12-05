@@ -75,7 +75,7 @@ import type { UpdateState } from '@shared/types'
 import { useAnyRefreshBusy, useReadAhead } from '@/lib/stats/readAhead'
 import { showKeptSize } from '@/lib/stats/kept'
 import { carryInto } from '@/lib/carry'
-import { MotionVisits } from '@/lib/motion'
+import { MotionVisits, PENDING } from '@/lib/motion'
 
 /**
  * A page to open: Back, Forward, a page from Back's list, or a dev note's "Go there"; a new nonce opens
@@ -295,10 +295,14 @@ export function StatsApp({
   // ones, rather than the whole screen drawn before anything shows (D58, T1909).
   // From another screen, a pointer press carries the row's name into the page's hero (T1908).
   const openPlayer = (id: string): void =>
-    carryInto(screen !== 'player', () => {
-      setPlayer(id)
-      setScreen('player')
-    })
+    carryInto(
+      screen !== 'player',
+      () => {
+        setPlayer(id)
+        setScreen('player')
+      },
+      'player'
+    )
 
   const bestTeam = useStatsQuery(
     team === null && screen === 'team' && data.byId.size > 0 ? defaultTeamQuery(scope) : null,
@@ -309,10 +313,14 @@ export function StatsApp({
     (bestTeam.loading ? null : defaultTeam(bestTeam.result, seasonOf(data.seasons, scope.season)))
   if (team === null && screen === 'team' && shownTeam !== null) setTeam(shownTeam)
   const openTeam = (id: string): void =>
-    carryInto(screen !== 'team', () => {
-      setTeam(id)
-      setScreen('team')
-    })
+    carryInto(
+      screen !== 'team',
+      () => {
+        setTeam(id)
+        setScreen('team')
+      },
+      'team'
+    )
 
   const openGame = (id: string): void =>
     carryInto(screen !== 'games' || games.game === null, () => {
@@ -321,7 +329,9 @@ export function StatsApp({
     })
 
   // The page on show: the peek closes on its change (T1913), and motion reveals once per page (T1908).
-  const page = `${league}|${screen}|${player ?? ''}|${team ?? ''}|${screen === 'games' ? `${games.game ?? ''}|${games.date ?? ''}` : ''}`
+  // A subject not chosen yet is pending: its default arriving continues the same visit.
+  const subject = (id: string | null, on: boolean): string => id ?? (on ? PENDING : '')
+  const page = `${league}|${screen}|${subject(player, screen === 'player')}|${subject(team, screen === 'team')}|${screen === 'games' ? `${games.game ?? ''}|${games.date ?? ''}` : ''}`
 
   // The Compare tray (T1916): Compare's own picks, made from any screen of the league.
   const tray = useTrayState({

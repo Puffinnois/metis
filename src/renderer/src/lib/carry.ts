@@ -5,7 +5,7 @@ import { pressedControl } from '@/lib/press'
 /**
  * A row carried into its page (D58, T1908): a pointer press of a row or of a player's or team's name
  * opens its page with the row's picture travelling, by transform alone, from where it was pressed to
- * its place in the page's hero (lib/motion.ts's `useCarryArrival` moves it; main.css's `.m-travel`).
+ * its place in the page's hero (lib/motion.ts's `heroArrival` moves a copy of it; main.css's `.m-ghost`).
  *
  * Not the browser's view transition: measured on the full database, it held the press's frame for the
  * old page's picture and rendered the new page in one blocking pass (a 117 to 133 ms frame and the
@@ -22,13 +22,20 @@ import { pressedControl } from '@/lib/press'
 
 const NAMED = '[data-link^="player:"], [data-link^="team:"], [data-link^="game:"]'
 
-/** The kind of page the pressed control opens and where its subject's picture is, if on screen. */
-export function carriedFrom(control: Element | null): Omit<Carried, 'at'> | null {
+/**
+ * Where the pressed control's picture of the page's subject is, if on screen. `kind` is the page being
+ * opened, given by the caller (`openPlayer`, `openTeam`), not read off the row: a player's row whose
+ * team link comes first still carries the headshot. Without it, the control's first link says.
+ */
+export function carriedFrom(
+  control: Element | null,
+  opened: 'player' | 'team' | null = null
+): Omit<Carried, 'at'> | null {
   if (!control) return null
   const link = (
     control.matches(NAMED) ? control : control.querySelector(NAMED)
   ) as HTMLElement | null
-  const kind = link?.dataset.link?.split(':')[0]
+  const kind = opened ?? link?.dataset.link?.split(':')[0]
   if (kind !== 'player' && kind !== 'team') return null
   // The control's own picture (a home card), else its row's (a name in a table's row).
   const sel = `[data-picture="${kind}"]`
@@ -52,11 +59,18 @@ export const carries = (into: boolean): boolean =>
 
 /**
  * Opens a page: `into` when it is another screen's (a board's row into a player's page); `update` the
- * state change, run as a transition, as T1909 left it.
+ * state change, run as a transition, as T1909 left it; `kind` the page opened (a game carries nothing).
  */
-export function carryInto(into: boolean, update: () => void): void {
+export function carryInto(
+  into: boolean,
+  update: () => void,
+  kind: 'player' | 'team' | null = null
+): void {
   // The control whose press is acting, else (a control acting on its click) the one last pressed.
-  const from = carries(into) ? carriedFrom(pressedControl() ?? lastPressedControl()) : null
+  const from =
+    carries(into) && kind !== null
+      ? carriedFrom(pressedControl() ?? lastPressedControl(), kind)
+      : null
   setCarried(from && { ...from, at: performance.now() })
   startTransition(update)
 }

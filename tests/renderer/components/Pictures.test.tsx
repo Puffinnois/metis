@@ -170,4 +170,25 @@ describe('a picture arriving (T1908)', () => {
     expect(img.className).not.toContain('transition-opacity')
     expect(img.className).toContain('opacity-100')
   })
+
+  it('never fades an image already loaded when it is drawn, however the page was reached', () => {
+    const complete = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'complete')
+    const width = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'naturalWidth')
+    Object.defineProperty(HTMLImageElement.prototype, 'complete', {
+      configurable: true,
+      get: () => true
+    })
+    Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', {
+      configurable: true,
+      get: () => 64
+    })
+    try {
+      const img = draw(true)
+      expect(img.className).toContain('opacity-100')
+      expect(img.className).not.toContain('transition-opacity')
+    } finally {
+      if (complete) Object.defineProperty(HTMLImageElement.prototype, 'complete', complete)
+      if (width) Object.defineProperty(HTMLImageElement.prototype, 'naturalWidth', width)
+    }
+  })
 })

@@ -74,14 +74,25 @@ export function TrayBar({
   const what = state.entity === 'player' ? 'players' : 'teams'
   const bar = useRef<HTMLElement>(null)
   const focusProps = useFocusAfterRemoval(state, bar, shown)
-  // Brought in by a pointer pick, the bar rises 8 px, opaque throughout (T1908); its height is taken at once. Not
-  // when it is shown again with picks in it (back from Compare, another screen), nor by a key.
+  // Brought in by a pointer pick while it is shown, the bar rises 8 px, opaque throughout (T1908); its
+  // height is taken at once. Not when it is shown again with picks in it (back from Compare, another
+  // screen), nor by a key. The rise ends by a timer, not `animationend`, which never comes where the
+  // level draws no animation; a tray not shown is not rising.
   const [seen, setSeen] = useState({ n, rising: false })
   let rising = seen.rising
   if (seen.n !== n) {
-    rising = trayRises(seen.n, n, rising)
+    rising = shown && trayRises(seen.n, n, rising)
+    setSeen({ n, rising })
+  } else if (rising && !shown) {
+    rising = false
     setSeen({ n, rising })
   }
+  useEffect(() => {
+    if (!rising) return
+    // The rise (base, 160 ms) and a frame's margin.
+    const t = setTimeout(() => setSeen((was) => ({ ...was, rising: false })), RISE_MS)
+    return () => clearTimeout(t)
+  }, [rising])
   return (
     <>
       {/* Polite, without the status role the undo toast's region has: one line said per pick. Two
@@ -99,9 +110,6 @@ export function TrayBar({
           ref={bar}
           {...focusProps}
           style={{ height: TRAY_PX }}
-          onAnimationEnd={(e) => {
-            if (e.target === e.currentTarget) setSeen((was) => ({ ...was, rising: false }))
-          }}
           className={cn(
             'flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4',
             rising && 'm-rise'
@@ -390,3 +398,5 @@ export function CompareToggle({
     </StatsButton>
   )
 }
+
+const RISE_MS = 200

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import {
   MotionVisits,
   REVEAL_OPEN_MS,
+  arrivingFades,
   claimReveal,
   forgetMotion,
   growDelay,
@@ -12,6 +13,8 @@ import {
   lastInput,
   motionLevel,
   noteReturn,
+  playOnce,
+  sameOpening,
   setCarried,
   setLastInput,
   settleShown,
@@ -20,10 +23,12 @@ import {
   travelTo,
   trayRises,
   useReveal,
+  VisitProvider,
   type Carried,
   type Visit
 } from '@/lib/motion'
-import { nextRoll } from '@/lib/rolling'
+import { nextRoll, rollMs } from '@/lib/rolling'
+import { RollingFigure } from '@/components/stats/RollingFigure'
 
 beforeEach(() => {
   forgetMotion()
@@ -282,5 +287,123 @@ describe('a change of the motion level', () => {
       '<span class="m-roll"></span><span class="m-grow"></span><span class="x"></span>'
     settleShown()
     expect(document.querySelectorAll('.m-settled')).toHaveLength(2)
+  })
+})
+
+describe('a claim (the manager’s review)', () => {
+  it('is refused after a key, even on a page opened by the pointer; a later pointer press may claim once', () => {
+    setLastInput('key')
+    expect(claimReveal(visit(5), 'chart', 0)).toBeNull()
+    setLastInput('pointer')
+    expect(claimReveal(visit(5), 'chart', 10)).toEqual({ place: 0, since: 0 })
+  })
+
+  it('is refused at Off', () => {
+    document.documentElement.dataset.motion = 'off'
+    expect(claimReveal(visit(6), 'bars', 0)).toBeNull()
+  })
+
+  it('is the same however many times an element renders', () => {
+    const a = claimReveal(visit(7), 'bars', 0, 'a')
+    expect(claimReveal(visit(7), 'bars', 5, 'a')).toEqual(a)
+    expect(claimReveal(visit(7), 'bars', 5, 'b')).toEqual({ place: 1, since: 5 })
+    expect(claimReveal(visit(7), 'bars', 6, 'b')).toEqual({ place: 1, since: 5 })
+  })
+})
+
+describe('one opening, one visit', () => {
+  it('a pending subject becoming known is the same opening; another subject is not', () => {
+    expect(sameOpening('nba|player|?||', 'nba|player|201939||')).toBe(true)
+    expect(sameOpening('nba|player|201939||', 'nba|player|1629029||')).toBe(false)
+    expect(sameOpening('nba|player|?||', 'nba|team||?|')).toBe(false)
+  })
+
+  it('a picture fades only within its page’s opening, by the pointer, not at Off', () => {
+    setLastInput('pointer')
+    const v = { ...visit(8), at: 1000 }
+    expect(arrivingFades(v, 1000 + REVEAL_OPEN_MS)).toBe(true)
+    expect(arrivingFades(v, 1000 + REVEAL_OPEN_MS + 1)).toBe(false)
+    expect(arrivingFades({ ...v, live: false }, 1001)).toBe(false)
+    setLastInput('key')
+    expect(arrivingFades(v, 1001)).toBe(false)
+    setLastInput('pointer')
+    document.documentElement.dataset.motion = 'off'
+    expect(arrivingFades(v, 1001)).toBe(false)
+  })
+})
+
+describe('after a change of level', () => {
+  it('a class played on a kept element is taken off by a timer, with what settled it', () => {
+    vi.useFakeTimers()
+    try {
+      const el = document.createElement('div')
+      el.className = 'm-settled'
+      playOnce(el, 'm-settle', 300)
+      expect(el.className).toBe('m-settle')
+      vi.advanceTimersByTime(300)
+      expect(el.className).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the next page’s elements move: what was settled stays with the old page', () => {
+    render(<Pages />)
+    document.documentElement.dataset.motion = 'off'
+    settleShown()
+    document.documentElement.dataset.motion = 'full'
+    setLastInput('pointer')
+    fireEvent.click(screen.getByText('page'))
+    expect(places()).toEqual(['0', '1', '2'])
+  })
+
+  it('the hero arrives at Off as it is: no class, nothing waiting', () => {
+    document.documentElement.dataset.motion = 'off'
+    const band = document.createElement('header')
+    band.innerHTML = '<div data-picture="portrait"></div>'
+    heroArrival(band, true, null)
+    expect((band.firstChild as HTMLElement).className).toBe('')
+  })
+})
+
+describe('a rolling figure, drawn', () => {
+  it('is split into characters while it rolls, read once, and plain text after', () => {
+    vi.useFakeTimers()
+    try {
+      setLastInput('pointer')
+      const { container, rerender } = render(
+        <VisitProvider value={visit(9)}>
+          <RollingFigure value="—" scope="s" />
+        </VisitProvider>
+      )
+      rerender(
+        <VisitProvider value={visit(9)}>
+          <RollingFigure value="34-10" scope="s" />
+        </VisitProvider>
+      )
+      expect(container.querySelectorAll('.m-roll')).toHaveLength(5)
+      expect(container.querySelector('.sr-only')?.textContent).toBe('34-10')
+      act(() => vi.advanceTimersByTime(rollMs('34-10')))
+      expect(container.querySelector('.m-roll')).toBeNull()
+      expect(container.textContent).toBe('34-10')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is plain text at Off', () => {
+    document.documentElement.dataset.motion = 'off'
+    setLastInput('pointer')
+    const { container, rerender } = render(
+      <VisitProvider value={visit(10)}>
+        <RollingFigure value="—" scope="s" />
+      </VisitProvider>
+    )
+    rerender(
+      <VisitProvider value={visit(10)}>
+        <RollingFigure value="28.6" scope="s" />
+      </VisitProvider>
+    )
+    expect(container.textContent).toBe('28.6')
   })
 })

@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { lastInput, useVisit } from '@/lib/motion'
-import { nextRoll, sameRoll, type RollState } from '@/lib/rolling'
+import { useEffect, useState } from 'react'
+import { lastInput, motionLevel, useVisit } from '@/lib/motion'
+import { nextRoll, rollMs, sameRoll, type RollState } from '@/lib/rolling'
 
 /**
  * A page's headline number rolling into place (D58, T1908): when the page is opened by the pointer
@@ -31,7 +31,15 @@ export function RollingFigure({
   })
   // Kept in render: React draws again at once with it, and the roll's key holds still after that.
   if (!sameRoll(state, next)) setState(next)
-  if (next.rolled !== value) return <>{value}</>
+  // Once the roll has ended the figure is plain text again, so it is selected, copied and found once.
+  const [ended, setEnded] = useState(0)
+  const rolling = next.rolled === value && ended !== next.roll && motionLevel() !== 'off'
+  useEffect(() => {
+    if (!rolling) return
+    const t = setTimeout(() => setEnded(next.roll), rollMs(value))
+    return () => clearTimeout(t)
+  }, [rolling, next.roll, value])
+  if (!rolling) return <>{value}</>
   return (
     <>
       <span className="sr-only">{value}</span>

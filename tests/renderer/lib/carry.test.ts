@@ -46,6 +46,15 @@ describe('what a press carries', () => {
     expect(carriedFrom(name)?.from).toBeNull()
   })
 
+  it('the page opened says the kind: a player row whose team link comes first carries the headshot', () => {
+    document.body.innerHTML = `<div role="row"><span data-picture="team"></span><span data-picture="player"></span><a data-link="team:nba:9" href="#">SAS</a><a data-link="player:nba:1" href="#">Wemby</a></div>`
+    const row = document.querySelector('[role="row"]') as HTMLElement
+    shown(document.querySelector('[data-picture="player"]') as Element, 30, 40)
+    shown(document.querySelector('[data-picture="team"]') as Element)
+    expect(carriedFrom(row, 'player')?.from).toEqual({ x: 30, y: 40, w: 56, h: 56 })
+    expect(carriedFrom(row)?.kind).toBe('team')
+  })
+
   it('a game, or a press on nothing named, carries nothing', () => {
     document.body.innerHTML = `<a data-link="game:nba:7" href="#">Game</a><button>Sort</button>`
     expect(carriedFrom(document.querySelector('a'))).toBeNull()

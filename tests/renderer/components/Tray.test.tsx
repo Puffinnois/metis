@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CompareToggle, PickButton, TrayBar } from '@/components/stats/Tray'
 import { DEFAULT_COMPARE, type CompareState } from '@/lib/stats/compare'
 import { trayPlace } from '@/lib/stats/tray'
+import { setLastInput } from '@/lib/motion'
 import { TrayProvider, useTrayState, type Example, type Tray } from '@/lib/stats/useTray'
 import type { StatsData } from '@/lib/stats/useStats'
 import { resetUndo, undoLast, undoStep, undoSteps, useUndoToast } from '@/lib/undo'
@@ -460,5 +461,31 @@ describe('the Compare tray (T1916)', () => {
     add('Pat Nine')
     expect(region()!.querySelector('button[data-link]')?.textContent).toBe('Pat Nine')
     expect(region()!.querySelector('[aria-label="Remove Pat Nine from Compare"]')).not.toBeNull()
+  })
+})
+
+describe('the tray rising (T1908)', () => {
+  it('rises on a pointer pick while shown, and stops by a timer whatever the level', () => {
+    vi.useFakeTimers()
+    try {
+      setLastInput('pointer')
+      render(<Harness />)
+      add('Boston Celtics')
+      expect(region()?.classList.contains('m-rise')).toBe(true)
+      act(() => vi.advanceTimersByTime(250))
+      expect(region()?.classList.contains('m-rise')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not rise when shown later (back from Compare), by the pointer or a key', () => {
+    setLastInput('pointer')
+    const { rerender } = render(<Harness shown={false} />)
+    add('Boston Celtics')
+    expect(region()).toBeNull()
+    rerender(<Harness shown />)
+    expect(region()).not.toBeNull()
+    expect(region()?.classList.contains('m-rise')).toBe(false)
   })
 })
