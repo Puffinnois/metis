@@ -61,7 +61,6 @@ import {
   defaultType,
   moveToSeason,
   rangeLabel,
-  scopeKey,
   seasonOf,
   shortDay,
   typeLabel,
@@ -395,10 +394,7 @@ function Header({
               className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
             >
               {/* No games in scope: a dash, not "0-0", over the line that says so. */}
-              <RollingFigure
-                value={rec && line?.margin ? rec.record : '—'}
-                scope={scopeKey(scope)}
-              />
+              <RollingFigure value={rec && line?.margin ? rec.record : '—'} />
             </span>
             {line && (
               <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">

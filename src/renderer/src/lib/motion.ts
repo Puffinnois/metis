@@ -72,13 +72,32 @@ if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
 }
 
 /**
- * Plays a motion class on an element the page keeps (the hero's picture): put on now, taken off after
- * `ms` by a timer, not by `animationend`, which never comes where the level draws no animation.
+ * Plays a motion class on an element the page keeps (the hero's picture), taken off after `ms` by a
+ * timer, not by `animationend`, which never comes where the level draws no animation. The time counts
+ * from the first frame drawn with it, so a slow first frame does not cut it short; a class still on
+ * from an earlier play is taken off first and put back a frame later, so it plays again. Returns its
+ * cancel: the class off and its timers dropped.
  */
-export function playOnce(el: HTMLElement, cls: string, ms: number): void {
+export function playOnce(el: HTMLElement, cls: string, ms: number): () => void {
   el.classList.remove('m-settled')
-  el.classList.add(cls)
-  setTimeout(() => el.classList.remove(cls), ms)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let frame = 0
+  const start = (): void => {
+    el.classList.add(cls)
+    frame = requestAnimationFrame(() => {
+      frame = 0
+      timer = setTimeout(() => el.classList.remove(cls), ms)
+    })
+  }
+  if (el.classList.contains(cls)) {
+    el.classList.remove(cls)
+    frame = requestAnimationFrame(start)
+  } else start()
+  return () => {
+    if (frame) cancelAnimationFrame(frame)
+    if (timer !== undefined) clearTimeout(timer)
+    el.classList.remove(cls)
+  }
 }
 
 // ---- The press ----
@@ -149,13 +168,22 @@ export function setLastInput(input: Input): void {
 /** The star pops on a pointer press that adds a favourite; removing one, a key or undo only recolour it. */
 export const starPops = (adding: boolean): boolean => adding && last === 'pointer'
 
+let picks = 0
+/** A pick made in the Compare tray's state (`useTray`): what may bring the tray in rising. */
+export function notePick(): void {
+  picks += 1
+}
+/** How many picks have been made: the tray compares it with the count it last saw. */
+export const picksMade = (): number => picks
+
 /**
  * Whether the Compare tray rises as it comes in: when a pointer pick brings it (from no picks to
- * some), and while it is still rising; a key's pick, or undo, brings it at once. Its room is taken at
- * once either way: only its look moves.
+ * some, `picked`: a pick was made since the tray last looked), and while it is still rising. A key's
+ * pick, or an undo that brings the picks back (by the toast's button too), brings it at once. Its room
+ * is taken at once either way: only its look moves.
  */
-export function trayRises(was: number, now: number, rising: boolean): boolean {
-  if (was === 0 && now > 0) return last === 'pointer'
+export function trayRises(was: number, now: number, rising: boolean, picked = true): boolean {
+  if (was === 0 && now > 0) return picked && last === 'pointer'
   return rising && now > 0
 }
 
@@ -244,7 +272,7 @@ export function MotionVisits({
   if (visit.key !== page)
     setVisit(sameOpening(visit.key, page) ? { ...visit, key: page } : nextVisit(page))
   // The return is spent once the page it named is shown, and so is a carry: a hero not drawn with its
-  // page's first draw (a page still loading) settles in place instead (`useHeroArrival`).
+  // page's first draw (a page still loading) settles in place instead (`heroArrival`).
   useEffect(() => {
     returning = false
     carried = null
@@ -255,15 +283,31 @@ export function MotionVisits({
 export const useVisit = (): Visit => useContext(VisitContext)
 
 /**
- * The first reveal of a surface (a page's bars, its chart, its hero) in a visit. Elements drawn while
- * it is under way take part: each gets its place (for a stagger) and how long the reveal has been
- * running, so one drawn late (a part of the page re-mounted as its last reads arrive) joins it where it
- * has got to rather than starting again or jumping to its end. Once it is over (`REVEAL_OPEN_MS`: the
- * slowest token and the stagger of ten), what is drawn on the surface (a row drawn on a scroll, a
- * section read later, a sort, a filter, a new scope) is drawn at once: null.
+ * The first reveal of a surface (a page's bars, its chart, its hero, its headline figures) in a visit.
+ * Each surface is decided once, at its first claim in the visit, and the answer is final for the
+ * visit (the manager's ruling of 2026-12-05): it moves only if the visit is live, the level is not
+ * Off and the last input was not a key (the pointer, or none yet at launch). A refusal is final too:
+ * no later pointer press, change of level or data arriving re-opens it. A surface first claimed later
+ * in the visit (a tab first opened by a pointer press) is decided then, by the same test.
+ *
+ * Elements drawn while a moving reveal is under way take part: each gets its place (for a stagger)
+ * and how long the reveal has been running, so one drawn late (a part of the page re-mounted as its
+ * last reads arrive) joins it where it has got to. Once it is over (`REVEAL_OPEN_MS`: the slowest
+ * token and the stagger of ten), what is drawn on the surface (a row drawn on a scroll, a section read
+ * later, a sort, a filter, a new scope) is drawn at once: null.
  */
 export const REVEAL_OPEN_MS = 800
-const claimed = new Map<string, { at: number; n: number; by: Map<string, Claim | null> }>()
+
+interface Surface {
+  moves: boolean
+  at: number
+  n: number
+  /** Each element's claim while the window is open (none kept once it has closed, nor for a refusal). */
+  by: Map<string, Claim> | null
+}
+
+/** The current visit's decisions; the next visit drops them, and nothing else does. */
+let decided: { visit: number; surfaces: Map<string, Surface> } = { visit: 0, surfaces: new Map() }
 
 export interface Claim {
   place: number
@@ -271,11 +315,16 @@ export interface Claim {
   since: number
 }
 
+/** The current visit's decisions, started afresh for a newer visit. Null for an older one. */
+function decisionsOf(visit: Visit): Map<string, Surface> | null {
+  if (visit.id > decided.visit) decided = { visit: visit.id, surfaces: new Map() }
+  return visit.id === decided.visit ? decided.surfaces : null
+}
+
 /**
- * An element's claim (`by`: the element's own id, so a render done twice, under StrictMode or redone
- * after an interruption, claims once). Refused on a page reached by a key, when the last input is a
- * key (a tab or a scope changed by the keyboard), and at Off; a part first shown later on the same
- * page by a pointer press may still move once.
+ * An element's claim on its surface's reveal (`by`: the element's own id, so a render done twice,
+ * under StrictMode or redone after an interruption, gets the same claim). Null where the surface does
+ * not move, or its window has closed.
  */
 export function claimReveal(
   visit: Visit,
@@ -283,45 +332,49 @@ export function claimReveal(
   now = performance.now(),
   by: string | null = null
 ): Claim | null {
-  const key = `${visit.id}|${surface}`
-  const was = claimed.get(key)
-  if (by !== null && was?.by.has(by)) return was.by.get(by) ?? null
-  const claim = decide(visit, key, was, now)
-  if (by !== null) claimed.get(key)?.by.set(by, claim)
+  const surfaces = decisionsOf(visit)
+  if (!surfaces) return null
+  let s = surfaces.get(surface)
+  if (!s) {
+    const moves = visit.live && last !== 'key' && motionLevel() !== 'off'
+    s = { moves, at: now, n: 0, by: moves ? new Map() : null }
+    surfaces.set(surface, s)
+  }
+  if (!s.moves) return null
+  const kept = by !== null ? s.by?.get(by) : undefined
+  if (kept) return kept
+  const since = now - s.at
+  if (since > REVEAL_OPEN_MS) {
+    s.by = null
+    return null
+  }
+  const claim = { place: s.n++, since: Math.round(since) }
+  if (by !== null) s.by?.set(by, claim)
   return claim
 }
 
-function decide(
-  visit: Visit,
-  key: string,
-  was: { at: number; n: number; by: Map<string, Claim | null> } | undefined,
-  now: number
-): Claim | null {
-  if (!visit.live || last === 'key' || motionLevel() === 'off') {
-    if (!was) claimed.set(key, { at: -Infinity, n: 0, by: new Map() })
-    return null
-  }
-  if (!was || was.at === -Infinity) {
-    // Old visits' claims are dropped as new ones come, so the map stays small.
-    if (claimed.size > 200) claimed.clear()
-    claimed.set(key, { at: now, n: 1, by: was?.by ?? new Map() })
-    return { place: 0, since: 0 }
-  }
-  const since = now - was.at
-  if (since > REVEAL_OPEN_MS) return null
-  return { place: was.n++, since: Math.round(since) }
-}
+/** How long a page with nothing decided yet (still loading) lets a picture arriving fade in. */
+const LOADING_FADE_MS = 4000
 
-/** Whether a picture arriving now may fade in: within its page's opening, by the pointer, not at Off. */
-export const arrivingFades = (visit: Visit, now = performance.now()): boolean =>
-  visit.live &&
-  last !== 'key' &&
-  motionLevel() !== 'off' &&
-  (visit.at === undefined || now - visit.at <= REVEAL_OPEN_MS)
+/**
+ * Whether a picture arriving now may fade in: from the visit's start until the page's first reveal
+ * window has closed (the first surface decided in the visit, and only if it moves), then at once. A
+ * page with no surface decided yet (its reads not in) lets one fade for `LOADING_FADE_MS`. Never on a
+ * page reached by a key, after a key, or at Off.
+ */
+export function arrivingFades(visit: Visit, now = performance.now()): boolean {
+  if (!visit.live || last === 'key' || motionLevel() === 'off') return false
+  const surfaces = decisionsOf(visit)
+  if (!surfaces) return false
+  const first = surfaces.values().next().value as Surface | undefined
+  if (first) return first.moves && now - first.at <= REVEAL_OPEN_MS
+  return visit.at === undefined || now - visit.at <= LOADING_FADE_MS
+}
 
 /** For tests. */
 export function forgetMotion(): void {
-  claimed.clear()
+  decided = { visit: 0, surfaces: new Map() }
+  picks = 0
   visits = 0
   returning = false
   carried = null
@@ -362,38 +415,43 @@ function whenDone(el: HTMLElement, done: () => void): void {
  * (`useReveal('hero')`); the name's settle is drawn by the hero itself. Reduced makes the settle a
  * crossfade and Off nothing (main.css); neither carries.
  */
-export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null): void {
-  if (!live || motionLevel() === 'off') return
+export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null): () => void {
+  const none = (): void => {}
+  if (!live || motionLevel() === 'off') return none
   const sel =
     c?.kind === 'team'
       ? '[data-picture="team"]'
       : '[data-picture="portrait"], [data-picture="team"]'
   const picture = band.querySelector<HTMLElement>(sel)
-  if (!picture) return
-  // The settle's longest (moderate, 240 ms) and a frame's margin.
-  const settle = (): void => playOnce(picture, 'm-settle', 300)
+  if (!picture) return none
   const from = c?.from
   const ghost = c?.ghost
-  if (!from || !ghost) {
-    settle()
-    return
-  }
+  // The settle's longest (moderate, 240 ms) and a frame's margin.
+  if (!from || !ghost) return playOnce(picture, 'm-settle', 300)
   // Hidden from the page's first paint; its box is read in the frame before that paint, once every
   // effect has run (the page's scroll back to its top among them), and the copy laid on.
   picture.classList.add('m-under')
-  requestAnimationFrame(() => {
+  let stop = none
+  const frame = requestAnimationFrame(() => {
     const r = picture.getBoundingClientRect()
     const to = travelTo(from, { x: r.left, y: r.top, w: r.width, h: r.height })
     if (!to || !picture.isConnected) {
       picture.classList.remove('m-under')
       return
     }
-    travel(picture, ghost, from, to)
+    stop = travel(picture, ghost, from, to)
   })
+  return () => {
+    cancelAnimationFrame(frame)
+    stop()
+  }
 }
 
-/** The copy's travel to the hero's picture, and its hand-over there. */
-function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string): void {
+/**
+ * The copy's travel to the hero's picture, and its hand-over there. Returns its cancel for the
+ * picture's own class; the copy finds its own way out.
+ */
+function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string): () => void {
   Object.assign(ghost.style, {
     position: 'fixed',
     left: `${from.x}px`,
@@ -413,13 +471,14 @@ function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string)
   let landed = false
   let loaded = imageReady(picture)
   let given = false
+  let arrive = (): void => {}
   const give = (): void => {
     if (given) return
     given = true
     picture.removeEventListener('load', onLoad, true)
     picture.removeEventListener('error', onLoad, true)
     picture.classList.remove('m-under')
-    playOnce(picture, 'm-arrive', 200)
+    arrive = playOnce(picture, 'm-arrive', 200)
     ghost.classList.add('m-ghost-out')
     whenDone(ghost, () => ghost.remove())
   }
@@ -434,6 +493,7 @@ function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string)
     if (loaded) give()
     else setTimeout(give, HANDOVER_MS)
   })
+  return () => arrive()
 }
 
 const HANDOVER_MS = 600

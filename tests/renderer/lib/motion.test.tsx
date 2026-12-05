@@ -13,6 +13,8 @@ import {
   lastInput,
   motionLevel,
   noteReturn,
+  notePick,
+  picksMade,
   playOnce,
   sameOpening,
   setCarried,
@@ -27,7 +29,7 @@ import {
   type Carried,
   type Visit
 } from '@/lib/motion'
-import { nextRoll, rollMs } from '@/lib/rolling'
+import { rollMs } from '@/lib/rolling'
 import { RollingFigure } from '@/components/stats/RollingFigure'
 
 beforeEach(() => {
@@ -104,10 +106,18 @@ function Bars({ n }: { n: number }): React.JSX.Element {
   )
 }
 function Bar({ i }: { i: number }): React.JSX.Element {
-  const { place } = useReveal('bars')
-  return <span data-testid={`bar${i}`} data-place={place === null ? 'none' : String(place)} />
+  const { place, key } = useReveal('bars')
+  return (
+    <span
+      key={key}
+      data-testid={`bar${i}`}
+      className={place === null ? undefined : 'm-grow'}
+      data-place={place === null ? 'none' : String(place)}
+    />
+  )
 }
-function Pages(): React.JSX.Element {
+/** Pages of bars; `keep`: the same bar components from one page to the next (another player's page). */
+function Pages({ keep = false }: { keep?: boolean }): React.JSX.Element {
   const [page, setPage] = useState('a')
   const [n, setN] = useState(3)
   return (
@@ -119,7 +129,7 @@ function Pages(): React.JSX.Element {
         more
       </button>
       <MotionVisits page={page}>
-        <Bars key={page} n={n} />
+        <Bars key={keep ? 'kept' : page} n={n} />
       </MotionVisits>
     </>
   )
@@ -163,37 +173,6 @@ describe('"once" is per page opened', () => {
   })
 })
 
-describe('rolling figures', () => {
-  const first = nextRoll(null, { visit: 1, live: true, scope: 's', value: '—', byKey: false })
-
-  it('roll the first figure of a page opened by the pointer, once; a dash never rolls', () => {
-    expect(first.rolled).toBeNull()
-    const a = nextRoll(first, { visit: 1, live: true, scope: 's', value: '28.6', byKey: false })
-    expect([a.rolled, a.roll]).toEqual(['28.6', 1])
-    // A later read of the same page is drawn at once.
-    const b = nextRoll(a, { visit: 1, live: true, scope: 's', value: '28.7', byKey: false })
-    expect([b.rolled, b.roll]).toEqual([null, 1])
-  })
-
-  it('roll on a new scope by the pointer, not by a key, nor on a page reached by a key', () => {
-    const a = nextRoll(first, { visit: 1, live: true, scope: 's', value: '28.6', byKey: false })
-    const byPointer = nextRoll(a, { visit: 1, live: true, scope: 't', value: '30.1', byKey: false })
-    expect([byPointer.rolled, byPointer.roll]).toEqual(['30.1', 2])
-    const byKey = nextRoll(a, { visit: 1, live: true, scope: 't', value: '30.1', byKey: true })
-    expect(byKey.roll).toBe(1)
-    const keyed = nextRoll(a, { visit: 2, live: false, scope: 's', value: '12.0', byKey: true })
-    expect(keyed.roll).toBe(1)
-  })
-
-  it('do not roll again when a page reached by a key shows the figure that rolled before', () => {
-    const a = nextRoll(first, { visit: 1, live: true, scope: 's', value: '27.7', byKey: false })
-    // J to another player, then K back to the first: the same figure, drawn at once.
-    const j = nextRoll(a, { visit: 2, live: false, scope: 's', value: '31.0', byKey: true })
-    const k = nextRoll(j, { visit: 3, live: false, scope: 's', value: '27.7', byKey: true })
-    expect(k.rolled).toBeNull()
-  })
-})
-
 describe('the star and the tray', () => {
   it('the star pops only on a pointer press that adds a favourite', () => {
     setLastInput('pointer')
@@ -211,6 +190,14 @@ describe('the star and the tray', () => {
     expect(trayRises(1, 0, true)).toBe(false)
     setLastInput('key')
     expect(trayRises(0, 1, false)).toBe(false)
+  })
+
+  it('an undo by the pointer bringing the picks back makes no pick, so the tray does not rise', () => {
+    setLastInput('pointer')
+    expect(trayRises(0, 2, false, false)).toBe(false)
+    const before = picksMade()
+    notePick()
+    expect(picksMade()).toBe(before + 1)
   })
 })
 
@@ -291,23 +278,67 @@ describe('a change of the motion level', () => {
 })
 
 describe('a claim (the manager’s review)', () => {
-  it('is refused after a key, even on a page opened by the pointer; a later pointer press may claim once', () => {
+  it('is refused after a key, even on a page opened by the pointer, and the refusal stays for the visit', () => {
     setLastInput('key')
     expect(claimReveal(visit(5), 'chart', 0)).toBeNull()
+    // A pointer press later in the visit, and data arriving (another element drawn), re-open nothing.
     setLastInput('pointer')
-    expect(claimReveal(visit(5), 'chart', 10)).toEqual({ place: 0, since: 0 })
+    expect(claimReveal(visit(5), 'chart', 10)).toBeNull()
+    expect(claimReveal(visit(5), 'chart', 20, 'late')).toBeNull()
+    // The next visit decides afresh.
+    expect(claimReveal(visit(6), 'chart', 30)).toEqual({ place: 0, since: 0 })
   })
 
-  it('is refused at Off', () => {
+  it('is refused at Off, and stays refused when the level is then Full', () => {
     document.documentElement.dataset.motion = 'off'
     expect(claimReveal(visit(6), 'bars', 0)).toBeNull()
+    document.documentElement.dataset.motion = 'full'
+    expect(claimReveal(visit(6), 'bars', 10)).toBeNull()
+    expect(claimReveal(visit(6), 'bars', 20, 'mounted later')).toBeNull()
+  })
+
+  it('a surface first claimed after a pointer press later in the visit moves, once', () => {
+    setLastInput('pointer')
+    expect(claimReveal(visit(7), 'bars', 0)).not.toBeNull()
+    // A tab first opened by a pointer press long after the page opened.
+    expect(claimReveal(visit(7), 'tab', 5000, 't')).toEqual({ place: 0, since: 0 })
+    expect(claimReveal(visit(7), 'tab', 5100, 't')).toEqual({ place: 0, since: 0 })
+    // Opened again later in the visit, once its window has closed: still.
+    expect(claimReveal(visit(7), 'tab', 5000 + REVEAL_OPEN_MS + 1, 'u')).toBeNull()
+  })
+
+  it("a part first opened by a key stays still: Explore's Chart, a key to Compare, then clicks", () => {
+    setLastInput('pointer')
+    expect(claimReveal(visit(8), 'chart', 0, 'chart')).not.toBeNull()
+    setLastInput('key')
+    expect(claimReveal(visit(8), 'compare', 100, 'compare')).toBeNull()
+    setLastInput('pointer')
+    expect(claimReveal(visit(8), 'chart', 2000, 'chart again')).toBeNull()
+    expect(claimReveal(visit(8), 'compare', 2100, 'compare again')).toBeNull()
+  })
+
+  it('keeps the current visit’s decisions whatever is drawn, and drops them at the next visit', () => {
+    setLastInput('pointer')
+    const first = claimReveal(visit(9), 'bars', 0, 'e0')
+    for (let i = 1; i < 500; i++) claimReveal(visit(9), 'bars', 1, `e${i}`)
+    expect(claimReveal(visit(9), 'bars', 2, 'e0')).toEqual(first)
+    // An older visit decides nothing once a newer one has claimed.
+    expect(claimReveal(visit(10), 'bars', 3)).toEqual({ place: 0, since: 0 })
+    expect(claimReveal(visit(9), 'bars', 4, 'e0')).toBeNull()
+  })
+
+  it('keeps nothing per element once a surface’s window has closed', () => {
+    setLastInput('pointer')
+    expect(claimReveal(visit(11), 'bars', 0, 'a')).toEqual({ place: 0, since: 0 })
+    expect(claimReveal(visit(11), 'bars', REVEAL_OPEN_MS + 1, 'b')).toBeNull()
+    expect(claimReveal(visit(11), 'bars', REVEAL_OPEN_MS + 2, 'a')).toBeNull()
   })
 
   it('is the same however many times an element renders', () => {
-    const a = claimReveal(visit(7), 'bars', 0, 'a')
-    expect(claimReveal(visit(7), 'bars', 5, 'a')).toEqual(a)
-    expect(claimReveal(visit(7), 'bars', 5, 'b')).toEqual({ place: 1, since: 5 })
-    expect(claimReveal(visit(7), 'bars', 6, 'b')).toEqual({ place: 1, since: 5 })
+    const a = claimReveal(visit(12), 'bars', 0, 'a')
+    expect(claimReveal(visit(12), 'bars', 5, 'a')).toEqual(a)
+    expect(claimReveal(visit(12), 'bars', 5, 'b')).toEqual({ place: 1, since: 5 })
+    expect(claimReveal(visit(12), 'bars', 6, 'b')).toEqual({ place: 1, since: 5 })
   })
 })
 
@@ -318,11 +349,35 @@ describe('one opening, one visit', () => {
     expect(sameOpening('nba|player|?||', 'nba|team||?|')).toBe(false)
   })
 
-  it('a picture fades only within its page’s opening, by the pointer, not at Off', () => {
+  it('a picture fades from the opening until the first reveal window closes, then at once', () => {
     setLastInput('pointer')
     const v = { ...visit(8), at: 1000 }
-    expect(arrivingFades(v, 1000 + REVEAL_OPEN_MS)).toBe(true)
-    expect(arrivingFades(v, 1000 + REVEAL_OPEN_MS + 1)).toBe(false)
+    // Still loading: nothing decided yet.
+    expect(arrivingFades(v, 2500)).toBe(true)
+    // The page's first surface reveals at 3000; its window closes 800 ms later.
+    claimReveal(v, 'bars', 3000)
+    expect(arrivingFades(v, 3000 + REVEAL_OPEN_MS)).toBe(true)
+    expect(arrivingFades(v, 3000 + REVEAL_OPEN_MS + 1)).toBe(false)
+    // A surface first claimed later does not open it again.
+    claimReveal(v, 'tab', 9000)
+    expect(arrivingFades(v, 9001)).toBe(false)
+  })
+
+  it('a picture on a page whose reads never come fades only for a while; on a still page, never', () => {
+    setLastInput('pointer')
+    const v = { ...visit(9), at: 1000 }
+    expect(arrivingFades(v, 5000)).toBe(true)
+    expect(arrivingFades(v, 5001)).toBe(false)
+    setLastInput('key')
+    const w = { ...visit(10), at: 6000 }
+    claimReveal(w, 'bars', 6100)
+    setLastInput('pointer')
+    expect(arrivingFades(w, 6200)).toBe(false)
+  })
+
+  it('a picture fades only by the pointer, on a live visit, not at Off', () => {
+    setLastInput('pointer')
+    const v = { ...visit(11), at: 1000 }
     expect(arrivingFades({ ...v, live: false }, 1001)).toBe(false)
     setLastInput('key')
     expect(arrivingFades(v, 1001)).toBe(false)
@@ -333,14 +388,40 @@ describe('one opening, one visit', () => {
 })
 
 describe('after a change of level', () => {
-  it('a class played on a kept element is taken off by a timer, with what settled it', () => {
-    vi.useFakeTimers()
+  it('a class played on a kept element is taken off by a timer from its first frame, with what settled it', () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame']
+    })
     try {
       const el = document.createElement('div')
       el.className = 'm-settled'
       playOnce(el, 'm-settle', 300)
       expect(el.className).toBe('m-settle')
+      // The time counts from the first frame, not from the call.
       vi.advanceTimersByTime(300)
+      expect(el.className).toBe('m-settle')
+      vi.advanceTimersByTime(20)
+      expect(el.className).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a play is cancelled, and a class still on is put back a frame later', () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame']
+    })
+    try {
+      const el = document.createElement('div')
+      const cancel = playOnce(el, 'm-settle', 300)
+      cancel()
+      expect(el.className).toBe('')
+      el.className = 'm-settle'
+      playOnce(el, 'm-settle', 300)
+      expect(el.className).toBe('')
+      vi.advanceTimersByTime(20)
+      expect(el.className).toBe('m-settle')
+      vi.advanceTimersByTime(340)
       expect(el.className).toBe('')
     } finally {
       vi.useRealTimers()
@@ -348,12 +429,18 @@ describe('after a change of level', () => {
   })
 
   it('the next page’s elements move: what was settled stays with the old page', () => {
-    render(<Pages />)
+    // The same bar components from one page to the next: only the reveal's key makes them new.
+    render(<Pages keep />)
+    const old = screen.getAllByTestId(/^bar/)
     document.documentElement.dataset.motion = 'off'
     settleShown()
+    expect(old.every((b) => b.classList.contains('m-settled'))).toBe(true)
     document.documentElement.dataset.motion = 'full'
     setLastInput('pointer')
     fireEvent.click(screen.getByText('page'))
+    const next = screen.getAllByTestId(/^bar/)
+    expect(next.some((b) => old.includes(b))).toBe(false)
+    expect(next.map((b) => b.className)).toEqual(['m-grow', 'm-grow', 'm-grow'])
     expect(places()).toEqual(['0', '1', '2'])
   })
 
@@ -373,12 +460,12 @@ describe('a rolling figure, drawn', () => {
       setLastInput('pointer')
       const { container, rerender } = render(
         <VisitProvider value={visit(9)}>
-          <RollingFigure value="—" scope="s" />
+          <RollingFigure value="—" />
         </VisitProvider>
       )
       rerender(
         <VisitProvider value={visit(9)}>
-          <RollingFigure value="34-10" scope="s" />
+          <RollingFigure value="34-10" />
         </VisitProvider>
       )
       expect(container.querySelectorAll('.m-roll')).toHaveLength(5)
@@ -391,17 +478,64 @@ describe('a rolling figure, drawn', () => {
     }
   })
 
+  const figure = (v: Visit, value: string): React.JSX.Element => (
+    <VisitProvider value={v}>
+      <RollingFigure value={value} />
+    </VisitProvider>
+  )
+
+  it('first drawn at Off, does not roll when the level is then Full, whatever it shows next', () => {
+    document.documentElement.dataset.motion = 'off'
+    setLastInput('pointer')
+    const { container, rerender } = render(figure(visit(11), '28.6'))
+    document.documentElement.dataset.motion = 'full'
+    rerender(figure(visit(11), '28.6'))
+    expect(container.querySelector('.m-roll')).toBeNull()
+    rerender(figure(visit(11), '28.7'))
+    expect(container.querySelector('.m-roll')).toBeNull()
+  })
+
+  it('does not roll after a key pressed while its page loads, nor after a pointer press then', () => {
+    setLastInput('pointer')
+    const { container, rerender } = render(figure(visit(12), '—'))
+    rerender(figure(visit(12), '—'))
+    // A key pressed while the page loads, then its figure arrives.
+    setLastInput('key')
+    rerender(figure(visit(12), '34-10'))
+    expect(container.querySelector('.m-roll')).toBeNull()
+    setLastInput('pointer')
+    rerender(figure(visit(12), '35-10'))
+    expect(container.querySelector('.m-roll')).toBeNull()
+  })
+
+  it('rolls once in a visit: a figure changed later (a new scope) is drawn at once', () => {
+    vi.useFakeTimers()
+    try {
+      setLastInput('pointer')
+      const { container, rerender } = render(figure(visit(13), '34-10'))
+      expect(container.querySelectorAll('.m-roll')).toHaveLength(5)
+      act(() => vi.advanceTimersByTime(rollMs('34-10')))
+      rerender(figure(visit(13), '20-5'))
+      expect(container.querySelector('.m-roll')).toBeNull()
+      // The next page opened by the pointer rolls again.
+      rerender(figure(visit(14), '20-5'))
+      expect(container.querySelectorAll('.m-roll')).toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('is plain text at Off', () => {
     document.documentElement.dataset.motion = 'off'
     setLastInput('pointer')
     const { container, rerender } = render(
       <VisitProvider value={visit(10)}>
-        <RollingFigure value="—" scope="s" />
+        <RollingFigure value="—" />
       </VisitProvider>
     )
     rerender(
       <VisitProvider value={visit(10)}>
-        <RollingFigure value="28.6" scope="s" />
+        <RollingFigure value="28.6" />
       </VisitProvider>
     )
     expect(container.textContent).toBe('28.6')

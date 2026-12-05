@@ -4,7 +4,7 @@ import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { StatsButton } from '@/components/stats/controls'
 import { linkRest } from '@/lib/linkRest'
-import { trayRises } from '@/lib/motion'
+import { picksMade, trayRises } from '@/lib/motion'
 import type { CompareState } from '@/lib/stats/compare'
 import { isPicked, pickCount, refusalWords } from '@/lib/stats/tray'
 import { TRAY_PX, useTray, type Tray } from '@/lib/stats/useTray'
@@ -78,14 +78,16 @@ export function TrayBar({
   // height is taken at once. Not when it is shown again with picks in it (back from Compare, another
   // screen), nor by a key. The rise ends by a timer, not `animationend`, which never comes where the
   // level draws no animation; a tray not shown is not rising.
-  const [seen, setSeen] = useState({ n, rising: false })
+  // An undo bringing picks back (by Ctrl+Z or the toast's button) makes no pick, so it does not rise.
+  const [seen, setSeen] = useState(() => ({ n, rising: false, picks: picksMade() }))
   let rising = seen.rising
   if (seen.n !== n) {
-    rising = shown && trayRises(seen.n, n, rising)
-    setSeen({ n, rising })
+    const picks = picksMade()
+    rising = shown && trayRises(seen.n, n, rising, picks !== seen.picks)
+    setSeen({ n, rising, picks })
   } else if (rising && !shown) {
     rising = false
-    setSeen({ n, rising })
+    setSeen({ ...seen, rising })
   }
   useEffect(() => {
     if (!rising) return

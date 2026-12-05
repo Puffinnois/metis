@@ -296,10 +296,10 @@ _As built (T1911):_ `THEMES` (`src/shared/appearance.ts`) is light, grey and dar
 _As built (T1908), the manager's rulings of 2026-12-04 and 2026-12-05:_
 
 - **Tokens:** durations and easing come from the `--motion-*` tokens, with no animation library. Only transform and opacity animate, and nothing loops. Nothing moves on a keyboard action, nor on a page reached by a key or by Back and Forward.
-- **"Once":** once per page opened. A row drawn on a scroll, a sort, a filter or a new scope is drawn at its width at once.
-- **Rolling figures:** on a page's headline numbers alone, at 240 ms and 30 ms a character, drawing only the final figure.
-- **The star and the tray:** the star pops only on a pointer press that adds a favourite. The tray, opaque from its first frame, rises 8 px by transform over 160 ms when a pointer pick brings it in; it was kept because it measured within a frame of Off.
-- **Pictures** fade in only on a page opened by the pointer, and only when they arrive after being drawn.
+- **"Once":** once per page opened. A row drawn on a scroll, a sort, a filter or a new scope is drawn at its width at once. Each surface (bars, chart, hero, headline figures) is decided at its first claim in the visit, and the answer is final for it: it moves only if the visit is live, the level is not Off and the last input was not a key. A surface first claimed later in the visit is decided then, by the same test.
+- **Rolling figures:** on a page's headline numbers alone, at 240 ms and 30 ms a character, drawing only the final figure, through the same decision as the other surfaces: a new scope does not roll.
+- **The star and the tray:** the star pops only on a pointer press that adds a favourite. The tray, opaque from its first frame, rises 8 px by transform over 160 ms when a pointer pick brings it in (a pick only, never an undo); it was kept because it measured within a frame of Off.
+- **Pictures** fade in only on a page opened by the pointer, and only when they arrive after being drawn, until the page's first reveal window has closed.
 - **The hero's sweep** runs once with shine on.
 - **"A row carried into its page"** is the pressed row's picture travelling by transform. Its rectangle is read at the press. When the page's band mounts for that press, a copy of the picture travels from there to the band's picture over 240 ms and hands over to it once it has loaded. The name settles in.
   - With no picture on screen, a name with no picture, or a page that draws "Loading…" first, the band settles in place. Reduced is a 160 ms fade, and Off draws the page at once.

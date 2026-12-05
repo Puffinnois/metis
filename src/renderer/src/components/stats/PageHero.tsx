@@ -125,12 +125,16 @@ export function PageHero({
   const live = sweep.place !== null
   // Once a visit: an effect run again (StrictMode's second run, a remount) neither takes another carry
   // nor settles the picture the first run sent travelling.
+  // The arrival under way is cancelled when the next visit's starts and when the hero goes.
   const arrived = useRef(0)
+  const cancel = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     if (arrived.current === visit.id) return
     arrived.current = visit.id
-    if (band.current) heroArrival(band.current, live, takeCarried())
+    cancel.current()
+    cancel.current = band.current ? heroArrival(band.current, live, takeCarried()) : () => {}
   }, [visit.id, live])
+  useEffect(() => () => cancel.current(), [])
   return (
     <header
       ref={band}
@@ -249,7 +253,7 @@ export function HeroNumber({
   note?: React.ReactNode
   title?: string
   size?: 'lg' | 'xl'
-  /** The scope it is read in: given, the figure rolls on the page opening and on a new scope (T1908). */
+  /** The scope it is read in: given, the figure rolls with the page's first reveal, once (T1908). */
   scope?: string
 }): React.JSX.Element {
   return (
@@ -261,7 +265,7 @@ export function HeroNumber({
           size === 'xl' ? 'text-[84px] max-[1199px]:text-[64px]' : 'text-[50px]'
         )}
       >
-        {scope === undefined ? value : <RollingFigure value={value} scope={scope} />}
+        {scope === undefined ? value : <RollingFigure value={value} />}
       </span>
       <span className="lg-display text-[13px] leading-none text-fg-2">{label}</span>
       {note}

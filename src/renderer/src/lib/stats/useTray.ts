@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { notePick } from '@/lib/motion'
 import { noPicks, spanLabel, spanSeasons, type CompareState, type Slots } from '@/lib/stats/compare'
 import type { StatsScope } from '@/lib/stats/scope'
 import {
@@ -156,6 +157,8 @@ export function useTrayState({
         ordered: true
       })
       madeOn.current = s.on ?? null
+      // A pick: what may bring the tray in rising (an undo bringing picks back does not).
+      notePick()
       put(next)
       say(pickWords('added', s.name, next, s.entity))
       return 'added'
@@ -167,6 +170,8 @@ export function useTrayState({
         ordered: true
       })
       madeOn.current = s.on ?? null
+      // A pick: what may bring the tray in rising (an undo bringing picks back does not).
+      notePick()
       put(next)
       // Compare over several seasons reads more than the screen's one: the line says which.
       const span = spanSeasons(next.span, scope, data.seasons)

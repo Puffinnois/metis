@@ -465,18 +465,42 @@ describe('the Compare tray (T1916)', () => {
 })
 
 describe('the tray rising (T1908)', () => {
-  it('rises on a pointer pick while shown, and stops by a timer whatever the level', () => {
-    vi.useFakeTimers()
-    try {
-      setLastInput('pointer')
-      render(<Harness />)
-      add('Boston Celtics')
-      expect(region()?.classList.contains('m-rise')).toBe(true)
-      act(() => vi.advanceTimersByTime(250))
-      expect(region()?.classList.contains('m-rise')).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
+  afterEach(() => {
+    delete document.documentElement.dataset.motion
+  })
+
+  for (const level of ['full', 'reduced', 'off'])
+    it(`rises on a pointer pick while shown, and stops by a timer, at ${level}`, () => {
+      // At Off the class is drawn as nothing (main.css), and taken off all the same.
+      document.documentElement.dataset.motion = level
+      vi.useFakeTimers()
+      try {
+        setLastInput('pointer')
+        render(<Harness />)
+        add('Boston Celtics')
+        expect(region()?.classList.contains('m-rise')).toBe(true)
+        act(() => vi.advanceTimersByTime(250))
+        expect(region()?.classList.contains('m-rise')).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+  it('does not rise when an undo by the pointer brings the picks back: it rises on a pick only', async () => {
+    document.documentElement.dataset.motion = 'full'
+    setLastInput('pointer')
+    render(<Harness />)
+    add('Boston Celtics')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(region()).toBeNull()
+    // The toast's Undo, pressed by the pointer.
+    await act(() => undoLast(trayPlace('nba')))
+    expect(region()).not.toBeNull()
+    expect(region()?.classList.contains('m-rise')).toBe(false)
+    // A pick after it rises again.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    add('Miami Heat')
+    expect(region()?.classList.contains('m-rise')).toBe(true)
   })
 
   it('does not rise when shown later (back from Compare), by the pointer or a key', () => {
