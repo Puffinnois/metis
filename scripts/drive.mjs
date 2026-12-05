@@ -2,7 +2,8 @@
 // DevTools protocol and saves screenshots. Build first; in WSL set ELECTRON_DISABLE_SANDBOX=1.
 // example: node scripts/drive.mjs /tmp/metis-profile scripts/smoke-steps.json /tmp/metis-shots
 // usage: node drive.mjs <profile dir> <steps.json> <shots dir>
-// steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {hover:"exact text"} {type:"text"}
+// steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {press:"text or selector"} (a real
+//        mouse click) {hover:"exact text"} {type:"text"}
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 //        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
@@ -147,6 +148,31 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
     else
       for (const dx of [-3, 0])
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] + dx, y: at[1] })
+  }
+  // {press:"text or selector"}: a real click at the element's centre, moved to, pressed and released
+  // through the input pipeline, so hover cards, pointer handlers and focus see what a hand does.
+  // `click` calls the element's click() and skips all of that.
+  if (s.press) {
+    const at = await evaluate(
+      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`
+    )
+    if (!at) console.log(s.press, 'NOT FOUND')
+    else {
+      const [x, y] = at
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        if (type === 'mouseReleased') await sleep(60)
+        await send('Input.dispatchMouseEvent', {
+          type,
+          x,
+          y,
+          button: 'left',
+          buttons: type === 'mousePressed' ? 1 : 0,
+          clickCount: 1
+        })
+      }
+      console.log('pressed', s.press)
+    }
   }
   if (s.type) await send('Input.insertText', { text: s.type })
   // {key:["KeyN", "N", 78, modifiers, text]} modifiers: alt 1, ctrl 2, meta 4, shift 8. With text

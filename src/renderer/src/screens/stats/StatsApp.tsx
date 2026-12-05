@@ -1051,9 +1051,13 @@ export function StatsApp({
                     onOpenMetric={openMetricBoard}
                     onOpenAnswer={(board) => {
                       // The answer was read in the league's default scope: the board opens in it, so
-                      // its first five are the five shown. Back returns to the scope before.
-                      setChosen(null)
-                      openBoard(board, null)
+                      // its first five are the five shown. Back returns to the scope before. The
+                      // scope changes in the board's own transition: alone, it would render first on
+                      // the page left, and the history would keep that page in the new scope.
+                      startTransition(() => {
+                        setChosen(null)
+                        openBoard(board, null)
+                      })
                     }}
                     onSearchGlossary={(text) => openGlossary(text)}
                   />

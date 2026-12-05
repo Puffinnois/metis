@@ -32,19 +32,24 @@ const ICONS: Record<DoorKey, typeof ListOrdered> = {
 /**
  * A statistic's name as a doorway: `children` is the name as the screen draws it, wrapped in the
  * button that opens the card. Without the shell's doors (a screen rendered alone) it is the name.
+ *
+ * The rest of the props and the ref go on the button: the name sits inside the analyst's hover card
+ * (`MetricHover`), whose trigger hands its pointer and focus handlers to its child, and the root of
+ * this component is a popover with no element of its own to take them.
  */
 export function MetricDoor({
   info,
   subject,
   className,
-  children
+  children,
+  ...rest
 }: {
   info: MetricInfo
   /** Whose page it is on: their trend is a door. */
   subject: DoorSubject | null
   className?: string
   children: React.ReactNode
-}): React.JSX.Element {
+} & Omit<React.ComponentPropsWithRef<'button'>, 'children'>): React.JSX.Element {
   const actions = useDoors()
   const [open, setOpen] = useState(false)
   if (!actions) return <>{children}</>
@@ -52,6 +57,7 @@ export function MetricDoor({
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <button
+          {...rest}
           type="button"
           data-metric-door={info.id}
           aria-haspopup="dialog"
@@ -70,6 +76,7 @@ export function MetricDoor({
           align="start"
           sideOffset={6}
           collisionPadding={12}
+          data-door-content
           aria-label={`${info.label}: ways onward`}
           className="z-50 w-[300px] overflow-hidden rounded-[10px] bg-panel text-fg shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)] outline-none"
         >

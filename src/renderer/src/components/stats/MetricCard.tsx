@@ -178,8 +178,15 @@ export function MetricHover({
   // A press on the head (a sort) closes the card and keeps it shut until the pointer leaves: the sort
   // runs while the button is down and may move the head under a still pointer, and Chromium sends no
   // boundary events while a button is held, so nothing else would cancel the card's open delay.
+  // Enter or Space on a focused name is the same press by key: on a statistic's doorway (T1910) it
+  // opens the doorway card, and the two cards are never on screen together. The focus given back when
+  // that card closes keeps this one shut until the focus leaves.
   const [open, setOpen] = useState(false)
   const pressed = useRef(false)
+  const press = (): void => {
+    pressed.current = true
+    setOpen(false)
+  }
   return (
     <HoverCard.Root
       openDelay={350}
@@ -189,11 +196,16 @@ export function MetricHover({
     >
       <HoverCard.Trigger
         asChild
-        onPointerDown={() => {
-          pressed.current = true
-          setOpen(false)
+        onPointerDown={press}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') press()
         }}
         onPointerLeave={() => (pressed.current = false)}
+        onBlur={(e) => {
+          // The focus going into the doorway card is not leaving: it comes back on Escape.
+          const to = e.relatedTarget as Element | null
+          if (!to?.closest('[data-door-content]')) pressed.current = false
+        }}
       >
         {children}
       </HoverCard.Trigger>
