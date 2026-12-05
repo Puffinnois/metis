@@ -21,7 +21,7 @@ import {
   type Hit
 } from '@/lib/stats/jump'
 import { playerIndex } from '@/lib/stats/playerSearch'
-import { defaultScope, typeLabel } from '@/lib/stats/scope'
+import { defaultScope, typeLabel, emptyScreenNote } from '@/lib/stats/scope'
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
 import { usePlayerIndex, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { OVERLAYS } from '@/lib/overlays'
@@ -151,10 +151,18 @@ function JumpBody({
     [text, players, teams, data.catalogue, data.byId, league]
   )
   const scope = useMemo(() => defaultScope(data.seasons, data.status), [data.seasons, data.status])
+  // A league with no tables yet (off, or its first load still running) has nothing to find or answer:
+  // the box says what its empty screens say, never that it is reading or that a stat is not recorded.
+  const noStats =
+    data.status && (data.status.noData || !data.status.builtAt)
+      ? emptyScreenNote(data.status, league)
+      : null
   const answer = useMemo(
     () =>
-      found.question ? answerFor(found.question, data.catalogue, data.byId, scope, league) : null,
-    [found.question, data.catalogue, data.byId, scope, league]
+      found.question && !noStats
+        ? answerFor(found.question, data.catalogue, data.byId, scope, league)
+        : null,
+    [found.question, noStats, data.catalogue, data.byId, scope, league]
   )
   const read = useStatsQuery(answer?.kind === 'board' ? answer.query : null, data.version, {
     keepLast: false
@@ -268,10 +276,11 @@ function JumpBody({
   // switch (seconds, behind a college league's other reads).
   const reading = [
     index.loading && found.players.rows.length === 0 && 'players',
-    data.seasons.length === 0 && !data.error && 'teams and statistics'
+    data.seasons.length === 0 && !data.error && !noStats && 'teams and statistics'
   ].filter((w): w is string => !!w)
   const nothing =
     typed &&
+    !noStats &&
     !found.question &&
     !found.noMatch &&
     jumpRows(found).length === 0 &&
@@ -320,15 +329,19 @@ function JumpBody({
                 })}
               </Group>
             )}
-            <Group title="Ask">
-              {offered.map((q) => {
-                const o = options.find((x) => x.key === `q:${q.id}`)!
-                return <Row key={o.key} {...optionProps(o)} name={q.ask} detail="Answer here" />
-              })}
-            </Group>
+            {noStats && <NoStats note={noStats} />}
+            {offered.length > 0 && (
+              <Group title="Ask">
+                {offered.map((q) => {
+                  const o = options.find((x) => x.key === `q:${q.id}`)!
+                  return <Row key={o.key} {...optionProps(o)} name={q.ask} detail="Answer here" />
+                })}
+              </Group>
+            )}
           </>
         ) : (
           <>
+            {noStats && <NoStats note={noStats} />}
             {answer && (
               <AnswerBlock
                 answer={answer}
@@ -397,6 +410,17 @@ function JumpBody({
         <span className="ml-auto">In the {league.name}</span>
       </div>
     </>
+  )
+}
+
+function NoStats({ note }: { note: string }): React.JSX.Element {
+  return (
+    <p
+      className="m-0 border-b border-line-2 px-3.5 py-2.5 text-[12.5px] text-fg-2"
+      data-no-stats=""
+    >
+      {note}
+    </p>
   )
 }
 

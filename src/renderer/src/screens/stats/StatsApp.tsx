@@ -37,7 +37,13 @@ import {
   type LeaderboardOpen
 } from '@/lib/stats/leaderboard'
 import { defaultPlayer, railQuery, type PlayerTab } from '@/lib/stats/player'
-import { defaultScope, seasonOf, seasonScope, type StatsScope } from '@/lib/stats/scope'
+import {
+  defaultScope,
+  seasonOf,
+  seasonScope,
+  type StatsScope,
+  emptyScreenNote
+} from '@/lib/stats/scope'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import {
   createSessionStore,
@@ -69,8 +75,8 @@ import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
 import { StatsStandings } from '@/screens/stats/StatsStandings'
 import { StatsTeam } from '@/screens/stats/StatsTeam'
-import type { BoardMode, LeaderboardBoard, StatsStatus, StatsView } from '@shared/stats/types'
-import type { League, LeagueId } from '@shared/leagues'
+import type { BoardMode, LeaderboardBoard, StatsView } from '@shared/stats/types'
+import type { LeagueId } from '@shared/leagues'
 import type { UpdateState } from '@shared/types'
 import { useAnyRefreshBusy, useReadAhead } from '@/lib/stats/readAhead'
 import { showKeptSize } from '@/lib/stats/kept'
@@ -109,26 +115,6 @@ interface StatsAppProps {
   onFocused?: () => void
   /** A page of any league, switching to it first: a career strip's row of the other league. */
   onOpenPage?: (location: NavLocation) => void
-}
-
-/**
- * What an empty screen says. A game date appears with the first box score, long before the load is
- * done, so it does not mean the data is in: what is running decides, and a stopped load says so.
- */
-function emptyScreenNote(status: StatsStatus | null, league: League): string {
-  // A league with no data yet (the registry's `hasData`): its reason, never an error.
-  if (status?.noData) return status.noData
-  if (status?.builtAt) return 'This screen is not built yet.'
-  if (status?.noRoom)
-    return `Not enough disk space to load ${league.name} data. See the Data panel.`
-  if (status?.paused) return 'Loading is paused. Resume it in the Data panel.'
-  if (status?.busy) {
-    return `${league.name} data is loading. Screens open once the box scores are in and their tables are built.`
-  }
-  // Files loaded (a load that wrote rows) with no table built from them; the date needs the tables.
-  if (status?.updatedAt)
-    return 'The tables are not built yet. Metis tries again on its next refresh.'
-  return `No stats yet: ${league.name} data has not been loaded.`
 }
 
 // Keys that are held, not pressed: one alone (a held Alt repeating) is no reader's key.

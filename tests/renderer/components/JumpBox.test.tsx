@@ -156,6 +156,39 @@ describe('the jump box (T1910)', () => {
     expect(document.querySelector('[data-nothing]')).not.toBeNull()
   })
 
+  it('says a league with no stats yet has none, never that it is reading or that a stat is not recorded', async () => {
+    const off = {
+      available: false,
+      through: null,
+      updatedAt: null,
+      builtAt: null,
+      busy: false,
+      progress: null,
+      paused: false,
+      noRoom: null,
+      noData: 'No NBA stats yet: turn the NBA on in the Data panel to download it.'
+    }
+    render(
+      <JumpBox
+        data={{ ...data, status: off, catalogue: [], byId: new Map(), seasons: [] }}
+        recent={[]}
+        {...actions}
+      />
+    )
+    act(ctrlK)
+    await waitFor(() => expect(input()).not.toBeNull())
+    expect(document.querySelector('[data-no-stats]')?.textContent).toBe(off.noData)
+    expect(document.querySelector('[role=group][aria-label=Ask]')).toBeNull()
+    fireEvent.change(input()!, { target: { value: 'who blocks shots' } })
+    expect(document.querySelector('[data-no-stats]')?.textContent).toBe(off.noData)
+    expect(document.querySelector('[data-reading]')).toBeNull()
+    expect(document.querySelector('[data-answer]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Not recorded')
+    fireEvent.change(input()!, { target: { value: 'wilson' } })
+    expect(document.querySelector('[data-reading]')).toBeNull()
+    expect(document.querySelector('[data-nothing]')).toBeNull()
+  })
+
   it('says a question it does not hold is not in the list, and offers the Glossary search', async () => {
     render(<JumpBox data={data} recent={[]} {...actions} />)
     act(ctrlK)
