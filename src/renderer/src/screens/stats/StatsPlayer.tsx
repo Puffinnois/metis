@@ -470,6 +470,7 @@ export function StatsPlayer({
                 note={`Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`}
                 lines={glance ? glanceLines(glance.lines) : null}
                 error={overview.error}
+                door={{ entity: 'player', id: player, name: info.name }}
               />
             )}
             <div className="flex flex-col gap-5 px-8 pt-5 pb-8">

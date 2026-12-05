@@ -1,0 +1,165 @@
+import { useRef, useState } from 'react'
+import { Popover } from 'radix-ui'
+import { BookOpen, ChartLine, ChartScatter, ListOrdered } from 'lucide-react'
+import {
+  doorOfKey,
+  doorsFor,
+  useDoors,
+  type Door,
+  type DoorActions,
+  type DoorKey,
+  type DoorSubject
+} from '@/lib/stats/doorway'
+import { cn } from '@/lib/utils'
+import type { MetricInfo } from '@shared/stats/types'
+
+/*
+ * Every statistic is a doorway (T1910, card 5). A statistic's name is a button: a click, or Enter or
+ * Space on it, opens its card, which names the statistic plainly with its abbreviation and formula and
+ * offers the ways onward, each with its key: L the board sorted by it, C a chart of it against
+ * another, T this player's or team's trend of it, G its Glossary entry. A name is not a statistic, so
+ * Space and C keep their meaning on names (the peek, the tray). Escape closes the card and gives the
+ * focus back to the name. The card opens nothing by itself: what a door opens is a page.
+ */
+
+const ICONS: Record<DoorKey, typeof ListOrdered> = {
+  L: ListOrdered,
+  C: ChartScatter,
+  T: ChartLine,
+  G: BookOpen
+}
+
+/**
+ * A statistic's name as a doorway: `children` is the name as the screen draws it, wrapped in the
+ * button that opens the card. Without the shell's doors (a screen rendered alone) it is the name.
+ */
+export function MetricDoor({
+  info,
+  subject,
+  className,
+  children
+}: {
+  info: MetricInfo
+  /** Whose page it is on: their trend is a door. */
+  subject: DoorSubject | null
+  className?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  const actions = useDoors()
+  const [open, setOpen] = useState(false)
+  if (!actions) return <>{children}</>
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          data-metric-door={info.id}
+          aria-haspopup="dialog"
+          title={undefined}
+          className={cn(
+            'cursor-pointer text-left underline decoration-line underline-offset-[3px] outline-none hover:decoration-current focus-visible:rounded-[3px] focus-visible:shadow-[0_0_0_2px_var(--cobalt)]',
+            className
+          )}
+        >
+          {children}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="bottom"
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          aria-label={`${info.label}: ways onward`}
+          className="z-50 w-[300px] overflow-hidden rounded-[10px] bg-panel text-fg shadow-[0_0_0_1px_var(--line),0_10px_28px_rgba(0,0,0,0.18)] outline-none"
+        >
+          <DoorCard
+            info={info}
+            subject={subject}
+            actions={actions}
+            onClose={() => setOpen(false)}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
+
+/** The card's body: the statistic in plain words, then its doors. */
+export function DoorCard({
+  info,
+  subject,
+  actions,
+  onClose
+}: {
+  info: MetricInfo
+  subject: DoorSubject | null
+  actions: DoorActions
+  onClose: () => void
+}): React.JSX.Element {
+  const doors = doorsFor(info, subject)
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const go = (door: Door): void => {
+    onClose()
+    if (door.key === 'L') actions.onBoard(info.id)
+    else if (door.key === 'C') actions.onChart(info.id)
+    else if (door.key === 'T' && subject) actions.onTrend(subject, info.id)
+    else actions.onGlossary(info.id)
+  }
+  const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const door = doorOfKey(doors, e.key)
+    if (door) {
+      e.preventDefault()
+      e.stopPropagation()
+      go(door)
+      return
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const at = buttons.current.findIndex((b) => b === document.activeElement)
+      const by = e.key === 'ArrowDown' ? 1 : -1
+      const next = (at + by + doors.length) % doors.length
+      buttons.current[at < 0 ? 0 : next]?.focus()
+    }
+  }
+  return (
+    <div onKeyDown={onKeyDown} data-door-card={info.id}>
+      <div className="flex flex-col gap-1 px-3 pt-2.5 pb-2.5">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[13px] font-semibold">{info.label}</span>
+          {info.short !== info.label && <span className="text-[11px] text-fg-3">{info.short}</span>}
+        </div>
+        <p className="m-0 text-[12px] leading-snug text-fg-2">{info.description}</p>
+        {info.unavailable && <p className="m-0 text-[12px] text-fg-3">{info.unavailable}</p>}
+      </div>
+      <ul className="m-0 list-none p-0" aria-label="Ways onward">
+        {doors.map((d, i) => {
+          const Icon = ICONS[d.key]
+          return (
+            <li key={d.key}>
+              <button
+                ref={(el) => {
+                  buttons.current[i] = el
+                }}
+                type="button"
+                // The first door takes the focus as the card opens, so its keys work at once.
+                autoFocus={i === 0}
+                aria-keyshortcuts={d.key}
+                data-door={d.key}
+                onClick={() => go(d)}
+                className="flex h-[30px] w-full cursor-pointer items-center gap-2 border-t border-line-2 px-3 text-left text-[12px] outline-none hover:bg-hover focus-visible:bg-sel"
+              >
+                <Icon aria-hidden="true" className="size-[13px] shrink-0 text-fg-2" />
+                <span className="min-w-0 flex-1 truncate">{d.label}</span>
+                <kbd className="shrink-0 rounded-[4px] px-1 font-sans text-[10.5px] text-fg-3 shadow-[0_0_0_1px_var(--line)]">
+                  {d.key}
+                </kbd>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

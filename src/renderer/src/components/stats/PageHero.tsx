@@ -15,6 +15,8 @@ import { pictureAddress, pictureSizeFor } from '@shared/pictures'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { heroArrival, takeCarried, useReveal, useVisit, type Carried } from '@/lib/motion'
 import { RollingFigure } from '@/components/stats/RollingFigure'
+import { MetricDoor } from '@/components/stats/Doorway'
+import type { DoorSubject } from '@/lib/stats/doorway'
 
 /**
  * A team's or a player's page in the team's colours (D56): the root that carries the team's tokens,
@@ -322,7 +324,8 @@ export function GlanceStrip({
   note,
   lines,
   error,
-  slots = 6
+  slots = 6,
+  door = null
 }: {
   title: string
   note?: string
@@ -331,6 +334,11 @@ export function GlanceStrip({
   error?: string | null
   /** How many lines the strip holds: their room is kept from the first paint. */
   slots?: number
+  /**
+   * Whose page it is, where each line's name is a doorway to its board, chart, trend and Glossary
+   * entry (T1910); null leaves the names as they were.
+   */
+  door?: DoorSubject | null
 }): React.JSX.Element {
   // The height the strip last had with its lines, watched rather than read during render.
   const box = useRef<HTMLElement | null>(null)
@@ -363,7 +371,7 @@ export function GlanceStrip({
         <>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
             {lines.map((l) => (
-              <GlanceLine key={l.metric} line={l} />
+              <GlanceLine key={l.metric} line={l} door={door} />
             ))}
           </div>
           <BelowSampleNote lines={lines} className="mt-3" />
@@ -386,16 +394,36 @@ export function GlanceStrip({
 /** A stand-in line, never seen: it only takes a line's room while the strip's read is out. */
 const SLOT = { metric: 'slot', label: 'Slot', value: '0', percentile: 50, rank: '1st' } as StatLine
 
-function GlanceLine({ line }: { line: StatLine }): React.JSX.Element {
-  const label = (
-    <span
-      tabIndex={0}
-      className="flex min-w-0 cursor-default items-center gap-1.5 text-fg-2 outline-none"
-    >
+function GlanceLine({
+  line,
+  door = null
+}: {
+  line: StatLine
+  door?: DoorSubject | null
+}): React.JSX.Element {
+  const inner = (
+    <>
       <span className="truncate">{line.label}</span>
       {line.info && <StabilityMark info={line.info} className="text-fg-3" />}
-    </span>
+    </>
   )
+  const label =
+    door && line.info ? (
+      <MetricDoor
+        info={line.info}
+        subject={door}
+        className="flex min-w-0 items-center gap-1.5 text-fg-2"
+      >
+        {inner}
+      </MetricDoor>
+    ) : (
+      <span
+        tabIndex={0}
+        className="flex min-w-0 cursor-default items-center gap-1.5 text-fg-2 outline-none"
+      >
+        {inner}
+      </span>
+    )
   const neutral = line.neutral ?? line.info?.direction === 'neutral'
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-metric={line.metric}>
