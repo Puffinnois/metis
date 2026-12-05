@@ -14,6 +14,7 @@ import {
   noteReturn,
   setCarried,
   setLastInput,
+  settleShown,
   starPops,
   takeCarried,
   travelTo,
@@ -272,5 +273,14 @@ describe('a row carried into its page', () => {
     expect(ghost.classList.contains('m-ghost-out')).toBe(true)
     ghost.dispatchEvent(new Event('animationend'))
     expect(ghost.isConnected).toBe(false)
+  })
+})
+
+describe('a change of the motion level', () => {
+  it('settles what is on screen, so the page under Settings does not play again', () => {
+    document.body.innerHTML =
+      '<span class="m-roll"></span><span class="m-grow"></span><span class="x"></span>'
+    settleShown()
+    expect(document.querySelectorAll('.m-settled')).toHaveLength(2)
   })
 })

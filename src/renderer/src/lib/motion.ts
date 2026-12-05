@@ -1,4 +1,11 @@
-import { createContext, createElement, useContext, useEffect, useState } from 'react'
+import {
+  createContext,
+  createElement,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState
+} from 'react'
 
 /**
  * Motion (D58, T1908): what moves, when, and only on the tokens of T1902 (`--motion-*` in main.css).
@@ -43,6 +50,25 @@ if (typeof window !== 'undefined') {
     },
     true
   )
+}
+
+/** The classes that run a motion once: what is drawn with one has been shown, whatever the level. */
+export const ONCE = ['m-grow', 'm-reveal', 'm-roll', 'm-pop', 'm-rise', 'm-settle', 'm-arrive']
+
+/**
+ * Settles what is on screen: each element drawn with a motion is marked as shown, so choosing another
+ * level in Settings (Off to Full) does not play the page under the dialog again.
+ */
+export function settleShown(root: ParentNode = document): void {
+  for (const el of root.querySelectorAll(ONCE.map((c) => `.${c}`).join(',')))
+    el.classList.add('m-settled')
+}
+
+if (typeof window !== 'undefined' && typeof MutationObserver !== 'undefined') {
+  new MutationObserver(() => settleShown()).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-motion']
+  })
 }
 
 // ---- The press ----
@@ -175,6 +201,8 @@ function nextVisit(key: string): Visit {
 }
 
 const VisitContext = createContext<Visit>({ id: 0, key: '', live: true })
+/** A visit given directly: for a part drawn outside `MotionVisits`, and for tests. */
+export const VisitProvider = VisitContext.Provider
 
 /**
  * Around a screen's pages: a new visit each time `page` changes (the same key as the peek's: league,
@@ -194,6 +222,11 @@ export function MotionVisits({
   useEffect(() => {
     returning = false
     carried = null
+  }, [visit.id])
+  // A new page's motions are its own: what was settled by a change of level is released before the
+  // page first paints, so an element kept from the last page moves again when this one says so.
+  useLayoutEffect(() => {
+    for (const el of document.querySelectorAll('.m-settled')) el.classList.remove('m-settled')
   }, [visit.id])
   return createElement(VisitContext.Provider, { value: visit }, children)
 }

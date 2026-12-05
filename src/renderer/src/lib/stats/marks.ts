@@ -1,5 +1,5 @@
 import { countOf } from '@shared/stats/highs'
-import type { League } from '@shared/leagues'
+import { gamesToQualifyIn, type League } from '@shared/leagues'
 import type {
   BoardMode,
   GameCount,
@@ -7,7 +7,8 @@ import type {
   MetricInfo,
   StatsPlayerGame,
   StatsQuery,
-  StatsResult
+  StatsResult,
+  StatsSeason
 } from '@shared/stats/types'
 import { bestFirst } from '@/lib/stats/leaderboard'
 import { queryScope, type StatsScope } from '@/lib/stats/scope'
@@ -101,7 +102,11 @@ export function careerHighGames(
 export interface SeasonLine {
   season: number
   value: number | null
+  /** Qualified on the minimum scaled to the season's games so far, as the boards rank. */
   qualified: boolean
+  /** The player's games, and the metric's sample, in the season. */
+  games?: number
+  sample?: number | null
 }
 
 export interface SeasonHigh {
@@ -260,8 +265,57 @@ export const seasonLines = (result: StatsResult | null, metric: string): SeasonL
   (result?.rows ?? []).map((r) => ({
     season: Number(r.group.season),
     value: r.values[metric]?.value ?? null,
-    qualified: r.values[metric]?.qualified ?? false
+    qualified: r.values[metric]?.qualified ?? false,
+    games: r.games,
+    sample: r.values[metric]?.sample ?? null
   }))
+
+/**
+ * A team's games in a season of one season type, from the seasons list (each game has two teams):
+ * the regular season, or every counted game (all but the All-Star game and the preseason).
+ */
+export function teamGamesIn(
+  season: StatsSeason | undefined,
+  type: 'regular' | 'counted'
+): number | null {
+  if (!season || season.teams.length === 0) return null
+  const games = season.types
+    .filter((t) => (type === 'regular' ? t.type === 'regular' : CAREER(t.type)))
+    .reduce((n, t) => n + t.games, 0)
+  return games > 0 ? (games * 2) / season.teams.length : null
+}
+
+/**
+ * Whether a season still being played already meets the whole season's minimum, not the minimum scaled
+ * to its games so far (the manager's ruling of 2026-12-05): sixteen games are not a season to set a
+ * career high against whole ones, and in October a scaled count would mark two games. `fullGames` is a
+ * team's games in a whole season (the last finished one's). A count of games is held against the games
+ * a whole season asks (58 of 82, or the league's share); a sample against the catalogue's count over a
+ * whole season. A metric qualified another way waits for its season to end.
+ */
+export function meetsWholeSeason(
+  line: SeasonLine,
+  info: Pick<MetricInfo, 'qualifyBy' | 'minSample' | 'minPerGame'> | undefined,
+  league: Pick<League, 'gamesRule' | 'minimumsGames'>,
+  fullGames: number | null
+): boolean {
+  if (!line.qualified || !info || fullGames === null || info.minSample === undefined) return false
+  if (info.minPerGame !== undefined) return false
+  if (info.qualifyBy === 'games')
+    return (line.games ?? 0) >= gamesToQualifyIn(league as League, fullGames, info.minSample)
+  if (info.qualifyBy !== undefined) return false
+  return (line.sample ?? 0) >= Math.round((info.minSample * fullGames) / league.minimumsGames)
+}
+
+/**
+ * The lines a season figure's career high is judged on: a finished season as qualified on its own
+ * games; the season still being played (`running`) only where it meets the whole season's minimum.
+ */
+export const wholeSeasonLines = (
+  lines: readonly SeasonLine[],
+  running: number | null,
+  meets: (line: SeasonLine) => boolean
+): SeasonLine[] => lines.map((l) => (l.season === running ? { ...l, qualified: meets(l) } : l))
 
 /** The headline figure a favourite's card can name a league lead on, in this order. */
 export const CARD_LEADS = ['pts', 'reb', 'ast', 'ts_pct'] as const

@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { LeagueMark } from '@/components/pictures/LeagueMark'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { PictureOver } from '@/components/pictures/Picture'
+import { VisitProvider, type Visit } from '@/lib/motion'
 import { PicturesContext } from '@/lib/picturesState'
 import type { PicturesState } from '@shared/pictures'
 
@@ -142,5 +144,30 @@ describe('a league’s mark beside its name', () => {
       <LeagueMark league="nba" name="NBA" size={26} fallback={<span>N</span>} />
     )
     expect(container.textContent).toBe('N')
+  })
+})
+
+describe('a picture arriving (T1908)', () => {
+  const visitOf = (live: boolean): Visit => ({ id: 1, key: 'page', live })
+  const draw = (live: boolean): HTMLImageElement => {
+    const { container } = render(
+      <VisitProvider value={visitOf(live)}>
+        <PictureOver src="metis-image://x" fallback={<span>AB</span>} />
+      </VisitProvider>
+    )
+    return container.querySelector('img') as HTMLImageElement
+  }
+
+  it('fades in on a page opened by the pointer', () => {
+    const img = draw(true)
+    fireEvent.load(img)
+    expect(img.className).toContain('transition-opacity')
+  })
+
+  it('replaces the fallback at once on a page reached by a key', () => {
+    const img = draw(false)
+    fireEvent.load(img)
+    expect(img.className).not.toContain('transition-opacity')
+    expect(img.className).toContain('opacity-100')
   })
 })

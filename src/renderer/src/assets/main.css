@@ -1236,8 +1236,7 @@ html[data-dev-capture] [data-dev-overlay] {
 }
 @keyframes m-rise {
   from {
-    transform: translateY(12px);
-    opacity: 0;
+    transform: translateY(8px);
   }
 }
 
@@ -1265,19 +1264,27 @@ html[data-dev-capture] [data-dev-overlay] {
 .m-pop {
   animation: m-pop var(--motion-base) var(--motion-ease-out) both;
 }
-/* The tray, brought in by a pointer pick: it fades and rises; its 52 px are taken at once. Reduced: a
-   fade, fast. Off: there at once. */
+/* The tray, brought in by a pointer pick: opaque from its first frame, so its note reads at once, it
+   rises 8 px; its 52 px are taken at once. Reduced and Off: there at once. */
 .m-rise {
   animation: m-rise var(--motion-base) var(--motion-ease-out) both;
 }
 
-:root[data-motion='reduced'] :is(.m-grow, .m-roll, .m-rise) {
+/* Shown before the motion level was changed: settled, not played again (`settleShown`). */
+.m-settled {
+  animation: none !important;
+}
+.m-reveal.m-settled {
+  display: none;
+}
+
+:root[data-motion='reduced'] :is(.m-grow, .m-roll) {
   animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
 }
 :root[data-motion='reduced'] .m-reveal {
   animation: m-out var(--motion-base) var(--motion-ease-out) both;
 }
-:root[data-motion='reduced'] .m-pop {
+:root[data-motion='reduced'] :is(.m-pop, .m-rise) {
   animation: none;
 }
 :root[data-motion='off'] :is(.m-grow, .m-roll, .m-pop, .m-rise) {
@@ -1287,13 +1294,13 @@ html[data-dev-capture] [data-dev-overlay] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion]) :is(.m-grow, .m-roll, .m-rise) {
+  :root:not([data-motion]) :is(.m-grow, .m-roll) {
     animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
   }
   :root:not([data-motion]) .m-reveal {
     animation: m-out var(--motion-base) var(--motion-ease-out) both;
   }
-  :root:not([data-motion]) .m-pop {
+  :root:not([data-motion]) :is(.m-pop, .m-rise) {
     animation: none;
   }
 }

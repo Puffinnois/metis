@@ -559,7 +559,8 @@ function PlayerCard({
                 kind="leads"
                 title={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`}`}
               >
-                {leadWords(own)}
+                {/* Named, so it does not read as the last game's: "Leads the NBA in points". */}
+                {leadWords(own)} in {byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}
               </MarkChip>
             )}
           </span>

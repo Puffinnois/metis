@@ -154,7 +154,7 @@ import {
 } from '@/lib/stats/useStats'
 import { usePlayerMarks, type FigureMarks } from '@/lib/stats/useMarks'
 import { careerHighGames, type HighCount } from '@/lib/stats/marks'
-import { FigureMark, GameHighCell, MarkRow } from '@/components/stats/Mark'
+import { CAREER_HIGH, FigureMark, GameHighCell, MarkRow } from '@/components/stats/Mark'
 import { stripHint, type StripHint } from '@/lib/stats/careerStrip'
 import { useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
@@ -1372,6 +1372,11 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
       <Notes
         notes={[
           '· marks a game off the bench, or one whose starters the source does not list.',
+          ...(rows.some((r) => highs?.has(r.key))
+            ? [
+                `${CAREER_HIGH} marks a career high at the time: above every earlier game of the same season type.`
+              ]
+            : []),
           ...(off.length ? [`The games do not add up to the total on: ${off.join(', ')}.`] : []),
           ...result.notes
         ]}

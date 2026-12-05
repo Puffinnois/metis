@@ -406,12 +406,25 @@ function Header({
                 {line.margin && <ToneChip tone={line.tone}>{line.margin}</ToneChip>}
               </span>
             )}
-            {/* The record's mark, else the margin's, on the row kept for it (T1908). */}
+            {/* The record's mark, else the margin's, on the row kept for it (T1908). It sits under
+                both, so it names its figure; leading both, it names both and proves both. */}
             <MarkRow>
               <FigureMark
                 marks={marks.team_win_pct.lead ? marks.team_win_pct : marks.team_point_diff}
                 format={format(marks.team_win_pct.lead ? 'team_win_pct' : 'team_point_diff')}
                 seasonName={seasonLabel}
+                about={
+                  marks.team_win_pct.lead && marks.team_point_diff.lead
+                    ? 'in win percentage and margin'
+                    : marks.team_win_pct.lead
+                      ? 'in win percentage'
+                      : 'in margin'
+                }
+                more={
+                  marks.team_win_pct.lead && marks.team_point_diff.lead?.second != null
+                    ? `In margin, second ${format('team_point_diff')(marks.team_point_diff.lead.second)}.`
+                    : undefined
+                }
               />
             </MarkRow>
           </div>

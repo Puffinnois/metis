@@ -5,7 +5,8 @@ import type {
   GameType,
   MetricInfo,
   StatsPlayerGame,
-  StatsResult
+  StatsResult,
+  StatsSeason
 } from '@shared/stats/types'
 import {
   FIRST_GAMES,
@@ -16,6 +17,9 @@ import {
   leaderQuery,
   leadWords,
   leadsLeague,
+  meetsWholeSeason,
+  teamGamesIn,
+  wholeSeasonLines,
   wholeCareer,
   type SeasonLine,
   wholeSeason
@@ -182,6 +186,79 @@ function result(metric: string, rows: [string, number | null, boolean][]): Stats
     }))
   } as unknown as StatsResult
 }
+
+describe('a season still being played', () => {
+  const scaled = { gamesRule: { kind: 'scaled' as const }, minimumsGames: 82 }
+  const perGame = { qualifyBy: 'games', minSample: 58 }
+  const line = (games: number, sample: number | null = null, qualified = true): SeasonLine => ({
+    season: 2027,
+    value: 30,
+    qualified,
+    games,
+    sample
+  })
+
+  it('meets the whole season only with the games a whole season asks: 58 of 82, not 16', () => {
+    expect(meetsWholeSeason(line(16), perGame, scaled, 82)).toBe(false)
+    expect(meetsWholeSeason(line(58), perGame, scaled, 82)).toBe(true)
+    // A 44-game season asks 31.
+    expect(meetsWholeSeason(line(30), perGame, scaled, 44)).toBe(false)
+    expect(meetsWholeSeason(line(31), perGame, scaled, 44)).toBe(true)
+  })
+
+  it('holds a sample against the whole season’s count, and a share against the whole schedule', () => {
+    const ts = { minSample: 1500 }
+    expect(meetsWholeSeason(line(40, 900), ts, scaled, 82)).toBe(false)
+    expect(meetsWholeSeason(line(40, 1500), ts, scaled, 82)).toBe(true)
+    const share = {
+      gamesRule: { kind: 'share' as const, share: 0.75, perGame: [] },
+      minimumsGames: 82
+    }
+    expect(meetsWholeSeason(line(23), perGame, share, 31)).toBe(false)
+    expect(meetsWholeSeason(line(24), perGame, share, 31)).toBe(true)
+  })
+
+  it('waits for the season to end where the rule is another, or the line is not qualified at all', () => {
+    expect(meetsWholeSeason(line(80, 900), { qualifyBy: 'fgm', minSample: 300 }, scaled, 82)).toBe(
+      false
+    )
+    expect(meetsWholeSeason(line(80), perGame, scaled, null)).toBe(false)
+    expect(meetsWholeSeason(line(80, null, false), perGame, scaled, 82)).toBe(false)
+  })
+
+  it('judges only the running season so; finished seasons keep their own qualification', () => {
+    const lines = [
+      { season: 2026, value: 25, qualified: true },
+      { season: 2027, value: 28, qualified: true, games: 16 }
+    ]
+    const judged = wholeSeasonLines(lines, 2027, () => false)
+    expect(judged.map((l) => l.qualified)).toEqual([true, false])
+    expect(careerHighSeason(judged, 2027, 'higher', FIRST)).toBeNull()
+    expect(
+      careerHighSeason(
+        wholeSeasonLines(lines, null, () => false),
+        2027,
+        'higher',
+        FIRST
+      )
+    ).not.toBeNull()
+  })
+
+  it('counts a team’s games in a season from its games and teams', () => {
+    const season = {
+      season: 2026,
+      types: [
+        { type: 'regular', games: 1230 },
+        { type: 'playoffs', games: 80 },
+        { type: 'all-star', games: 1 }
+      ],
+      teams: Array.from({ length: 30 }, () => ({}))
+    } as unknown as StatsSeason
+    expect(teamGamesIn(season, 'regular')).toBe(82)
+    expect(teamGamesIn(season, 'counted')).toBeCloseTo((1310 * 2) / 30)
+    expect(teamGamesIn(undefined, 'regular')).toBeNull()
+  })
+})
 
 describe('leads the league', () => {
   it('is the sole first among the qualified, with the second it is above', () => {

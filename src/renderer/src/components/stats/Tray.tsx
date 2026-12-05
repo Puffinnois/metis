@@ -74,7 +74,7 @@ export function TrayBar({
   const what = state.entity === 'player' ? 'players' : 'teams'
   const bar = useRef<HTMLElement>(null)
   const focusProps = useFocusAfterRemoval(state, bar, shown)
-  // Brought in by a pointer pick, the bar fades and rises (T1908); its height is taken at once. Not
+  // Brought in by a pointer pick, the bar rises 8 px, opaque throughout (T1908); its height is taken at once. Not
   // when it is shown again with picks in it (back from Compare, another screen), nor by a key.
   const [seen, setSeen] = useState({ n, rising: false })
   let rising = seen.rising

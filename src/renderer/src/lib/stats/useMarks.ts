@@ -6,14 +6,17 @@ import {
   leaderQuery,
   leadsLeague,
   leadWords,
+  meetsWholeSeason,
   seasonLines,
+  teamGamesIn,
+  wholeSeasonLines,
   seasonsQuery,
   wholeSeason,
   type GameHigh,
   type Lead,
   type SeasonHigh
 } from '@/lib/stats/marks'
-import type { StatsScope } from '@/lib/stats/scope'
+import { seasonComplete, type StatsScope } from '@/lib/stats/scope'
 import { usePlayerGames, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import type { BoardMode } from '@shared/stats/types'
 
@@ -88,11 +91,23 @@ export function usePlayerMarks(
       games ? careerHighGames(games.games, league.firstSeason) : new Map<string, GameHigh[]>(),
     [games, league.firstSeason]
   )
+  // The season still being played, judged on the whole season's minimum against a team's games in the
+  // last finished season; a finished season is judged on its own games, as the boards qualify it.
+  const status = data.status
+  const through = status?.through?.season ?? null
+  const running =
+    status && through !== null && !seasonComplete(league, status, new Date()) ? through : null
+  const fullGames = teamGamesIn(
+    data.seasons.find((s) => s.season === (running ?? 0) - 1),
+    league.defaultType
+  )
   const figures: Record<string, FigureMarks> = {}
   for (const m of metrics) {
     const high = lines.result
       ? careerHighSeason(
-          seasonLines(lines.result, m),
+          wholeSeasonLines(seasonLines(lines.result, m), running, (l) =>
+            meetsWholeSeason(l, data.byId.get(m), league, fullGames)
+          ),
           scope.season,
           data.byId.get(m)?.direction ?? 'neutral',
           league.firstSeason
