@@ -381,7 +381,8 @@ export function StatsApp({
   const locationGame = screen === 'games' ? games.game : null
 
   // The leaderboard keeps its board itself, by screen; the shell hears when it changes, so the history
-  // and the kept place hold the board as it is on screen, its sort and filters included.
+  // and the kept place hold the board as the leaderboard holds it, its sort and filters included, and a
+  // column past its limit too (the leaderboard shows it within the limit and names what is left out).
   const [, boardChanged] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     const heard = (key: string): void => {
@@ -399,12 +400,12 @@ export function StatsApp({
     : null
   const openedBoard = open && open.board.entity === boardEntity ? open : null
   // As the leaderboard picks it: its own while it is the one opened, else the one opened.
-  const boardOnScreen = boardEntity
+  const heldBoard = boardEntity
     ? ownBoard && ownBoard.nonce === (openedBoard?.nonce ?? null)
       ? ownBoard.board
       : (openedBoard?.board ?? null)
     : null
-  const boardKey = boardOnScreen ? JSON.stringify(boardOnScreen) : null
+  const boardKey = heldBoard ? JSON.stringify(heldBoard) : null
   // The saved view that board stands for (T1915), so it comes back knowing whether it was changed.
   useViewLinks()
   const viewOnScreen = boardEntity
@@ -430,7 +431,7 @@ export function StatsApp({
   const title = pageTitle(
     {
       screen,
-      board: boardOnScreen ?? undefined,
+      board: heldBoard ?? undefined,
       exploreTab,
       player: locationPlayer === null ? null : { id: locationPlayer, position: null },
       team: locationTeam,

@@ -318,10 +318,12 @@ export function StatsLeaderboard({
       next.sort = { by: metric, dir }
     }
     if (!sameBoard(held, next)) {
-      const named = label ?? boardChange(held, next, words)
+      // Named and judged by what the reader sees: a view sorted on its column left out shows the
+      // engine's sort, so a change of its columns is not "the sort by Points".
+      const named = label ?? boardChange(board, normalizeBoard(next, data.byId), words)
       // The board as held, so an undo puts back a column left out with its line.
       const step: BoardStep = { kind: 'board', board: held, view: viewId }
-      const key = label ? undefined : boardChangeKey(held, next)
+      const key = label ? undefined : boardChangeKey(board, normalizeBoard(next, data.byId))
       // The board's steps each hold the whole board: taken back newest first (`ordered`).
       pushUndo(place, named, step, {
         toast: toast ?? removalToast(named),
@@ -329,7 +331,7 @@ export function StatsLeaderboard({
         ...(key ? { key } : {})
       })
     }
-    if (!sameQuestion({ board: next }, { board: held })) toTop()
+    if (!sameQuestion({ board: normalizeBoard(next, data.byId) }, { board })) toTop()
     setBoard(next)
   }
   /** The scope, changed from the board's line, is a step too. */
@@ -344,10 +346,10 @@ export function StatsLeaderboard({
     toTop()
     onScope(next)
   }
-  useUndoHandler(place, async (data) => {
-    const step = data as BoardStep
+  useUndoHandler(place, async (stored) => {
+    const step = stored as BoardStep
     if (step.kind === 'board') {
-      if (!sameQuestion({ board: step.board }, { board: held })) toTop()
+      if (!sameQuestion({ board: normalizeBoard(step.board, data.byId) }, { board })) toTop()
       setBoard(step.board, step.view)
     } else {
       toTop()

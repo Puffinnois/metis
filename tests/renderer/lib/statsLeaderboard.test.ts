@@ -36,7 +36,7 @@ import {
   TEAM_TABS
 } from '@/lib/stats/leaderboard'
 import type { StatsScope } from '@/lib/stats/scope'
-import { sameBoard } from '@/lib/stats/boardLine'
+import { boardChange, boardChangeKey, sameBoard, sameQuestion } from '@/lib/stats/boardLine'
 import type { LeaderboardBoard, MetricValue, StatsResult, StatsRow } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
@@ -415,35 +415,70 @@ describe('a board’s column limit', () => {
   it('keeps the board as held whole, and shows it within its limit, naming what is left out', () => {
     const saved = board({ columns: forty, sort: { by: forty[1], dir: 'desc' } })
     // Read as a view or a kept place is read: unknown ids dropped, nothing trimmed.
-    const held = knownBoard({ ...saved, columns: ['gone', ...forty] }, BY_ID)
+    let held = knownBoard({ ...saved, columns: ['gone', ...forty] }, BY_ID)
     expect(held.columns).toEqual(forty)
-    const opened = boardOnScreen(held, BY_ID)
-    expect(opened.board.columns).toEqual(forty.slice(0, 39))
-    expect(opened.leftOut).toEqual([forty[39]])
-    // The saved view reads the same way, so the board opened from it is not "Edited".
-    expect(sameBoard(opened.board, normalizeBoard(saved, BY_ID))).toBe(true)
+    const shown = (): LeaderboardBoard => boardOnScreen(held, BY_ID).board
+    const leftOut = (): string[] => boardOnScreen(held, BY_ID).leftOut
+    // "Edited", as the screen judges it: the board shown against the saved view read the same way.
+    const edited = (): boolean => !sameBoard(shown(), normalizeBoard(saved, BY_ID))
+    expect(shown().columns).toEqual(forty.slice(0, 39))
+    expect(leftOut()).toEqual([forty[39]])
+    expect(edited()).toBe(false)
 
-    // A sort, the mode or a position keeps the board as held: still named.
-    let now = held
-    for (const patch of [
-      { sort: { by: forty[2], dir: 'asc' as const } },
-      { mode: 'raw' as const },
-      { tab: 'G' }
-    ]) {
-      now = nextBoard(now, boardOnScreen(now, BY_ID).board, patch)
-      expect(boardOnScreen(now, BY_ID).leftOut, JSON.stringify(patch)).toEqual([forty[39]])
+    // A change as `update` makes it: the step keeps the board as held, then the board becomes the
+    // next; Ctrl+Z puts the step's board back, as the undo handler does.
+    const steps: LeaderboardBoard[] = []
+    const change = (patch: Partial<LeaderboardBoard>): void => {
+      steps.push(held)
+      held = nextBoard(held, shown(), patch)
     }
-    const beforeColumns = now
+    const undo = (): void => {
+      held = steps.pop()!
+    }
+
+    // A sort, the mode or a position starts from the board as held: still named, and Edited.
+    change({ sort: { by: forty[2], dir: 'asc' } })
+    expect(leftOut()).toEqual([forty[39]])
+    expect(edited()).toBe(true)
+    change({ mode: 'raw' })
+    expect(leftOut()).toEqual([forty[39]])
+    change({ tab: 'G' })
+    expect(leftOut()).toEqual([forty[39]])
     // A change of the columns starts from the board as shown: nothing is left out any more.
-    const shown = boardOnScreen(now, BY_ID).board
-    now = nextBoard(now, shown, { columns: shown.columns.slice(0, 38) })
-    expect(boardOnScreen(now, BY_ID).leftOut).toEqual([])
-    // Ctrl+Z puts back the board as held, the step `update` keeps: named again.
-    expect(boardOnScreen(beforeColumns, BY_ID).leftOut).toEqual([forty[39]])
-    // Revert puts back the view as stored (`knownBoard`): named again, though another array.
-    const reverted = nextBoard(now, boardOnScreen(now, BY_ID).board, knownBoard(saved, BY_ID))
-    expect(boardOnScreen(reverted, BY_ID).leftOut).toEqual([forty[39]])
-    expect(sameBoard(boardOnScreen(reverted, BY_ID).board, normalizeBoard(saved, BY_ID))).toBe(true)
+    change({ columns: shown().columns.slice(0, 38) })
+    expect(leftOut()).toEqual([])
+    // Ctrl+Z puts back the board as held, the step stored above: named again.
+    undo()
+    expect(held.columns).toEqual(forty)
+    expect(leftOut()).toEqual([forty[39]])
+    expect(edited()).toBe(true)
+    // Revert puts back the view as stored (`knownBoard`), all 40: named again, and no longer Edited.
+    change({ columns: shown().columns.slice(0, 38) })
+    change(knownBoard(saved, BY_ID))
+    expect(held.columns).toEqual(saved.columns)
+    expect(leftOut()).toEqual([forty[39]])
+    expect(edited()).toBe(false)
+  })
+
+  it('judges a change by the boards shown, so a view sorted on its column left out keeps its place', () => {
+    // Held sorted on the column left out; shown sorted as the engine does.
+    const held = board({ columns: forty, sort: { by: forty[39], dir: 'desc' } })
+    const shown = boardOnScreen(held, BY_ID).board
+    expect(shown.sort.by).not.toBe(forty[39])
+    const next = nextBoard(held, shown, { columns: [...shown.columns.slice(1), shown.columns[0]] })
+    // Against the board as held the sort differs, which would put the reader back at the top.
+    expect(sameQuestion({ board: next }, { board: held })).toBe(false)
+    // Against the board shown, as the screen now judges it: the same question, a change of columns.
+    expect(sameQuestion({ board: normalizeBoard(next, BY_ID) }, { board: shown })).toBe(true)
+    expect(boardChangeKey(shown, normalizeBoard(next, BY_ID))).toBeUndefined()
+    const words = {
+      metric: (id: string) => BY_ID.get(id)?.label ?? id,
+      category: (id: string) => id,
+      view: () => null,
+      team: (id: string) => id,
+      filter: () => ''
+    }
+    expect(boardChange(shown, normalizeBoard(next, BY_ID), words)).toBe('the columns')
   })
 
   it('leaves a team board of 40 whole', () => {
