@@ -5,7 +5,8 @@ import { api } from '@/lib/api'
 import { PeekProvider, type PeekActions } from '@/components/stats/Peek'
 import { peekTargetOf } from '@/lib/stats/peek'
 import { forgetLinkRest, linkRest, type LinkTarget } from '@/lib/linkRest'
-import { OVERVIEW_SECTION } from '@/lib/stats/player'
+import { NOT_DIVISION_I, OUTSIDE_POOL, OVERVIEW_SECTION } from '@/lib/stats/player'
+import { currentLeague, setLeague } from '@/lib/stats/league'
 import type { StatsQuery, StatsResult, StatsSeason } from '@shared/stats/types'
 import type { StatsData } from '@/lib/stats/useStats'
 import { catalogueFixture } from '../../fixtures/catalogue'
@@ -95,7 +96,8 @@ const MURRAY: LinkTarget = { kind: 'player', id: '2', league: 'nba' }
 function draw(
   a: PeekActions = actions(),
   onRow = vi.fn(),
-  second: LinkTarget = MURRAY
+  second: LinkTarget = MURRAY,
+  first: LinkTarget = JOKIC
 ): {
   row: HTMLElement
   name: HTMLElement
@@ -117,7 +119,7 @@ function draw(
       <PeekProvider actions={b}>
         <div role="table" data-season="2025">
           <button type="button" role="row" onClick={onRow}>
-            <span {...linkRest(JOKIC)}>Nikola Jokić</span>
+            <span {...linkRest(first)}>Nikola Jokić</span>
           </button>
           <button type="button" role="row">
             <span {...linkRest(second)}>Jamal Murray</span>
@@ -803,6 +805,95 @@ describe('the card ranks among the page’s pool', () => {
       await new Promise((r) => setTimeout(r, 20))
     })
     expect(pools().map((q) => q.scope.positions)).toEqual([['G']])
+  })
+})
+
+describe('a player outside the pool the card ranks among', () => {
+  // A college league, where the page reads a missing player alone (`manyRows`); DEN is among the
+  // season's teams, so Division I.
+  beforeEach(() => setLeague('ncaam'))
+  afterEach(() => setLeague('nba'))
+  /** The pool cut at 1,000 of 2,000 without the player; their own line read answers alone. */
+  function outside(underOn: string[] = []): void {
+    vi.mocked(api.stats.query).mockImplementation(async (_l, q) => {
+      const r = answer(q)
+      if (q.limit === 1000) {
+        const rows = Array.from({ length: 1000 }, (_, i) => ({ ...r.rows[1], id: `x${i}` }))
+        return { ...r, rows, total: 2000 }
+      }
+      return {
+        ...r,
+        rows: r.rows.map((x) => ({
+          ...x,
+          values: Object.fromEntries(
+            Object.entries(x.values).map(([m, v]) => [
+              m,
+              underOn.includes(m) ? { ...v, qualified: false } : v
+            ])
+          )
+        }))
+      }
+    })
+  }
+  const open = async (): Promise<void> => {
+    const league = currentLeague().id
+    const { row } = draw(actions(), vi.fn(), { ...MURRAY, league }, { ...JOKIC, league })
+    row.focus()
+    space(row)
+    await screen.findByRole('dialog')
+    await vi.waitFor(() => expect(card()!.querySelectorAll('[data-metric]').length).toBe(3))
+  }
+
+  it('gives a bar the pool would rank the reason, never an empty track, said once under the bars', async () => {
+    outside()
+    await open()
+    await vi.waitFor(() => expect(card()!.querySelector('[data-shared-reason]')).toBeTruthy())
+    expect(card()!.querySelectorAll('[data-below-sample]')).toHaveLength(0)
+    expect([...card()!.querySelectorAll('[data-shared-reason]')].map((e) => e.textContent)).toEqual(
+      [OUTSIDE_POOL]
+    )
+    for (const bar of card()!.querySelectorAll('[data-metric]')) {
+      expect(bar.querySelector(`[title="${OUTSIDE_POOL}"] .sr-only`)?.textContent).toBe(
+        OUTSIDE_POOL
+      )
+    }
+  })
+
+  it('says the Division I reason for a team the season does not list, never the cut', async () => {
+    outside()
+    const base = vi.mocked(api.stats.query).getMockImplementation()!
+    vi.mocked(api.stats.query).mockImplementation(async (l, q) => {
+      const r = await base(l, q)
+      return q.limit === 1000 ? r : { ...r, rows: r.rows.map((x) => ({ ...x, team: 'BLM' })) }
+    })
+    await open()
+    await vi.waitFor(() => expect(card()!.querySelector('[data-shared-reason]')).toBeTruthy())
+    expect([...card()!.querySelectorAll('[data-shared-reason]')].map((e) => e.textContent)).toEqual(
+      [NOT_DIVISION_I]
+    )
+    expect(card()!.textContent).not.toContain(OUTSIDE_POOL)
+  })
+
+  it('keeps the NBA’s card as it was: empty tracks and its own words, no reason on a bar', async () => {
+    setLeague('nba')
+    outside()
+    await open()
+    await vi.waitFor(() => expect(card()!.querySelectorAll('[data-below-sample]').length).toBe(3))
+    expect(card()!.querySelector('[data-shared-reason]')).toBeNull()
+  })
+
+  it('keeps the empty track on a bar under its sample, beside the bars that carry the reason', async () => {
+    outside(['ts_pct'])
+    await open()
+    await vi.waitFor(() => expect(card()!.querySelector('[data-below-sample]')).toBeTruthy())
+    const under = card()!.querySelector('[data-metric="ts_pct"]')!
+    expect(under.querySelector('[data-below-sample]')).toBeTruthy()
+    expect(under.textContent).not.toContain(OUTSIDE_POOL)
+    for (const m of ['trb_pct', 'blk']) {
+      const bar = card()!.querySelector(`[data-metric="${m}"]`)!
+      expect(bar.querySelector('[data-below-sample]')).toBeNull()
+      expect(bar.querySelector(`[title="${OUTSIDE_POOL}"]`)).toBeTruthy()
+    }
   })
 })
 

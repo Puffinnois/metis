@@ -37,6 +37,11 @@ export interface StatLine {
   info: MetricInfo | undefined
   /** Shaded as having no better side, for a line with no metric behind it. */
   neutral?: boolean
+  /**
+   * A value the pool would rank, outside it, with no reason established (`markOutside`): no bar, no
+   * empty track, nothing said.
+   */
+  noRank?: true
 }
 
 export interface SectionView {

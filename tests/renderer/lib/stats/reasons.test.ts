@@ -115,4 +115,15 @@ describe('the engine’s notes under a group (T1917)', () => {
       unsaid(['Deflections: starts in 2016-17.', 'Points: starts in 1996-97.', 'Estimated.'], lines)
     ).toEqual(['Points: starts in 1996-97.', 'Estimated.'])
   })
+
+  it('keeps the notes of a figure with a value whose reason is not its coverage', () => {
+    // A player outside the pool: Points has a value and says why it has no rank, not its seasons.
+    const lines = [
+      { label: 'Points', value: '2.8', missing: 'Not ranked here: outside the 1,000 players.' },
+      { label: 'Deflections', value: '—', missing: 'Recorded from 2016-17.' }
+    ]
+    expect(
+      unsaid(['Points: as of the last game in scope.', 'Deflections: starts in 2016-17.'], lines)
+    ).toEqual(['Points: as of the last game in scope.'])
+  })
 })

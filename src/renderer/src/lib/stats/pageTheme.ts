@@ -103,8 +103,15 @@ export function belowSample(line: {
   missing: string | null
   value: string
   info?: { unranked?: boolean } | undefined
+  noRank?: true
 }): boolean {
-  return line.percentile === null && !line.missing && line.value !== '—' && !line.info?.unranked
+  return (
+    line.percentile === null &&
+    !line.missing &&
+    line.value !== '—' &&
+    !line.info?.unranked &&
+    !line.noRank
+  )
 }
 
 /**
@@ -146,8 +153,12 @@ export function linesReasons(
  */
 export function unsaid(
   notes: readonly string[],
-  lines: readonly { label: string; missing: string | null }[]
+  lines: readonly { label: string; missing: string | null; value?: string }[]
 ): string[] {
-  const said = lines.filter((l) => l.missing !== null).map((l) => `${l.label}: `)
+  // Only a figure with no value says why it has none. A line with a value and a reason (a player
+  // outside the pool, "Not ranked here") said nothing about its coverage, so its notes stay.
+  const said = lines
+    .filter((l) => l.missing !== null && (l.value === undefined || l.value === '—'))
+    .map((l) => `${l.label}: `)
   return notes.filter((n) => !said.some((p) => n.startsWith(p)))
 }

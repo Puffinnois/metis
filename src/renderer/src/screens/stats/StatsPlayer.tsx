@@ -80,7 +80,10 @@ import {
   logRows,
   logTotalCells,
   logTotalQuery,
+  markOutside,
+  outsideContext,
   OVERVIEW_SECTION,
+  ownQuery,
   glanceLines,
   PLAYER_DASH_TABS,
   playerFacts,
@@ -103,6 +106,7 @@ import {
   type TileView,
   type RailPosition
 } from '@/lib/stats/player'
+import { useOwnRow } from '@/lib/stats/useOwnRow'
 import {
   matchupScope,
   pairCount,
@@ -183,6 +187,8 @@ interface TabProps {
   player: string
   /** Their position group in scope: what they are ranked among. */
   position: string | null
+  /** A pool that answers without them reads them alone (`useOwnRow`): the colleges'. */
+  ownRead: boolean
   info: StatsPlayerInfo | null
   mode: BoardMode
   onOpenGame: (game: string) => void
@@ -296,13 +302,39 @@ export function StatsPlayer({
   // The query hook keys on the query's text, so a new object each render reads nothing again.
   const oq = played ? positionQuery(OVERVIEW_SECTION.metrics, position, scope, mode) : null
   const overview = useStatsQuery(oq, data.version, FRESH)
-  const ranked = overview.result ? rankedPool(overview.result, position) : null
+  // A college player the pool answers without reads their own figures, unranked (`useOwnRow`): cut by
+  // its limit, read by a position their row lacks, or read over Division I alone. Only where the
+  // engine ranks the pool: the NBA's and WNBA's hold every player and rank on the client.
+  const ownRead = !!league.manyRows
+  const ctx = outsideContext(
+    data.seasons,
+    scope.season,
+    !!league.divisionIOnly,
+    position,
+    info,
+    infoLoading
+  )
+  const own = useOwnRow(
+    overview.result,
+    oq && ownRead ? ownQuery(OVERVIEW_SECTION.metrics, player, scope, mode) : null,
+    player,
+    data.version,
+    ctx
+  )
+  // Their own read answered with no row: they played no games in the scope, as a player with no row.
+  const shown = played && !own.empty
+  const ranked = own.result && shown ? rankedPool(own.result, position) : null
   const pool = ranked ? poolSize(ranked, position) : 0
   const tiles = ranked ? tileViews(ranked, player, data.byId, mode, position, pool) : []
   // The headline figures' marks (T1908), read once the page's own reads are in.
   const marks = usePlayerMarks(player, TILES, scope, mode, data, !!overview.result)
-  const glance = ranked
-    ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)[0]
+  const views = ranked
+    ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)
+    : null
+  const glance = views
+    ? (own.outside
+        ? markOutside(views, ranked as StatsResult, player, position, own.reason)
+        : views)[0]
     : null
   // Their team's colours in the season in scope: a traded player's last team that season (the row's
   // code is the latest in scope). With no games in scope there is no team of that season to wear (their
@@ -462,14 +494,19 @@ export function StatsPlayer({
               tiles={tiles}
               marks={marks.figures}
               mode={mode}
-              tilesPending={played && !overview.result && !overview.error}
+              tilesPending={shown && !own.result && !overview.error && !own.error}
             />
-            {played && (
+            {shown && (
               <GlanceStrip
                 title="At a glance"
-                note={`Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`}
+                // Their own row ranks nowhere: no bar or rank to explain.
+                note={
+                  own.outside
+                    ? undefined
+                    : `Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`
+                }
                 lines={glance ? glanceLines(glance.lines) : null}
-                error={overview.error}
+                error={overview.error ?? own.error}
               />
             )}
             <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
@@ -502,7 +539,7 @@ export function StatsPlayer({
                   onChange={(id) => onTab(categoryTab(id))}
                 />
               </div>
-              {row === null && tab !== 'profile' && (
+              {!shown && tab !== 'profile' && (
                 <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
                   {info.name} played no games in {scopeLabel(scope)}.
                 </div>
@@ -510,7 +547,7 @@ export function StatsPlayer({
               {tab !== 'log' &&
                 tab !== 'profile' &&
                 tab !== 'highs' &&
-                (row !== null || tab === 'overview') &&
+                (shown || tab === 'overview') &&
                 rescalesOn(data, tab) && (
                   <div className="self-start">
                     <Segmented
@@ -524,11 +561,12 @@ export function StatsPlayer({
               <TabBody
                 key={`${player}:${tab}`}
                 tab={tab}
-                played={row !== null}
+                played={shown}
                 data={data}
                 scope={scope}
                 player={player}
                 position={position}
+                ownRead={ownRead}
                 info={info}
                 mode={mode}
                 onOpenGame={onOpenGame}
@@ -542,7 +580,13 @@ export function StatsPlayer({
                 notes={overview.result?.notes ?? []}
                 rankings={
                   glance
-                    ? { ...glance, note: `Among ${count(pool)} qualified ${amongWords(position)}` }
+                    ? own.outside
+                      ? // Their own row has no percentile: its figures, not rankings.
+                        { ...glance, title: 'Key figures' }
+                      : {
+                          ...glance,
+                          note: `Among ${count(pool)} qualified ${amongWords(position)}`
+                        }
                     : null
                 }
               />
@@ -579,7 +623,8 @@ function TabBody({
  * Matchups tabs did.
  */
 function CategoryTab(props: TabProps & { category: string }): React.JSX.Element {
-  const { data, scope, player, position, mode, category, onOpenPlayer } = props
+  const { data, scope, player, position, ownRead, info, mode, category, onOpenPlayer } = props
+  const divisionIOnly = !!useLeague().divisionIOnly
   const sections = useMemo(
     () => pageSections(data.catalogue, tabOf('player', 'ALL'), category),
     [data.catalogue, category]
@@ -587,6 +632,18 @@ function CategoryTab(props: TabProps & { category: string }): React.JSX.Element 
   const query = useCallback(
     (metrics: string[]) => positionQuery(metrics, position, scope, mode),
     [position, scope, mode]
+  )
+  const own = useMemo(
+    () =>
+      ownRead
+        ? {
+            query: (metrics: string[]) => ownQuery(metrics, player, scope, mode),
+            context: outsideContext(data.seasons, scope.season, divisionIOnly, position, info),
+            mark: (views: SectionView[], result: StatsResult, reason: string | null) =>
+              markOutside(views, result, player, position, reason)
+          }
+        : undefined,
+    [ownRead, player, position, scope, mode, data.seasons, divisionIOnly, info]
   )
   const view = useCallback(
     (section: PageSection, result: StatsResult) => {
@@ -633,6 +690,7 @@ function CategoryTab(props: TabProps & { category: string }): React.JSX.Element 
         sections={sections}
         subject={player}
         query={query}
+        own={own}
         view={view}
         note={note}
         version={data.version}
@@ -1242,6 +1300,8 @@ function LinesTab({
   scope,
   player,
   position,
+  ownRead,
+  info,
   mode,
   tab
 }: TabProps & { tab: keyof typeof TAB_SECTIONS }): React.JSX.Element {
@@ -1250,10 +1310,26 @@ function LinesTab({
     () => positionQuery(sectionMetrics(sections), position, scope, mode),
     [sections, position, scope, mode]
   )
-  const { result, error } = useStatsQuery(q, data.version, FRESH)
-  if (!result) return <Loading error={error} />
+  const { result: pool, error } = useStatsQuery(q, data.version, FRESH)
+  const oq = ownRead ? ownQuery(sectionMetrics(sections), player, scope, mode) : null
+  const divisionIOnly = !!useLeague().divisionIOnly
+  const {
+    result,
+    outside,
+    reason,
+    empty,
+    error: ownError
+  } = useOwnRow(
+    pool,
+    oq,
+    player,
+    data.version,
+    outsideContext(data.seasons, scope.season, divisionIOnly, position, info)
+  )
+  // No row of their own: held, as the page says they played no games once its own read agrees.
+  if (!result || empty) return <Loading error={error ?? ownError} />
   const ranked = rankedPool(result, position)
-  const views = sectionViews(
+  const all = sectionViews(
     sections,
     ranked,
     player,
@@ -1262,12 +1338,17 @@ function LinesTab({
     position,
     poolSize(ranked, position)
   )
+  const views = outside ? markOutside(all, ranked, player, position, reason) : all
   return (
     <div className="flex flex-col gap-5">
       <StatSections sections={views} />
       <Notes
         notes={[
-          `Percentiles and ranks among ${count(poolSize(ranked, position))} qualified ${amongWords(position)}.`,
+          ...(outside
+            ? []
+            : [
+                `Percentiles and ranks among ${count(poolSize(ranked, position))} qualified ${amongWords(position)}.`
+              ]),
           ...unsaid(
             result.notes,
             views.flatMap((v) => v.lines)

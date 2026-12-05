@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { OVERVIEW_SECTION, positionQuery, selfQuery } from '@/lib/stats/player'
+import {
+  NO_POSITION,
+  NOT_DIVISION_I,
+  OUTSIDE_POOL,
+  type OutsideContext,
+  OVERVIEW_SECTION,
+  positionQuery,
+  selfQuery
+} from '@/lib/stats/player'
 import {
   PLAYER_BARS,
   TEAM_BARS,
@@ -19,6 +27,7 @@ import {
 } from '@/lib/stats/peek'
 import { OVERVIEW_METRICS, teamPoolQuery, type TeamGame } from '@/lib/stats/team'
 import type { StatsScope } from '@/lib/stats/scope'
+import { belowSample } from '@/lib/stats/pageTheme'
 import type { MetricInfo, StatsResult, StatsRow, StatsSeason } from '@shared/stats/types'
 import { catalogueFixture } from '../../../fixtures/catalogue'
 
@@ -74,7 +83,9 @@ function result(
       return {
         id,
         label: info?.label ?? id,
-        direction: info?.direction ?? 'higher'
+        direction: info?.direction ?? 'higher',
+        // As the engine marks them (run.ts): a metric with the league's own minimum qualifies alone.
+        ...(info?.qualifyBy !== undefined ? { ownQualifier: true } : {})
       } as StatsResult['columns'][number]
     }),
     rows,
@@ -294,18 +305,139 @@ describe('playerPeek', () => {
 
   // A reason only where the reads establish it (the review of T1913): the fetch only when the pool came
   // back full and the player's season row has a position the engine filtered it on.
-  const full = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
-  const fetchWords =
-    'Not ranked here: outside the 1,000 players with the most minutes, which the rankings read'
+  // A college league, where the page reads a missing player alone: their team Division I, the pool
+  // read by their position.
+  const COLLEGE: OutsideContext = { rankedTeam: () => true, byPosition: true }
+  // Cut by the engine: 1,000 rows of 1,838 (`total`, its count before the limit).
+  const full = {
+    ...result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100))),
+    total: 1838
+  }
+  // The page says the same words (`OUTSIDE_POOL`), pinned once in outsidePool.test.ts.
+  const fetchWords = OUTSIDE_POOL
 
-  it('says the fetch for a qualified player missing from a full pool, their row positioned', () => {
-    const line = result([row('far', 'G', 5, true, 60)])
-    const v = playerPeek({ id: 'far', self: self('far'), pool: full, line, byId: BY_ID })
-    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, null])
-    expect(v.note).toBe(fetchWords)
+  it('says the sample, not the cut, on the bars the minutes qualifier keeps out, as the page does', () => {
+    // Every bar's own flag holds but the minutes do not: only points, qualifying alone, would rank.
+    const r = row('far', 'G', 5, true, 60)
+    r.values.min = { ...r.values.min, qualified: false }
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: full,
+      line: result([r]),
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([fetchWords, null, null])
+    expect(v.note).toBe("TS% and AST% not ranked: below the league's minimum for these stats")
   })
 
-  it('gives no cause for a qualified player whose row has no position, the pool full or not', () => {
+  it('gives no cause for a pool of exactly 1,000 that was not cut', () => {
+    const exactly = result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'G', 30 - i / 100)))
+    const line = result([row('far', 'G', 5, true, 60)])
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: exactly,
+      line,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.note).toBe('Not ranked')
+  })
+
+  it('says the fetch on every bar of a qualified player missing from a full pool, the note silent', () => {
+    // The all-would-rank card: each bar carries the reason, said once under them by the group line.
+    const line = result([row('far', 'G', 5, true, 60)])
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: full,
+      line,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.bars.map((b) => b.percentile)).toEqual([null, null, null])
+    expect(v.bars.map((b) => b.missing)).toEqual([fetchWords, fetchWords, fetchWords])
+    expect(v.note).toBeNull()
+  })
+
+  // The real catalogue: points carry the league's games minimum (qualifyBy 'games', D33), so they
+  // rank on their own flag alone; TS% and the rates need the minutes qualifier too.
+  it('the fixture gives points its own qualifier, as the catalogue does', () => {
+    expect(BY_ID.get('pts')?.qualifyBy).toBe('games')
+    expect(result([]).columns.find((c) => c.id === 'pts')?.ownQualifier).toBe(true)
+    expect(result([]).columns.find((c) => c.id === 'ts_pct')?.ownQualifier).toBeUndefined()
+  })
+
+  /** A forward outside the cut pool, under the minutes qualifier: points still qualify alone. */
+  const forward = (pointsQualified: boolean): StatsRow => {
+    const r = row('far', 'F', 5, true, 20)
+    r.values.min = { ...r.values.min, qualified: false }
+    r.values.pts = { ...r.values.pts, qualified: pointsQualified }
+    return r
+  }
+  const fwdFull = {
+    ...result(Array.from({ length: 1000 }, (_, i) => row(`p${i}`, 'F', 30 - i / 100))),
+    total: 1886
+  }
+  const fwdPeek = (r: StatsRow): ReturnType<typeof playerPeek> =>
+    playerPeek({
+      id: 'far',
+      self: self('far', 'F'),
+      pool: fwdFull,
+      line: result([r]),
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+
+  it('decides per bar: the bar the pool would rank says the fetch, the others are under their sample', () => {
+    // The mixed card (Claudia's and Andre's shape): points would rank, TS% and TRB% would not.
+    const v = fwdPeek(forward(true))
+    expect(v.bars.map((b) => b.metric)).toEqual(['pts', 'ts_pct', 'trb_pct'])
+    expect(v.bars.map((b) => b.missing)).toEqual([fetchWords, null, null])
+    expect(v.bars.every((b) => b.value !== '—' && b.percentile === null)).toBe(true)
+    expect(v.note).toBe("TS% and TRB% not ranked: below the league's minimum for these stats")
+  })
+
+  it('says the sample alone when no bar would rank, never the fetch', () => {
+    // The none-would-rank card: points under their own minimum too.
+    const v = fwdPeek(forward(false))
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, null])
+    expect(v.note).toBe('Not ranked: below the qualifying sample, on 20 games')
+  })
+
+  it('says the sample alone when every valued bar is under it, beside a bar missing for its coverage', () => {
+    // A bar with no value and a reason from the read is no bar that would rank.
+    const r = forward(false)
+    r.values.trb_pct = { ...r.values.trb_pct, value: null }
+    const from = result([r])
+    from.columns = from.columns.map((c) =>
+      c.id === 'trb_pct' ? { ...c, reason: 'Recorded from 2023-24.' } : c
+    )
+    const v = playerPeek({
+      id: 'far',
+      self: self('far', 'F'),
+      pool: fwdFull,
+      line: from,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, 'Recorded from 2023-24.'])
+    expect(v.note).toBe('Not ranked: below the qualifying sample, on 20 games')
+  })
+
+  it('says nothing of a rank when no bar holds a value', () => {
+    // The no-value card: dashes, no reason, no note.
+    const r = forward(true)
+    for (const m of ['pts', 'ts_pct', 'trb_pct']) r.values[m] = { ...r.values[m], value: null }
+    const v = fwdPeek(r)
+    expect(v.bars.every((b) => b.value === '—')).toBe(true)
+    expect(v.bars.some((b) => b.missing === fetchWords)).toBe(false)
+    expect(v.note).toBeNull()
+  })
+
+  it('says no position on record for a qualified player whose row has none, the pool cut or not', () => {
     const line = result([row('far', null, 5, true, 60)])
     for (const p of [full, pool]) {
       const v = playerPeek({
@@ -314,21 +446,131 @@ describe('playerPeek', () => {
         pool: p,
         line,
         byId: BY_ID,
+        outside: COLLEGE,
         infoPosition: 'G'
       })
-      expect(v.note).toBe('Not ranked')
+      expect(v.bars.map((b) => b.missing)).toEqual([NO_POSITION, NO_POSITION, NO_POSITION])
+      expect(v.note).toBeNull()
     }
   })
 
   it('gives no cause for a qualified player missing from a pool that is not full', () => {
     const line = result([row('far', 'G', 5, true, 60)])
-    const v = playerPeek({ id: 'far', self: self('far'), pool, line, byId: BY_ID })
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool,
+      line,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
     expect(v.note).toBe('Not ranked')
+  })
+
+  it('says the Division I reason for a team outside it, in a pool cut or not, on the bars that would rank', () => {
+    // No read of the rankings holds them (D40): neither the cut nor the position is the cause.
+    const outsideD1: OutsideContext = { rankedTeam: (t) => t !== 'DEN', byPosition: true }
+    for (const p of [full, pool])
+      for (const r of [row('far', 'G', 5, true, 2), row('far', null, 5, true, 2)]) {
+        const v = playerPeek({
+          id: 'far',
+          self: self('far', r.position),
+          pool: p,
+          line: result([r]),
+          byId: BY_ID,
+          infoPosition: 'G',
+          outside: outsideD1
+        })
+        expect(v.bars.map((b) => b.missing)).toEqual([
+          NOT_DIVISION_I,
+          NOT_DIVISION_I,
+          NOT_DIVISION_I
+        ])
+        expect(v.note).toBeNull()
+      }
+  })
+
+  it('gives no reason and no empty track where nothing read establishes the division', () => {
+    const unknown: OutsideContext = { rankedTeam: () => null, byPosition: true }
+    const r = row('far', 'G', 5, true, 2)
+    r.values.ts_pct = { ...r.values.ts_pct, qualified: false }
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: full,
+      line: result([r]),
+      byId: BY_ID,
+      outside: unknown
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, null])
+    // Only the bar under its sample is one: the others would rank, with nothing said why not.
+    expect(v.bars.map((b) => !!b.noRank)).toEqual([true, false, true])
+    expect(v.bars.map((b) => belowSample(b))).toEqual([false, true, false])
+    expect(v.note).toBe("Not ranked. TS% not ranked: below the league's minimum for this stat")
+  })
+
+  it('marks a qualified bar as not ranked, never under its sample, in a pool that was not cut', () => {
+    // A positioned Division I row missing from an uncut pool (a narrow date range): no cause established.
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool,
+      line: result([row('far', 'G', 5, true, 60)]),
+      byId: BY_ID,
+      outside: COLLEGE
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, null])
+    expect(v.bars.every((b) => b.noRank && !belowSample(b))).toBe(true)
+    expect(v.note).toBe('Not ranked')
+  })
+
+  it('says the cut, not the position, for a row with none when the pool was read by no position', () => {
+    const v = playerPeek({
+      id: 'far',
+      self: self('far', null),
+      pool: full,
+      line: result([row('far', null, 5, true, 60)]),
+      byId: BY_ID,
+      outside: { rankedTeam: () => true, byPosition: false }
+    })
+    expect(v.bars.every((b) => b.missing === fetchWords)).toBe(true)
+  })
+
+  it('keeps the NBA’s and WNBA’s words for a row with no position, as before the colleges’ reads', () => {
+    // No `outside`: the league's pool holds every player; the card says what it said on main.
+    const line = result([row('far', null, 5, true, 60)])
+    const v = playerPeek({
+      id: 'far',
+      self: self('far', null),
+      pool,
+      line,
+      byId: BY_ID,
+      infoPosition: 'G'
+    })
+    expect(v.bars.map((b) => b.missing)).toEqual([null, null, null])
+    expect(v.bars.some((b) => b.noRank)).toBe(false)
+    expect(v.note).toBe('Not ranked')
+    const under = playerPeek({
+      id: 'far',
+      self: self('far', null),
+      pool,
+      line: result([row('far', null, 5, false, 3)]),
+      byId: BY_ID,
+      infoPosition: 'G'
+    })
+    expect(under.note).toBe('Not ranked: below the qualifying sample, on 3 games')
   })
 
   it('says below the sample from the player’s own flags, even in a full pool', () => {
     const line = result([row('far', 'G', 5, false, 3)])
-    const v = playerPeek({ id: 'far', self: self('far'), pool: full, line, byId: BY_ID })
+    const v = playerPeek({
+      id: 'far',
+      self: self('far'),
+      pool: full,
+      line,
+      byId: BY_ID,
+      outside: COLLEGE
+    })
     expect(v.note).toBe('Not ranked: below the qualifying sample, on 3 games')
   })
 
