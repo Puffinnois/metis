@@ -460,14 +460,15 @@ The marks were checked against SQL on the same profile with `scripts/stats-sql.m
 
 Measured on 2026-12-05 in the built app on the T1903 copy of the four-league profile (the full NBA database), at 1500 × 950 unless stated.
 
-| What                                                                            | Measured              |
-| ------------------------------------------------------------------------------- | --------------------- |
-| Ctrl+K to the box on screen (the keydown to the next frame)                     | 31, 36, 39, 45, 83 ms |
-| A keystroke to its results (players), index already read                        | 13, 13 ms             |
-| The first keystroke after launch, index read on the way                         | 19 ms                 |
-| A question to its five, read fresh (blocks, fouls drawn, win shares, isolation) | 154, 118, 182, 132 ms |
-| A question to its five, its answer read ahead after a 150 ms rest               | 15, 18, 39 ms         |
-| The same questions, not read ahead                                              | 141, 170, 178 ms      |
+| What                                                                                                     | Measured              |
+| -------------------------------------------------------------------------------------------------------- | --------------------- |
+| Ctrl+K to the box on screen (the keydown to the next frame)                                              | 31, 36, 39, 45, 83 ms |
+| A keystroke to its results (players), index already read                                                 | 13, 13 ms             |
+| The first keystroke after launch, index read on the way                                                  | 19 ms                 |
+| The first keystroke 100 ms after a league switch, index read on the way: NCAA Men, NCAA Women, NBA, WNBA | 161, 2, 3, 2 ms       |
+| A question to its five, read fresh (blocks, fouls drawn, win shares, isolation)                          | 154, 118, 182, 132 ms |
+| A question to its five, its answer read ahead after a 150 ms rest                                        | 15, 18, 39 ms         |
+| The same questions, not read ahead                                                                       | 141, 170, 178 ms      |
 
 **While a question is read,** its name and the scope line show at once. The room of the five rows (5 × 22 px) is held empty, so nothing below moves when they land.
 
@@ -478,16 +479,17 @@ Measured on 2026-12-05 in the built app on the T1903 copy of the four-league pro
 - NCAA Men, "who passes best";
 - NCAA Women, "who rebounds the most".
 
-**The doors on a board's column heads.** Driven at 1280 × 900 with 39 columns in NBA Dark, NBA Grey, WNBA Dark and WNBA Grey (all four alike):
+**The doors on a board's column heads.** Driven at 1280 × 900 with 39 columns in NBA Dark, NBA Grey, WNBA Dark and WNBA Grey, then NCAA Men and NCAA Women, each Dark and Grey (all eight alike):
 
 - no head changed width with every door shown;
 - no door sat on its label or outside its head;
-- the narrowest heads were the NBA's STL at 50 px and the WNBA's goaltending at 44 px, the door touching the label with a 0 px gap;
+- the narrowest heads were the NBA's STL at 50 px, the WNBA's goaltending at 44 px and the colleges' PF at 44 px, the door touching the label with a 0 px gap;
 - scrolled 400 px, 5 doors sat under the sticky name columns, and none was drawn over them;
 - the card stayed within the board's frame;
-- End walked to the last head, scrolled 2,501 px (NBA) and 2,004 px (WNBA), with the door kept in view.
+- End walked to the last head, scrolled 2,501 px (NBA), 2,004 px (WNBA) and 2,202 px (both college leagues), with the door kept in view;
+- a click on a door in the card goes where the door says: before the fix of 2026-12-05 the click also reached the head under the card, which sorted the board and kept G from leaving it (by key it worked).
 
-**40 columns fail on player tabs.** The board's query adds the tab's qualifier (minutes) to the columns, and the engine takes at most 40 metrics. This has been so since the first leaderboards (#17), and is left to its own fix.
+**With a view trimmed to its limit** (a 40-column view without Minutes, opened at 39 with its line since #198), in NBA Dark and NCAA Women Light: a head's L sorts the board by its column, the line stays and the view reads edited; the picker still reads 39 of 39 with its reason; G opens the Glossary on the statistic, and Back returns the board with its line and its sort.
 
 ## Coverage
 
