@@ -33,7 +33,9 @@ export function RollingFigure({ value }: { value: string }): React.JSX.Element {
     motionLevel() !== 'off'
   useEffect(() => {
     if (!rolling) return
-    const t = setTimeout(() => setTick((n) => n + 1), left)
+    // Rounded up, and a millisecond more: a timer cut to whole milliseconds could fire a fraction
+    // early, find time left and set no other, leaving the figure split.
+    const t = setTimeout(() => setTick((n) => n + 1), Math.ceil(left) + 1)
     return () => clearTimeout(t)
     // `left` is read when the roll starts; whether it rolls follows from the claim's time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

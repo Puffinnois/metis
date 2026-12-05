@@ -480,7 +480,8 @@ describe('a rolling figure, drawn', () => {
       )
       expect(container.querySelectorAll('.m-roll')).toHaveLength(5)
       expect(container.querySelector('.sr-only')?.textContent).toBe('34-10')
-      act(() => vi.advanceTimersByTime(rollMs('34-10')))
+      // The timer is armed a millisecond past the roll's end, so it never finds time left.
+      act(() => vi.advanceTimersByTime(rollMs('34-10') + 1))
       expect(container.querySelector('.m-roll')).toBeNull()
       expect(container.textContent).toBe('34-10')
     } finally {
