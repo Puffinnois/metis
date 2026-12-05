@@ -187,7 +187,7 @@ interface TabProps {
   player: string
   /** Their position group in scope: what they are ranked among. */
   position: string | null
-  /** A pool that answers without them (cut, or read by a position they lack) reads them alone. */
+  /** A pool that answers without them reads them alone (`useOwnRow`): the colleges'. */
   ownRead: boolean
   info: StatsPlayerInfo | null
   mode: BoardMode
@@ -306,7 +306,7 @@ export function StatsPlayer({
   // its limit, read by a position their row lacks, or read over Division I alone. Only where the
   // engine ranks the pool: the NBA's and WNBA's hold every player and rank on the client.
   const ownRead = !!league.manyRows
-  const ctx = outsideContext(data.seasons, scope.season, !!league.divisionIOnly, position)
+  const ctx = outsideContext(data.seasons, scope.season, !!league.divisionIOnly, position, info)
   const own = useOwnRow(
     overview.result,
     oq && ownRead ? ownQuery(OVERVIEW_SECTION.metrics, player, scope, mode) : null,
@@ -616,7 +616,7 @@ function TabBody({
  * Matchups tabs did.
  */
 function CategoryTab(props: TabProps & { category: string }): React.JSX.Element {
-  const { data, scope, player, position, ownRead, mode, category, onOpenPlayer } = props
+  const { data, scope, player, position, ownRead, info, mode, category, onOpenPlayer } = props
   const divisionIOnly = !!useLeague().divisionIOnly
   const sections = useMemo(
     () => pageSections(data.catalogue, tabOf('player', 'ALL'), category),
@@ -631,12 +631,12 @@ function CategoryTab(props: TabProps & { category: string }): React.JSX.Element 
       ownRead
         ? {
             query: (metrics: string[]) => ownQuery(metrics, player, scope, mode),
-            context: outsideContext(data.seasons, scope.season, divisionIOnly, position),
+            context: outsideContext(data.seasons, scope.season, divisionIOnly, position, info),
             mark: (views: SectionView[], result: StatsResult, reason: string | null) =>
               markOutside(views, result, player, position, reason)
           }
         : undefined,
-    [ownRead, player, position, scope, mode, data.seasons, divisionIOnly]
+    [ownRead, player, position, scope, mode, data.seasons, divisionIOnly, info]
   )
   const view = useCallback(
     (section: PageSection, result: StatsResult) => {
@@ -1294,6 +1294,7 @@ function LinesTab({
   player,
   position,
   ownRead,
+  info,
   mode,
   tab
 }: TabProps & { tab: keyof typeof TAB_SECTIONS }): React.JSX.Element {
@@ -1316,7 +1317,7 @@ function LinesTab({
     oq,
     player,
     data.version,
-    outsideContext(data.seasons, scope.season, divisionIOnly, position)
+    outsideContext(data.seasons, scope.season, divisionIOnly, position, info)
   )
   // No row of their own: held, as the page says they played no games once its own read agrees.
   if (!result || empty) return <Loading error={error ?? ownError} />

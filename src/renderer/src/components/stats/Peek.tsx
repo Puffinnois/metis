@@ -629,7 +629,13 @@ function PlayerCard({
     infoPosition: info.value?.position ?? null,
     // The colleges' page reads a missing player alone and says why (`useOwnRow`): the card the same.
     outside: theLeague.manyRows
-      ? outsideContext(data.seasons, scope.season, !!theLeague.divisionIOnly, position)
+      ? outsideContext(
+          data.seasons,
+          scope.season,
+          !!theLeague.divisionIOnly,
+          position,
+          info.value ?? null
+        )
       : undefined,
     error: self.error ?? pool.error ?? line.error
   })

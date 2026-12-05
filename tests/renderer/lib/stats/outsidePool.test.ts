@@ -237,6 +237,22 @@ describe('a player outside the pool the rankings read', () => {
     expect(outsideContext(seasons, 2027, false, 'F').rankedTeam('BLOOM')).toBe(true)
   })
 
+  it('tells a team outside Division I sharing a Division I code apart by the profile’s team id', () => {
+    // A real pair: "MAN" is Manhattan (2363, Division I) and Manhattanville (2879) in 2021-22.
+    const seasons = [
+      { season: 2022, teams: [{ id: '2363', code: 'MAN', name: 'Manhattan Jaspers' }] }
+    ] as unknown as StatsSeason[]
+    const at = (team: { id: string; code: string }, latest = [2022]): boolean | null =>
+      outsideContext(seasons, 2022, true, 'G', { seasons: latest, team }).rankedTeam('MAN')
+    expect(at({ id: '2879', code: 'MAN' })).toBe(false)
+    expect(at({ id: '2363', code: 'MAN' })).toBe(true)
+    // Their profile's team is a later season's: the code alone decides, as without a profile.
+    expect(at({ id: '2879', code: 'MAN' }, [2022, 2023])).toBe(true)
+    expect(outsideContext(seasons, 2022, true, 'G', null).rankedTeam('MAN')).toBe(true)
+    // The profile's team under another code (a trade): the row's code decides.
+    expect(at({ id: '999', code: 'OTH' })).toBe(true)
+  })
+
   it('marks a line the pool would rank as not ranked, with nothing said, where no reason holds (D2)', () => {
     const [v] = markOutside(views(), pooled(row('far', { reb: false })), 'far', 'F', null)
     expect(v.lines.map((l) => l.missing)).toEqual([

@@ -1026,24 +1026,29 @@ export interface OutsideContext {
 }
 
 /**
- * The context from what the page holds already: the seasons' teams (the scope bar's read) and the
- * position the pool was read by. No read of its own. The engine filters a player's season on the
- * team they ended it with, which is the row's `team`.
+ * The context from what the page holds already: the seasons' teams (the scope bar's read), the
+ * player's profile (`usePlayerInfo`) and the position the pool was read by. No read of its own. The
+ * engine filters a player's season on the team they ended it with, which is the row's `team` code.
+ * A team outside Division I can share a Division I team's code (Manhattanville and Manhattan, "MAN",
+ * in 2021-22), so where the profile's team, their latest season's, is this season's under the same
+ * code, its id decides; otherwise the code alone does.
  */
 export function outsideContext(
   seasons: readonly StatsSeason[],
   season: number,
   divisionIOnly: boolean,
-  position: string | null
+  position: string | null,
+  profile?: Pick<StatsPlayerInfo, 'seasons' | 'team'> | null
 ): OutsideContext {
   const teams = seasons.find((s) => s.season === season)?.teams ?? []
+  const own = profile?.seasons?.at(-1) === season ? profile.team : null
   return {
-    rankedTeam: (team) =>
-      !divisionIOnly
-        ? true
-        : !team || teams.length === 0
-          ? null
-          : teams.some((t) => t.code === team),
+    rankedTeam: (team) => {
+      if (!divisionIOnly) return true
+      if (!team || teams.length === 0) return null
+      if (own && own.code === team) return teams.some((t) => t.id === own.id)
+      return teams.some((t) => t.code === team)
+    },
     byPosition: byPosition(position)
   }
 }
