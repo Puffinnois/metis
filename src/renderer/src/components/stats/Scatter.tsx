@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChartReveal } from '@/components/stats/ChartReveal'
 import { useAppearance } from '@/lib/appearance'
 import { fitOnGrounds, usePageGrounds } from '@/lib/pageGrounds'
 import { resolveAppearance } from '@shared/appearance'
@@ -231,6 +232,7 @@ export function Scatter({
           </text>
         ))}
       </svg>
+      <ChartReveal />
       {info && (
         <div
           role="tooltip"

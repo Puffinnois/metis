@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChartReveal } from '@/components/stats/ChartReveal'
 import { axisTicks as ticks, labelEvery, type BandPoint, type TrendPoint } from '@/lib/stats/trends'
 import { seasonLabel } from '@/lib/stats/league'
 
@@ -246,6 +247,7 @@ export function TrendChart({
             </g>
           ))}
         </svg>
+        <ChartReveal />
         {info && hover !== null && (
           <div
             role="tooltip"

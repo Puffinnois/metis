@@ -3,16 +3,27 @@ import type { SectionView, StatLine } from '@/lib/stats/dashboard'
 import { heatColor } from '@/lib/stats/format'
 import { barTone, BELOW_SAMPLE, belowSample } from '@/lib/stats/pageTheme'
 import { cn } from '@/lib/utils'
+import { growDelay, useReveal } from '@/lib/motion'
+
+/** A bar's fill growing once on its page's first reveal (T1908), or drawn at its width at once. */
+function useGrow(surface: string | null): { key: number; className?: string; delay?: string } {
+  const { place, since, key } = useReveal(surface)
+  return place === null ? { key } : { key, className: 'm-grow', delay: growDelay(place, since) }
+}
 
 /** A track, a fill to the percentile, the number in a pill. */
 export function PercentileBar({
   percentile,
-  neutral = false
+  neutral = false,
+  reveal = 'bars'
 }: {
   /** 0–100. */
   percentile: number
   neutral?: boolean
+  /** The surface it grows with on its page's first reveal; null: never. */
+  reveal?: string | null
 }): React.JSX.Element {
+  const grow = useGrow(reveal)
   const n = Math.round(percentile)
   const color = heatColor(n / 100, neutral)
   const strong = !neutral && Math.abs(n - 50) > 18
@@ -20,8 +31,11 @@ export function PercentileBar({
     <div className="relative h-[22px]" role="img" aria-label={`${n} percentile`}>
       <div className="absolute inset-x-0 top-[10px] h-[2px] rounded-[1px] bg-line" />
       <div
-        className="absolute top-[9px] left-0 h-1 rounded-[2px]"
-        style={{ width: `${n}%`, background: color }}
+        key={grow.key}
+        className={cn('absolute top-[9px] left-0 h-1 rounded-[2px]', grow.className)}
+        style={
+          { width: `${n}%`, background: color, '--m-delay': grow.delay } as React.CSSProperties
+        }
       />
       <div
         className="absolute top-0 h-[22px] w-[26px] rounded-[11px] text-center font-mono text-[11px] leading-[22px] font-semibold"
@@ -45,11 +59,15 @@ export function PercentileBar({
  */
 export function GlanceBar({
   percentile,
-  neutral
+  neutral,
+  reveal = 'bars'
 }: {
   percentile: number
   neutral: boolean
+  /** The surface it grows with on its page's first reveal; null: never (the peek, which is instant). */
+  reveal?: string | null
 }): React.JSX.Element {
+  const grow = useGrow(reveal)
   const n = Math.round(percentile)
   const tone = barTone(n, neutral)
   const fill = tone === 'good' ? 'var(--good)' : tone === 'bad' ? 'var(--bad)' : 'var(--fg-3)'
@@ -61,8 +79,16 @@ export function GlanceBar({
       className="relative block h-2.5 rounded-[5px] bg-panel-2 shadow-[inset_0_0_0_1px_var(--line)]"
     >
       <span
-        className="absolute inset-y-0 left-0 rounded-[5px]"
-        style={{ width: `${n}%`, backgroundColor: fill, backgroundImage: 'var(--lg-gloss)' }}
+        key={grow.key}
+        className={cn('absolute inset-y-0 left-0 rounded-[5px]', grow.className)}
+        style={
+          {
+            width: `${n}%`,
+            backgroundColor: fill,
+            backgroundImage: 'var(--lg-gloss)',
+            '--m-delay': grow.delay
+          } as React.CSSProperties
+        }
       />
       <span
         className={cn(

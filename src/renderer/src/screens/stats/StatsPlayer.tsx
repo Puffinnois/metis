@@ -120,7 +120,14 @@ import {
   noCombine,
   type Fact
 } from '@/lib/stats/profile'
-import { rangeLabel, scopeLabel, seasonOf, typeLabel, type StatsScope } from '@/lib/stats/scope'
+import {
+  rangeLabel,
+  scopeKey,
+  scopeLabel,
+  seasonOf,
+  typeLabel,
+  type StatsScope
+} from '@/lib/stats/scope'
 import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
 import { linkRest } from '@/lib/linkRest'
 import { downloadOf, leagueHolds, useLeagueDownloads } from '@/lib/stats/downloads'
@@ -987,6 +994,7 @@ function Header({
               {(tiles.length > 0 ? tiles : PENDING_TILES).map((t) => (
                 <HeroNumber
                   key={t.metric}
+                  scope={scopeKey(scope)}
                   value={t.value}
                   label={t.label}
                   title={t.title}

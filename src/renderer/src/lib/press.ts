@@ -110,6 +110,12 @@ export function onPress<E extends HTMLElement>(
   }
 }
 
+/**
+ * The control whose pointer press is acting now (a row, a name), or null: what a press sets going (a
+ * page opened, T1908's carry) knows the pointer did it, and from where.
+ */
+export const pressedControl = (): Element | null => acted
+
 /** Forgets the gesture under way: for tests. */
 export function forgetPress(): void {
   lastPointer = 'mouse'

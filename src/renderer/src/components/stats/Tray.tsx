@@ -4,6 +4,7 @@ import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { StatsButton } from '@/components/stats/controls'
 import { linkRest } from '@/lib/linkRest'
+import { trayRises } from '@/lib/motion'
 import type { CompareState } from '@/lib/stats/compare'
 import { isPicked, pickCount, refusalWords } from '@/lib/stats/tray'
 import { TRAY_PX, useTray, type Tray } from '@/lib/stats/useTray'
@@ -73,6 +74,14 @@ export function TrayBar({
   const what = state.entity === 'player' ? 'players' : 'teams'
   const bar = useRef<HTMLElement>(null)
   const focusProps = useFocusAfterRemoval(state, bar, shown)
+  // Brought in by a pointer pick, the bar fades and rises (T1908); its height is taken at once. Not
+  // when it is shown again with picks in it (back from Compare, another screen), nor by a key.
+  const [seen, setSeen] = useState({ n, rising: false })
+  let rising = seen.rising
+  if (seen.n !== n) {
+    rising = trayRises(seen.n, n, rising)
+    setSeen({ n, rising })
+  }
   return (
     <>
       {/* Polite, without the status role the undo toast's region has: one line said per pick. Two
@@ -90,7 +99,13 @@ export function TrayBar({
           ref={bar}
           {...focusProps}
           style={{ height: TRAY_PX }}
-          className="flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4"
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget) setSeen((was) => ({ ...was, rising: false }))
+          }}
+          className={cn(
+            'flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4',
+            rising && 'm-rise'
+          )}
         >
           <span className="text-[11.5px] font-semibold tracking-[0.04em] text-fg-2 uppercase">
             Compare

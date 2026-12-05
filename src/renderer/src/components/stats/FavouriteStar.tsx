@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Star } from 'lucide-react'
+import { starPops } from '@/lib/motion'
 import { favouriteLabel, useFavourites, useHasFavourites } from '@/lib/stats/favourites'
 import { useLeague } from '@/lib/stats/league'
 import { starsPlace, starWords, type StarStep } from '@/lib/stats/tray'
@@ -92,6 +94,9 @@ export function FavouriteStar({
   const favourites = useFavourites()
   const shown = useHasFavourites()
   const league = useLeague().id
+  // The pop (T1908): a pointer press that adds a favourite. Removing one, the keyboard and undo change
+  // the colour only.
+  const [pops, setPops] = useState(0)
   if (!shown) return null
   const on = favourites.isFavourite(kind, id)
   const label = favouriteLabel(name, on)
@@ -104,6 +109,7 @@ export function FavouriteStar({
       data-favourite={on ? 'true' : 'false'}
       onClick={(e) => {
         e.stopPropagation()
+        if (starPops(!on)) setPops((n) => n + 1)
         // A step of undo (D59, T1916): a star taken off offers Undo in the toast; one set does not,
         // the star itself shows it.
         const words = starWords(name, on)
@@ -131,8 +137,10 @@ export function FavouriteStar({
       )}
     >
       <Star
+        key={pops}
         aria-hidden="true"
-        className={SIZES[size].icon}
+        data-pop={pops > 0 ? '' : undefined}
+        className={cn(SIZES[size].icon, pops > 0 && 'm-pop')}
         fill={on ? 'currentColor' : 'none'}
         strokeWidth={on ? 1.5 : 2}
       />

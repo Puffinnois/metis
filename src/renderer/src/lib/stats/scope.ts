@@ -267,6 +267,10 @@ export const shortDay = (date: string): string => SHORT_DAY.format(new Date(`${d
 /** "Jan 5, 2026". */
 export const fullDay = (date: string): string => DAY.format(new Date(`${date}T00:00:00Z`))
 
+/** One string per scope: what a page's figures are read in, for knowing when it changed (T1908). */
+export const scopeKey = (scope: StatsScope): string =>
+  `${scope.season}|${scope.seasonType}|${JSON.stringify(scope.range)}`
+
 /** "Whole season", "Jan 5 – Feb 1", "Last 10 games", "Team's last 10 games". */
 export function rangeLabel(scope: StatsScope, entity: Entity = 'player'): string {
   const r = scope.range

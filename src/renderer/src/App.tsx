@@ -17,6 +17,7 @@ import { FavouritesProvider } from '@/screens/stats/FavouritesProvider'
 import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
 import type { ShellHistory } from '@/components/stats/StatsNav'
 import { leagueOf } from '@shared/leagues'
+import { noteReturn } from '@/lib/motion'
 import type { NoteContext } from '@shared/devNotes'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
@@ -95,23 +96,20 @@ export default function App(): React.JSX.Element {
     },
     [open]
   )
-  // Back, Forward and a page from Back's list: the page as it was left.
-  const goToEntry = useCallback(
-    (index: number) => {
-      const to = go(index)
-      if (to) openPage(to)
+  // Back, Forward and a page from Back's list: the page as it was left. A return is a plain change of
+  // page, which reveals no motion again (T1908).
+  const returnTo = useCallback(
+    (to: NavLocation | null) => {
+      if (!to) return
+      noteReturn()
+      openPage(to)
     },
-    [go, openPage]
+    [openPage]
   )
+  const goToEntry = useCallback((index: number) => returnTo(go(index)), [go, returnTo])
   // From the history as it is now, so two presses before a render go back twice.
-  const goBack = useCallback(() => {
-    const to = step(-1)
-    if (to) openPage(to)
-  }, [step, openPage])
-  const goForward = useCallback(() => {
-    const to = step(1)
-    if (to) openPage(to)
-  }, [step, openPage])
+  const goBack = useCallback(() => returnTo(step(-1)), [step, returnTo])
+  const goForward = useCallback(() => returnTo(step(1)), [step, returnTo])
 
   useEffect(() => {
     const onGesture = (e: KeyboardEvent | MouseEvent): void => {

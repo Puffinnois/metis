@@ -35,6 +35,9 @@ import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import { useLeague } from '@/lib/stats/league'
 import { linkRest } from '@/lib/linkRest'
+import { RollingFigure } from '@/components/stats/RollingFigure'
+import { growDelay, useReveal } from '@/lib/motion'
+import { cn } from '@/lib/utils'
 import { StatSection } from '@/components/stats/StatLines'
 import { LineupsTab } from './StatsLineups'
 import { TeamOnOff } from './StatsOnCourt'
@@ -53,6 +56,7 @@ import {
   defaultType,
   moveToSeason,
   rangeLabel,
+  scopeKey,
   seasonOf,
   shortDay,
   typeLabel,
@@ -381,7 +385,10 @@ function Header({
               className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
             >
               {/* No games in scope: a dash, not "0-0", over the line that says so. */}
-              {rec && line?.margin ? rec.record : '—'}
+              <RollingFigure
+                value={rec && line?.margin ? rec.record : '—'}
+                scope={scopeKey(scope)}
+              />
             </span>
             {line && (
               <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -419,12 +426,19 @@ function Header({
 }
 
 function ShareBar({ bar, text }: { bar: number; text: string }): React.JSX.Element {
+  const { place, since, key } = useReveal('bars')
   return (
     <span className="flex items-center gap-2">
       <span className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-line-2">
         <span
-          className="block h-full rounded-[3px] bg-cobalt"
-          style={{ width: `${Math.max(2, Math.min(100, bar * 100))}%` }}
+          key={key}
+          className={cn('block h-full rounded-[3px] bg-cobalt', place !== null && 'm-grow')}
+          style={
+            {
+              width: `${Math.max(2, Math.min(100, bar * 100))}%`,
+              '--m-delay': place === null ? undefined : growDelay(place, since)
+            } as React.CSSProperties
+          }
         />
       </span>
       <span className="w-11 text-right font-semibold">{text}</span>

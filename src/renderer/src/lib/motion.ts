@@ -1,0 +1,392 @@
+import { createContext, createElement, useContext, useEffect, useState } from 'react'
+
+/**
+ * Motion (D58, T1908): what moves, when, and only on the tokens of T1902 (`--motion-*` in main.css).
+ *
+ * - **The level** is the reader's choice in Settings (`data-motion` on <html>), and until they choose,
+ *   the system's reduced-motion setting. CSS reads it through the tokens; what script starts (a view
+ *   transition) asks `motionLevel()`.
+ * - **Nothing moves on a keyboard action** (D58's "Never"): J and K, the arrows, Enter on a row, a
+ *   sort by keyboard, Space, Ctrl+Z, Back and Forward by key. The last input is noted before any
+ *   handler sees it, so whatever a key sets going (a new page, a sort, a new scope) knows it was a key.
+ * - **"Once" is per page opened** (the manager's ruling): a page opened by the pointer, or at launch,
+ *   reveals its bars, chart and figures once; a page reached by a key, or returned to by Back or
+ *   Forward, shows them at once. Within a page, a row drawn on a scroll, a sort, a filter or a new
+ *   scope draws its bars at their width at once.
+ */
+
+export type MotionLevel = 'full' | 'reduced' | 'off'
+
+/** The level drawn: the reader's choice, else the system's setting. */
+export function motionLevel(root: HTMLElement = document.documentElement): MotionLevel {
+  const chosen = root.dataset.motion
+  if (chosen === 'full' || chosen === 'reduced' || chosen === 'off') return chosen
+  const reduce =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return reduce ? 'reduced' : 'full'
+}
+
+export type Input = 'pointer' | 'key' | 'none'
+let last: Input = 'none'
+
+if (typeof window !== 'undefined') {
+  // Captured before any handler, so a handler (or the render a key sets going) reads the input that
+  // caused it. A modifier pressed alone is not an action.
+  window.addEventListener('pointerdown', () => (last = 'pointer'), true)
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return
+      last = 'key'
+    },
+    true
+  )
+}
+
+// ---- The press ----
+
+/** What takes the press (the sheet: a button, tab, chip, sort head or row). */
+export const PRESSABLE =
+  'button, [role="tab"], [role="button"], [role="menuitem"], [role="row"], a[href], [data-press]'
+
+let pressed: Element | null = null
+/** The control the pointer last pressed, kept after the release for a control acting on its click. */
+let lastPressed: Element | null = null
+
+/** The control the last pointer press landed on, while the last input is that press. */
+export const lastPressedControl = (): Element | null => (last === 'pointer' ? lastPressed : null)
+
+/** The control a pointer press lands on, or null (a disabled one takes none). */
+export function pressTarget(target: EventTarget | null): Element | null {
+  const el = target instanceof Element ? target.closest(PRESSABLE) : null
+  if (!el) return null
+  if ((el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true')
+    return null
+  return el
+}
+
+function release(): void {
+  const was = pressed
+  pressed = null
+  if (!was) return
+  was.removeAttribute('data-pressing')
+  was.setAttribute('data-unpressing', '')
+  // Off once its ease back is over (base, 160 ms); a new press of it ends it sooner.
+  setTimeout(() => {
+    if (pressed !== was) was.removeAttribute('data-unpressing')
+  }, 200)
+}
+
+if (typeof window !== 'undefined') {
+  // The pointer only: a key's click (Enter, Space) draws no press. Shown in the frame of the press,
+  // before anything the press sets going.
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      release()
+      lastPressed = null
+      if (e.button !== 0 || e.pointerType === 'touch') return
+      const el = pressTarget(e.target)
+      lastPressed = el
+      if (!el) return
+      pressed = el
+      el.removeAttribute('data-unpressing')
+      el.setAttribute('data-pressing', '')
+    },
+    true
+  )
+  window.addEventListener('pointerup', release, true)
+  window.addEventListener('pointercancel', release, true)
+  window.addEventListener('blur', release)
+}
+
+/** The last input: the pointer, a key, or none yet (the app's launch). */
+export const lastInput = (): Input => last
+
+/** For tests. */
+export function setLastInput(input: Input): void {
+  last = input
+}
+
+/** The star pops on a pointer press that adds a favourite; removing one, a key or undo only recolour it. */
+export const starPops = (adding: boolean): boolean => adding && last === 'pointer'
+
+/**
+ * Whether the Compare tray rises as it comes in: when a pointer pick brings it (from no picks to
+ * some), and while it is still rising; a key's pick, or undo, brings it at once. Its room is taken at
+ * once either way: only its look moves.
+ */
+export function trayRises(was: number, now: number, rising: boolean): boolean {
+  if (was === 0 && now > 0) return last === 'pointer'
+  return rising && now > 0
+}
+
+/** Whether what happens now may move: not under Off, and not on a key. */
+export const mayMove = (): boolean => motionLevel() !== 'off' && last !== 'key'
+
+// ---- Page visits ----
+
+/**
+ * One opening of a page. `live`: its first reveal may move (opened by the pointer or at launch, not by
+ * a key, not a return by Back or Forward).
+ */
+export interface Visit {
+  id: number
+  key: string
+  live: boolean
+}
+
+let visits = 0
+let returning = false
+
+/** A pointer press carrying its row's picture into the page it opens (lib/carry.ts). */
+export interface Carried {
+  kind: 'player' | 'team'
+  /** The pressed picture's box in the window, or null where none was on screen. */
+  from: { x: number; y: number; w: number; h: number } | null
+  /** A copy of the pressed picture, which travels above the page (the page clips its own boxes). */
+  ghost: HTMLElement | null
+  at: number
+}
+let carried: Carried | null = null
+
+export function setCarried(c: Carried | null): void {
+  carried = c
+}
+
+/** The carry for the page drawn now, taken once: the hero that is there when its page first draws. */
+export function takeCarried(now = performance.now()): Carried | null {
+  const c = carried
+  carried = null
+  // A press whose page took long to arrive is not this page's (it would be drawn at once anyway).
+  return c && now - c.at < CARRY_FRESH_MS ? c : null
+}
+const CARRY_FRESH_MS = 1500
+
+/** Back, Forward or a page from Back's list: the page shown next is a return, which reveals nothing. */
+export function noteReturn(): void {
+  returning = true
+}
+
+function nextVisit(key: string): Visit {
+  return { id: ++visits, key, live: !returning && last !== 'key' }
+}
+
+const VisitContext = createContext<Visit>({ id: 0, key: '', live: true })
+
+/**
+ * Around a screen's pages: a new visit each time `page` changes (the same key as the peek's: league,
+ * screen and subject). A screen with no provider counts as one visit, live.
+ */
+export function MotionVisits({
+  page,
+  children
+}: {
+  page: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [visit, setVisit] = useState(() => nextVisit(page))
+  if (visit.key !== page) setVisit(nextVisit(page))
+  // The return is spent once the page it named is shown, and so is a carry: a hero not drawn with its
+  // page's first draw (a page still loading) settles in place instead (`useHeroArrival`).
+  useEffect(() => {
+    returning = false
+    carried = null
+  }, [visit.id])
+  return createElement(VisitContext.Provider, { value: visit }, children)
+}
+
+export const useVisit = (): Visit => useContext(VisitContext)
+
+/**
+ * The first reveal of a surface (a page's bars, its chart, its hero) in a visit. Elements drawn while
+ * it is under way take part: each gets its place (for a stagger) and how long the reveal has been
+ * running, so one drawn late (a part of the page re-mounted as its last reads arrive) joins it where it
+ * has got to rather than starting again or jumping to its end. Once it is over (`REVEAL_OPEN_MS`: the
+ * slowest token and the stagger of ten), what is drawn on the surface (a row drawn on a scroll, a
+ * section read later, a sort, a filter, a new scope) is drawn at once: null.
+ */
+export const REVEAL_OPEN_MS = 800
+const claimed = new Map<string, { at: number; n: number }>()
+
+export interface Claim {
+  place: number
+  /** Milliseconds since the surface's reveal began. */
+  since: number
+}
+
+export function claimReveal(visit: Visit, surface: string, now = performance.now()): Claim | null {
+  if (!visit.live) return null
+  const key = `${visit.id}|${surface}`
+  const was = claimed.get(key)
+  if (!was) {
+    // Old visits' claims are dropped as new ones come, so the map stays small.
+    if (claimed.size > 200) claimed.clear()
+    claimed.set(key, { at: now, n: 1 })
+    return { place: 0, since: 0 }
+  }
+  const since = now - was.at
+  if (since > REVEAL_OPEN_MS) return null
+  return { place: was.n++, since: Math.round(since) }
+}
+
+/** For tests. */
+export function forgetMotion(): void {
+  claimed.clear()
+  visits = 0
+  returning = false
+  carried = null
+  last = 'none'
+}
+
+type Box = { x: number; y: number; w: number; h: number }
+
+/**
+ * Where the pressed picture's copy ends its travel: the transform that lays a box `from` over the
+ * hero's picture `to`, scaled about its top left to fit inside it and centred there (the two boxes'
+ * shapes differ). Null where the boxes cannot be compared (nothing drawn).
+ */
+export function travelTo(from: Box, to: Box): string | null {
+  if (to.w <= 0 || to.h <= 0 || from.w <= 0 || from.h <= 0) return null
+  const s = Math.min(to.w / from.w, to.h / from.h)
+  const dx = to.x + (to.w - from.w * s) / 2 - from.x
+  const dy = to.y + (to.h - from.h * s) / 2 - from.y
+  return `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${s.toFixed(3)})`
+}
+
+/** Removes an element's motion class once its own animation ends (not a child's). */
+function whenDone(el: HTMLElement, done: () => void): void {
+  const end = (e: AnimationEvent): void => {
+    if (e.target !== el) return
+    el.removeEventListener('animationend', end)
+    done()
+  }
+  el.addEventListener('animationend', end)
+}
+
+/**
+ * The hero's arrival on a page opened by the pointer (D58, T1908), run once its band is laid out.
+ * Where a carry is waiting for this page with the pressed picture on screen, a copy of that picture
+ * travels, above the page, from where it was pressed to the hero picture's place (one read of that
+ * box, in the frame before the page's first paint: the only layout read) and gives way there to the hero's own picture; otherwise the picture
+ * settles in place with the name. `live` is the hero's first reveal in its visit
+ * (`useReveal('hero')`); the name's settle is drawn by the hero itself. Reduced makes the settle a
+ * crossfade and Off nothing (main.css); neither carries.
+ */
+export function heroArrival(band: HTMLElement, live: boolean, c: Carried | null): void {
+  if (!live) return
+  const sel =
+    c?.kind === 'team'
+      ? '[data-picture="team"]'
+      : '[data-picture="portrait"], [data-picture="team"]'
+  const picture = band.querySelector<HTMLElement>(sel)
+  if (!picture) return
+  const settle = (): void => {
+    picture.classList.add('m-settle')
+    whenDone(picture, () => picture.classList.remove('m-settle'))
+  }
+  const from = c?.from
+  const ghost = c?.ghost
+  if (!from || !ghost) {
+    settle()
+    return
+  }
+  // Hidden from the page's first paint; its box is read in the frame before that paint, once every
+  // effect has run (the page's scroll back to its top among them), and the copy laid on.
+  picture.classList.add('m-under')
+  requestAnimationFrame(() => {
+    const r = picture.getBoundingClientRect()
+    const to = travelTo(from, { x: r.left, y: r.top, w: r.width, h: r.height })
+    if (!to || !picture.isConnected) {
+      picture.classList.remove('m-under')
+      return
+    }
+    travel(picture, ghost, from, to)
+  })
+}
+
+/** The copy's travel to the hero's picture, and its hand-over there. */
+function travel(picture: HTMLElement, ghost: HTMLElement, from: Box, to: string): void {
+  Object.assign(ghost.style, {
+    position: 'fixed',
+    left: `${from.x}px`,
+    top: `${from.y}px`,
+    width: `${from.w}px`,
+    height: `${from.h}px`,
+    margin: '0'
+  })
+  ghost.style.setProperty('--m-to', to)
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.setAttribute('data-carry-ghost', '')
+  ghost.classList.add('m-ghost')
+  document.body.appendChild(ghost)
+  // The hand-over, once the copy has landed and the hero's own picture is drawn (its image loaded, or
+  // its fallback, which is there at once), and at the latest `HANDOVER_MS` after the landing: the copy
+  // fades out as the picture fades in, fast. Nothing waits on it; only the picture's look does.
+  let landed = false
+  let loaded = imageReady(picture)
+  let given = false
+  const give = (): void => {
+    if (given) return
+    given = true
+    picture.removeEventListener('load', onLoad, true)
+    picture.removeEventListener('error', onLoad, true)
+    picture.classList.remove('m-under')
+    picture.classList.add('m-arrive')
+    whenDone(picture, () => picture.classList.remove('m-arrive'))
+    ghost.classList.add('m-ghost-out')
+    whenDone(ghost, () => ghost.remove())
+  }
+  const onLoad = (): void => {
+    loaded = true
+    if (landed) give()
+  }
+  picture.addEventListener('load', onLoad, true)
+  picture.addEventListener('error', onLoad, true)
+  whenDone(ghost, () => {
+    landed = true
+    if (loaded) give()
+    else setTimeout(give, HANDOVER_MS)
+  })
+}
+
+const HANDOVER_MS = 600
+
+/** Whether a picture shows its image: none asked for, or the one asked for has loaded or failed. */
+function imageReady(picture: HTMLElement): boolean {
+  const img = picture.querySelector('img')
+  return !img || img.complete
+}
+
+/**
+ * This element's part in its surface's first reveal in the visit: its place (0, 1, 2 …) and how long
+ * the reveal has run, or a null place. It is decided the first time the element is `ready` (its data
+ * in) in each visit and kept, so a re-render never starts it again. `key` changes with the visit: put
+ * it on the moving element, so an element kept from one page to the next (the same row on another
+ * player's page) moves again.
+ */
+export function useReveal(
+  surface: string | null,
+  ready = true
+): { place: number | null; since: number; key: number } {
+  const visit = useVisit()
+  const [decided, setDecided] = useState<{ visit: number; claim: Claim | null } | null>(null)
+  let claim: Claim | null = null
+  if (surface !== null && ready && decided?.visit !== visit.id) {
+    // Decided in render, once per visit (React draws again at once with it kept).
+    claim = claimReveal(visit, surface)
+    setDecided({ visit: visit.id, claim })
+  } else if (surface !== null && decided?.visit === visit.id) {
+    claim = decided.claim
+  }
+  return { place: claim?.place ?? null, since: claim?.since ?? 0, key: visit.id }
+}
+
+/**
+ * A bar's delay: 40 ms apart, the first ten (the sheet's figure; past ten they start together), less
+ * the time the reveal has already run (a negative delay starts it part-way).
+ */
+export const growDelay = (place: number, since = 0): string =>
+  `${Math.min(place, 10) * 40 - since}ms`
