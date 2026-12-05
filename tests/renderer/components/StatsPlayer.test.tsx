@@ -464,7 +464,9 @@ describe('the player dashboard', () => {
     // Defense is a category tab now (D52): its Key stats open, deflections and contests among them.
     fireEvent.click(await screen.findByRole('tab', { name: 'Defense' }))
     expect(await screen.findByRole('button', { name: /Key stats/ })).toBeTruthy()
-    expect((await screen.findAllByText('Recorded from 2016-17.')).length).toBeGreaterThan(0)
+    // Its reasons said once under the section (T1917): "3 figures: recorded from 2016-17." beside
+    // the others' when the section mixes them.
+    expect((await screen.findAllByText(/recorded from 2016-17\./i)).length).toBeGreaterThan(0)
   })
 
   it('says so when the player did not play in the scope, and keeps their career', async () => {

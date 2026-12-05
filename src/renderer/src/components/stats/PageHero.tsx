@@ -3,7 +3,7 @@ import { EmptyTrack, GlanceBar, GroupNotes } from '@/components/stats/StatLines'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { PictureOver } from '@/components/pictures/Picture'
 import type { StatLine } from '@/lib/stats/dashboard'
-import { belowSample, linesReason, usePageColours } from '@/lib/stats/pageTheme'
+import { belowSample, linesReasons, usePageColours } from '@/lib/stats/pageTheme'
 import type { ResultCard } from '@/lib/stats/team'
 import { density, usePictures } from '@/lib/picturesState'
 import type { ColourPair } from '@/lib/teamTheme'
@@ -336,7 +336,7 @@ export function GlanceStrip({
   const box = useRef<HTMLElement | null>(null)
   const [held, setHeld] = useState(0)
   const shown = lines !== null
-  const shared = lines ? linesReason(lines) : null
+  const quiet = lines ? linesReasons(lines).length > 0 : false
   useEffect(() => {
     const el = box.current
     // A window without the observer (a test's) keeps no height.
@@ -364,7 +364,7 @@ export function GlanceStrip({
         <>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
             {lines.map((l) => (
-              <GlanceLine key={l.metric} line={l} shared={shared} />
+              <GlanceLine key={l.metric} line={l} quiet={quiet} />
             ))}
           </div>
           <GroupNotes lines={lines} className="mt-3" />
@@ -389,11 +389,11 @@ const SLOT = { metric: 'slot', label: 'Slot', value: '0', percentile: 50, rank: 
 
 function GlanceLine({
   line,
-  shared = null
+  quiet = false
 }: {
   line: StatLine
-  /** The reason said once under the strip: this line keeps it on hover only. */
-  shared?: string | null
+  /** The strip says its reasons once below: this line keeps its own on hover only. */
+  quiet?: boolean
 }): React.JSX.Element {
   const label = (
     <span
@@ -439,7 +439,7 @@ function GlanceLine({
         </div>
       ) : (
         <span title={line.missing ?? undefined} className="h-5 truncate text-[11.5px] text-fg-3">
-          {line.missing === shared ? '' : (line.missing ?? '')}
+          {quiet ? '' : (line.missing ?? '')}
         </span>
       )}
     </div>

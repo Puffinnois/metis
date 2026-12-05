@@ -37,7 +37,8 @@ import {
   type CompareState
 } from '@/lib/stats/compare'
 import { dashboardModes } from '@/lib/stats/dashboard'
-import { groupReason } from '@/lib/stats/compare'
+import { compareGroupReasons } from '@/lib/stats/compare'
+import { GroupReasons } from '@/components/stats/StatLines'
 import { unsaid } from '@/lib/stats/pageTheme'
 import { boardCategories } from '@/lib/stats/categoryViews'
 import type { StatsScope } from '@/lib/stats/scope'
@@ -339,13 +340,13 @@ export function StatsCompare({
                   <span className="col-span-3">{many ? 'Value' : 'Value · percentile · rank'}</span>
                 </div>
                 {g.rows.map((r) => (
-                  <MetricRow key={r.metric} row={r} shared={groupReason(g.rows)} />
+                  <MetricRow
+                    key={r.metric}
+                    row={r}
+                    quiet={compareGroupReasons(g.rows).length > 0}
+                  />
                 ))}
-                {groupReason(g.rows) && (
-                  <p className="m-0 pt-1.5 text-[11.5px] text-fg-3" data-shared-reason="">
-                    {groupReason(g.rows)}
-                  </p>
-                )}
+                <GroupReasons reasons={compareGroupReasons(g.rows)} className="pt-1.5" />
               </div>
             ))}
           </div>
@@ -586,11 +587,11 @@ function SlotSearch({
 
 function MetricRow({
   row,
-  shared
+  quiet
 }: {
   row: CompareRow
-  /** The reason said once under the group (`groupReason`): this row keeps it on hover only. */
-  shared: string | null
+  /** The group says its reasons once below (`compareGroupReasons`): this row keeps its own on hover. */
+  quiet: boolean
 }): React.JSX.Element {
   const label = (
     <span
@@ -650,7 +651,7 @@ function MetricRow({
               </div>
             ) : (
               <span className="truncate text-[11.5px] text-fg-3">
-                {k === 0 && row.missing && row.missing !== shared ? row.missing : ''}
+                {k === 0 && row.missing && !quiet ? row.missing : ''}
               </span>
             )}
             <span className="text-right font-mono text-[11px] text-fg-3">{c.rank ?? ''}</span>

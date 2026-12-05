@@ -2,7 +2,7 @@ import { CATEGORIES } from '@shared/stats/categories'
 import { categoryViews, primaryLabel } from './categoryViews'
 import { covers } from '@shared/stats/coverage'
 import { seasonLabel } from '@/lib/stats/league'
-import { sharedReason } from './pageTheme'
+import { groupReasons } from './pageTheme'
 import type {
   BoardMode,
   Entity,
@@ -642,12 +642,11 @@ export const betterSide = (info: MetricInfo | null): string =>
       : 'Higher is better'
 
 /**
- * The reason a group's rows with no value in any slot share, said once under the group (D59); each
- * row keeps it on its label's hover. Null when the rows are missing for different reasons or for
- * none the read gives (`sharedReason`).
+ * What a Compare group says once about its rows with no value in any slot (D59, `groupReasons`); each
+ * row keeps its reason on its label's hover.
  */
-export function groupReason(rows: readonly CompareRow[]): string | null {
-  return sharedReason(
+export function compareGroupReasons(rows: readonly CompareRow[]): string[] {
+  return groupReasons(
     rows
       .filter((r) => r.missing !== null || r.cells.every((c) => c === null || c.text === '—'))
       .map((r) => r.missing)

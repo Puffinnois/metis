@@ -108,25 +108,36 @@ export function belowSample(line: {
 }
 
 /**
- * The reason several missing figures of one group share (D59, T1917): said once for the group (a
- * section, a strip, a card, a table) and still on each figure's hover. Pass each missing figure's own
- * reason, null where the read gives none. Null when fewer than two are missing, or when they are
- * missing for different reasons or for none the read gives: each figure then keeps its own reason and
- * nothing is said above them, since a group line must never state a reason its reads did not.
+ * What a group (a section, a strip, a card, a table) says once about its missing figures (D59,
+ * T1917), each figure keeping its own reason on hover. Pass each missing figure's reason, null where
+ * the read gives none. One reason covering every missing figure is said alone ("Recorded from
+ * 2013-14."). Several, or one beside figures missing with no reason, are each said once in the order
+ * they first appear, with how many figures each covers ("6 figures: recorded from 2016-17."), so no
+ * line reads as covering a figure it does not; a figure with no reason is counted under none and
+ * nothing is said for it. A group with one missing figure says nothing: its line keeps the reason.
  */
-export function sharedReason(reasons: readonly (string | null)[]): string | null {
-  const first = reasons[0] ?? null
-  return reasons.length >= 2 && first !== null && reasons.every((r) => r === first) ? first : null
+export function groupReasons(reasons: readonly (string | null)[]): string[] {
+  if (reasons.length < 2) return []
+  const counts = new Map<string, number>()
+  for (const r of reasons) if (r !== null) counts.set(r, (counts.get(r) ?? 0) + 1)
+  const [only] = counts.keys()
+  if (only === undefined) return []
+  if (counts.size === 1 && counts.get(only) === reasons.length) return [only]
+  return [...counts].map(([r, n]) => `${n} ${n === 1 ? 'figure' : 'figures'}: ${lowerFirst(r)}`)
 }
 
+/** "Recorded from …" as "recorded from …", an initialism kept ("WNBA …", "BPM …"). */
+const lowerFirst = (s: string): string =>
+  /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s
+
 /**
- * `sharedReason` for stat lines: a line is missing when it has no value or its column has a reason
- * (the catalogue's coverage, as the engine answers it: "Tracked from 2013-14.").
+ * `groupReasons` for stat lines: a line is missing when it has no value or its column has a reason
+ * (the catalogue's coverage, as the engine answers it: "Recorded from 2013-14.").
  */
-export function linesReason(
+export function linesReasons(
   lines: readonly { value: string; missing: string | null }[]
-): string | null {
-  return sharedReason(
+): string[] {
+  return groupReasons(
     lines.filter((l) => l.value === '—' || l.missing !== null).map((l) => l.missing)
   )
 }

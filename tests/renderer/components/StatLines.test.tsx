@@ -30,7 +30,7 @@ describe('a stat line with no value', () => {
           title: 'Composite',
           lines: [
             line({ missing: LONG }),
-            line({ metric: 'pm', label: 'Plus-minus', missing: 'x' })
+            line({ metric: 'pm', label: 'Plus-minus', value: '1.2', percentile: 60, rank: '9th' })
           ]
         }}
       />
@@ -83,7 +83,7 @@ describe('a stat line with no value', () => {
     }
   })
 
-  it('keeps each line’s own reason, and none above them, when the reasons differ', () => {
+  it('says each of several reasons once with its count, the lines quiet, each keeping its own on hover', () => {
     const { container } = render(
       <StatSection
         section={{
@@ -91,13 +91,37 @@ describe('a stat line with no value', () => {
           lines: [
             line({ metric: 'a', label: 'A', missing: 'Tracked from 2013-14.' }),
             line({ metric: 'b', label: 'B', missing: 'Recorded from 1996-97.' }),
+            line({ metric: 'd', label: 'D', missing: 'Tracked from 2013-14.' }),
             line({ metric: 'c', label: 'C' })
           ]
         }}
       />
     )
+    expect(
+      [...container.querySelectorAll('[data-shared-reason]')].map((e) => e.textContent)
+    ).toEqual(['2 figures: tracked from 2013-14.', '1 figure: recorded from 1996-97.'])
+    expect(screen.queryByText('Tracked from 2013-14.')).toBeNull()
+    expect(
+      container.querySelector('[data-metric="b"] [title="Recorded from 1996-97."]')
+    ).toBeTruthy()
+    expect(
+      container.querySelector('[data-metric="d"] [title="Tracked from 2013-14."]')
+    ).toBeTruthy()
+  })
+
+  it('keeps the reason on the line when only one figure is missing', () => {
+    const { container } = render(
+      <StatSection
+        section={{
+          title: 'One',
+          lines: [
+            line({ metric: 'a', label: 'A', missing: 'Tracked from 2013-14.' }),
+            line({ metric: 'p', label: 'P', value: '21.4', percentile: 70, rank: '30th' })
+          ]
+        }}
+      />
+    )
     expect(screen.getByText('Tracked from 2013-14.')).toBeTruthy()
-    expect(screen.getByText('Recorded from 1996-97.')).toBeTruthy()
     expect(container.querySelector('[data-shared-reason]')).toBeNull()
   })
 })

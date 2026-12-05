@@ -11,7 +11,7 @@ import type {
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
 import { periodsIn } from '@shared/leagues'
 import { fmtClock, fmtStat } from './format'
-import { sharedReason } from './pageTheme'
+import { groupReasons } from './pageTheme'
 import { typeTag } from './player'
 import { fullDay, shortDay } from './scope'
 import { teamGames } from './team'
@@ -595,11 +595,11 @@ export function favouriteRail(rail: readonly RailGame[], teams: ReadonlySet<stri
 }
 
 /**
- * The reason the two teams' rows with no value share, said once under the table (D59); each row keeps
- * it on hover. Null when they are missing for different reasons or for none the read gives.
+ * What the two teams' table says once about its rows neither side has (D59, `groupReasons`); each row
+ * keeps its reason on hover.
  */
-export function compareReason(rows: readonly CompareRow[]): string | null {
-  return sharedReason(
+export function compareReasons(rows: readonly CompareRow[]): string[] {
+  return groupReasons(
     rows
       .filter((r) => r.missing !== null || (r.away === '—' && r.home === '—'))
       .map((r) => r.missing)

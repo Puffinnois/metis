@@ -1,25 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { linesReason, sharedReason, unsaid } from '@/lib/stats/pageTheme'
-import { groupReason, type CompareRow } from '@/lib/stats/compare'
-import { compareReason, type CompareRow as TeamsRow } from '@/lib/stats/games'
+import { groupReasons, linesReasons, unsaid } from '@/lib/stats/pageTheme'
+import { compareGroupReasons, type CompareRow } from '@/lib/stats/compare'
+import { compareReasons, type CompareRow as TeamsRow } from '@/lib/stats/games'
 
 const TRACKED = 'Tracked from 2013-14.'
 
 describe('one reason, once (D59, T1917)', () => {
-  it('names the reason two or more missing figures share', () => {
-    expect(sharedReason([TRACKED, TRACKED])).toBe(TRACKED)
-    expect(sharedReason([TRACKED, TRACKED, TRACKED])).toBe(TRACKED)
+  const OLD = 'Recorded from 1996-97.'
+
+  it('says the reason alone when it covers every missing figure', () => {
+    expect(groupReasons([TRACKED, TRACKED])).toEqual([TRACKED])
+    expect(groupReasons([TRACKED, TRACKED, TRACKED])).toEqual([TRACKED])
   })
 
-  it('says nothing for one missing figure: its own line says it', () => {
-    expect(sharedReason([TRACKED])).toBeNull()
-    expect(sharedReason([])).toBeNull()
+  it('says nothing for one missing figure, or none with a reason: each line keeps its own', () => {
+    expect(groupReasons([TRACKED])).toEqual([])
+    expect(groupReasons([])).toEqual([])
+    expect(groupReasons([null, null])).toEqual([])
   })
 
-  it('says nothing when the reasons differ, or one has none the read gives', () => {
-    expect(sharedReason([TRACKED, 'Recorded from 1996-97.'])).toBeNull()
-    expect(sharedReason([TRACKED, null])).toBeNull()
-    expect(sharedReason([null, null])).toBeNull()
+  it('says each of several reasons once, in order, with the figures it covers', () => {
+    expect(groupReasons([OLD, TRACKED, TRACKED, OLD, TRACKED])).toEqual([
+      '2 figures: recorded from 1996-97.',
+      '3 figures: tracked from 2013-14.'
+    ])
+  })
+
+  it('counts a reason beside figures with none, and says nothing for those', () => {
+    expect(groupReasons([TRACKED, null, TRACKED])).toEqual(['2 figures: tracked from 2013-14.'])
+    expect(groupReasons([TRACKED, null])).toEqual(['1 figure: tracked from 2013-14.'])
+  })
+
+  it('keeps an initialism at the head of a reason', () => {
+    expect(groupReasons(['WNBA files start in 2011.', null])).toEqual([
+      '1 figure: WNBA files start in 2011.'
+    ])
   })
 
   it('reads the missing lines of a section, not the ones with a value', () => {
@@ -30,10 +45,13 @@ describe('one reason, once (D59, T1917)', () => {
       value,
       missing
     })
-    expect(linesReason([line('21.4', null), line('—', TRACKED), line('—', TRACKED)])).toBe(TRACKED)
-    // A dash with no reason (no games, a team with no play by play) is a reason the read does not give.
-    expect(linesReason([line('—', TRACKED), line('—', TRACKED), line('—', null)])).toBeNull()
-    expect(linesReason([line('21.4', null), line('—', TRACKED)])).toBeNull()
+    expect(linesReasons([line('21.4', null), line('—', TRACKED), line('—', TRACKED)])).toEqual([
+      TRACKED
+    ])
+    expect(linesReasons([line('—', TRACKED), line('—', TRACKED), line('—', null)])).toEqual([
+      '2 figures: tracked from 2013-14.'
+    ])
+    expect(linesReasons([line('21.4', null), line('—', TRACKED)])).toEqual([])
   })
 
   it('reads a Compare group: rows no slot has a value for', () => {
@@ -53,14 +71,15 @@ describe('one reason, once (D59, T1917)', () => {
       missing
     })
     expect(
-      groupReason([
+      compareGroupReasons([
         row('min', ['31.2', '28.0'], null),
         row('a', ['—', '—'], TRACKED),
         row('b', ['—', '—'], TRACKED)
       ])
-    ).toBe(TRACKED)
-    // A row blank for every slot with no reason given keeps the group from saying one.
-    expect(groupReason([row('a', ['—', '—'], TRACKED), row('b', ['—', '—'], null)])).toBeNull()
+    ).toEqual([TRACKED])
+    expect(
+      compareGroupReasons([row('a', ['—', '—'], TRACKED), row('b', ['—', '—'], null)])
+    ).toEqual(['1 figure: tracked from 2013-14.'])
   })
 
   it('reads a game’s two teams: rows neither side has', () => {
@@ -73,15 +92,16 @@ describe('one reason, once (D59, T1917)', () => {
       missing
     })
     expect(
-      compareReason([
+      compareReasons([
         row('pace', '98.1', '99.4', null),
         row('a', '—', '—', TRACKED),
         row('b', '—', '—', TRACKED)
       ])
-    ).toBe(TRACKED)
-    expect(
-      compareReason([row('a', '—', '—', TRACKED), row('b', '—', '—', 'Recorded from 1996-97.')])
-    ).toBeNull()
+    ).toEqual([TRACKED])
+    expect(compareReasons([row('a', '—', '—', TRACKED), row('b', '—', '—', OLD)])).toEqual([
+      '1 figure: tracked from 2013-14.',
+      '1 figure: recorded from 1996-97.'
+    ])
   })
 })
 

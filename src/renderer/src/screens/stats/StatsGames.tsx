@@ -1,3 +1,4 @@
+import { GroupReasons } from '@/components/stats/StatLines'
 import { GameFlowChart } from '@/components/stats/GameFlowChart'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
@@ -18,7 +19,7 @@ import {
   BOX_HEAD,
   boxQueries,
   boxSides,
-  compareReason,
+  compareReasons,
   compareRows,
   defaultDay,
   eloView,
@@ -397,7 +398,7 @@ function GameBody({
   const teams = results?.get('teams')
   const sides = players && teams ? boxSides(game, players, teams, data.byId) : null
   const compare = teams ? compareRows(game, teams, data.byId) : []
-  const teamsReason = compareReason(compare)
+  const teamsReasons = compareReasons(compare)
   const { stored, system } = useAppearance()
   const applied = resolveAppearance(stored, system)
   const seasonTeams = seasonOf(data.seasons, game.season)?.teams ?? []
@@ -558,16 +559,12 @@ function GameBody({
                     title={r.missing ?? undefined}
                     className="pl-3 font-sans text-[11.5px] text-fg-3"
                   >
-                    {r.missing === teamsReason ? '' : (r.missing ?? '')}
+                    {teamsReasons.length > 0 ? '' : (r.missing ?? '')}
                   </span>
                 ]
               }))}
             />
-            {teamsReason && (
-              <p className="m-0 text-[11.5px] text-fg-3" data-shared-reason="">
-                {teamsReason}
-              </p>
-            )}
+            <GroupReasons reasons={teamsReasons} />
           </section>
         </>
       )}
