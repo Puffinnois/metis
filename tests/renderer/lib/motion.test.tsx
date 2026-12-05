@@ -164,8 +164,9 @@ describe('rolling figures', () => {
     expect(first.rolled).toBeNull()
     const a = nextRoll(first, { visit: 1, live: true, scope: 's', value: '28.6', byKey: false })
     expect([a.rolled, a.roll]).toEqual(['28.6', 1])
+    // A later read of the same page is drawn at once.
     const b = nextRoll(a, { visit: 1, live: true, scope: 's', value: '28.7', byKey: false })
-    expect([b.rolled, b.roll]).toEqual(['28.6', 1])
+    expect([b.rolled, b.roll]).toEqual([null, 1])
   })
 
   it('roll on a new scope by the pointer, not by a key, nor on a page reached by a key', () => {
@@ -176,6 +177,14 @@ describe('rolling figures', () => {
     expect(byKey.roll).toBe(1)
     const keyed = nextRoll(a, { visit: 2, live: false, scope: 's', value: '12.0', byKey: true })
     expect(keyed.roll).toBe(1)
+  })
+
+  it('do not roll again when a page reached by a key shows the figure that rolled before', () => {
+    const a = nextRoll(first, { visit: 1, live: true, scope: 's', value: '27.7', byKey: false })
+    // J to another player, then K back to the first: the same figure, drawn at once.
+    const j = nextRoll(a, { visit: 2, live: false, scope: 's', value: '31.0', byKey: true })
+    const k = nextRoll(j, { visit: 3, live: false, scope: 's', value: '27.7', byKey: true })
+    expect(k.rolled).toBeNull()
   })
 })
 

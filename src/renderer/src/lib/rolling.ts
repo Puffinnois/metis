@@ -39,6 +39,10 @@ export function nextRoll(
       next.roll += 1
       next.rolled = at.value
       next.armed = false
+    } else {
+      // Drawn at once: the figure that rolled before is spent, so the same figure shown again later
+      // (back to an earlier player by a key) does not draw its roll again.
+      next.rolled = null
     }
     next.shown = at.value
   }

@@ -36,7 +36,8 @@ export function PictureOver({
           onLoad={() => setLoaded(src)}
           onError={() => setFailed(src)}
           className={cn(
-            'pointer-events-none select-none transition-opacity duration-150',
+            // The motion tokens' base duration: none at Off (T1908).
+            'pointer-events-none select-none transition-opacity duration-[var(--motion-base)]',
             showing ? 'opacity-100' : 'absolute opacity-0',
             imgClassName
           )}
