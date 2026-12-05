@@ -36,6 +36,10 @@ import {
   engineSort,
   leaderboardCsv,
   leaderboardQuery,
+  leftOutWords,
+  boardOnScreen,
+  knownBoard,
+  nextBoard,
   boardRows,
   placesFor,
   unlistedByName,
@@ -152,8 +156,14 @@ export function StatsLeaderboard({
   const [own, setOwn] = useScreenState<OwnBoard | null>(screen, 'board', null)
   const opened = open && open.board.entity === entity ? open : null
   const mine = own && own.nonce === (opened?.nonce ?? null) ? own : null
-  const board =
-    mine?.board ?? opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId)
+  const held = mine?.board ?? opened?.board ?? defaultBoard(entity, tabsOf(entity)[0].id, data.byId)
+  // What the reader sees and every control reads (the table, the CSV, the picker, the line): the board
+  // within its limit. The board held keeps a column past it, whichever way it came (a view saved by an
+  // earlier build, Back, an undo, a revert), so the line names what is left out until the columns change.
+  const { board, leftOut: leftOutIds } = useMemo(
+    () => boardOnScreen(held, data.byId),
+    [held, data.byId]
+  )
   // The view as opened, and what it is now, should undo have put the view back (T1915).
   useViewLinks()
   const viewId = resolveView(mine ? (mine.view ?? null) : (opened?.view ?? null))
@@ -166,6 +176,11 @@ export function StatsLeaderboard({
     [savedView, data.byId]
   )
   const edited = savedBoard !== null && !sameBoard(board, savedBoard)
+  const leftOut = leftOutWords(
+    leftOutIds,
+    tabOf(entity, board.tab),
+    (id) => data.byId.get(id)?.label
+  )
   const league = useLeague()
   const place = `${screen}|${league.id}`
   const viewPlace = viewsPlace(league.id)
@@ -296,16 +311,19 @@ export function StatsLeaderboard({
 
   /** Every change of the board goes through here, and each is a step Ctrl+Z takes back (D59). */
   const update = (patch: Partial<LeaderboardBoard>, label?: string, toast?: string): void => {
-    const next = { ...board, ...patch }
+    const next = nextBoard(held, board, patch)
     // The sorted column was removed: sort as the engine now does.
     if (next.sort.by !== 'name' && !next.columns.includes(next.sort.by)) {
       const { metric, dir } = engineSort(next, data.byId)
       next.sort = { by: metric, dir }
     }
-    if (!sameBoard(board, next)) {
-      const named = label ?? boardChange(board, next, words)
-      const step: BoardStep = { kind: 'board', board, view: viewId }
-      const key = label ? undefined : boardChangeKey(board, next)
+    if (!sameBoard(held, next)) {
+      // Named and judged by what the reader sees: a view sorted on its column left out shows the
+      // engine's sort, so a change of its columns is not "the sort by Points".
+      const named = label ?? boardChange(board, normalizeBoard(next, data.byId), words)
+      // The board as held, so an undo puts back a column left out with its line.
+      const step: BoardStep = { kind: 'board', board: held, view: viewId }
+      const key = label ? undefined : boardChangeKey(board, normalizeBoard(next, data.byId))
       // The board's steps each hold the whole board: taken back newest first (`ordered`).
       pushUndo(place, named, step, {
         toast: toast ?? removalToast(named),
@@ -313,7 +331,7 @@ export function StatsLeaderboard({
         ...(key ? { key } : {})
       })
     }
-    if (!sameQuestion({ board: next }, { board })) toTop()
+    if (!sameQuestion({ board: normalizeBoard(next, data.byId) }, { board })) toTop()
     setBoard(next)
   }
   /** The scope, changed from the board's line, is a step too. */
@@ -328,10 +346,10 @@ export function StatsLeaderboard({
     toTop()
     onScope(next)
   }
-  useUndoHandler(place, async (data) => {
-    const step = data as BoardStep
+  useUndoHandler(place, async (stored) => {
+    const step = stored as BoardStep
     if (step.kind === 'board') {
-      if (!sameQuestion({ board: step.board }, { board })) toTop()
+      if (!sameQuestion({ board: normalizeBoard(step.board, data.byId) }, { board })) toTop()
       setBoard(step.board, step.view)
     } else {
       toTop()
@@ -377,7 +395,7 @@ export function StatsLeaderboard({
     })
   }
   const openView = (v: StatsView): void => {
-    const step: BoardStep = { kind: 'board', board, view: viewId }
+    const step: BoardStep = { kind: 'board', board: held, view: viewId }
     pushUndo(place, `opening “${v.name}”`, step, { ordered: true })
     // A view is a question of its own: its answer is read from the top. Its undo, like any board
     // step's, goes back to the top only if the board it puts back asks something else.
@@ -386,9 +404,10 @@ export function StatsLeaderboard({
   }
   const revert = (): void => {
     if (!savedView || !savedBoard) return
-    // The view as saved, every setting it leaves out at its default: a revert replaces the board.
+    // The view as saved, every setting it leaves out at its default: a revert replaces the board. As
+    // stored, so a column it holds past the board's limit is named again.
     update(
-      { ...ABSENT, ...savedBoard },
+      { ...ABSENT, ...knownBoard(savedView.board, data.byId) },
       `reverting to “${savedView.name}”`,
       `Reverted to “${savedView.name}”`
     )
@@ -858,6 +877,11 @@ export function StatsLeaderboard({
             </span>
           </div>
           {notice && <div className="truncate text-fg-2">{notice}</div>}
+          {leftOut && (
+            <div className="truncate text-fg-2" data-left-out="" title={leftOut}>
+              {leftOut}
+            </div>
+          )}
           {fquery && filterNote(result, board.filters ?? [], itemOf, entity) && (
             <div className="truncate text-fg-2" data-filter-note="">
               {filterNote(result, board.filters ?? [], itemOf, entity)}
