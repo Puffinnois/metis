@@ -11,13 +11,14 @@ import type {
   StatsSeason
 } from '@shared/stats/types'
 import { OLD_PLAYER_TABS, type CategoryTab } from './categoryPage'
-import type { ChartPoint, ChartSeries, SectionDef } from './dashboard'
+import type { ChartPoint, ChartSeries, SectionDef, SectionView } from './dashboard'
 import { cellTitle, fmtClock, fmtStat, heatOf, ordinal, type Heat } from './format'
 import {
   bestFirst,
   engineRanksFor,
   ownQualifiers,
   qualifies,
+  qualifiesFor,
   rankWithinTab,
   ROW_LIMIT,
   rowQualifies,
@@ -150,6 +151,10 @@ export type RailPosition = (typeof RAIL_POSITIONS)[number]
 const poolTab = (position: string | null): ReturnType<typeof tabOf> =>
   tabOf('player', position ?? 'ALL')
 
+/** Whether `positionQuery` filters its pool on this position: a guard, forward or centre. */
+export const byPosition = (position: string | null): position is 'G' | 'F' | 'C' =>
+  position === 'G' || position === 'F' || position === 'C'
+
 /** Every player of a position, for ranks. The rail and the leaderboards qualify the same way. */
 export function positionQuery(
   metrics: string[],
@@ -163,7 +168,7 @@ export function positionQuery(
     metrics: all,
     scope: {
       ...queryScope(scope, 'player'),
-      ...(position === 'G' || position === 'F' || position === 'C' ? { positions: [position] } : {})
+      ...(byPosition(position) ? { positions: [position] } : {})
     },
     transform: mode,
     sort: { metric: 'min', dir: 'desc' },
@@ -987,4 +992,192 @@ export function splitNotes(results: ReadonlyMap<string, StatsResult>, scope: Sta
     notes.add(`Each split reads its own last ${scope.range.n} games.`)
   }
   return [...notes]
+}
+
+/**
+ * Why a player the position pool does not reach is not ranked: a college season holds more players of
+ * a position than the 1,000 with the most minutes the rankings read (`positionQuery`). Said by the
+ * page, once per group, and by the peek.
+ */
+export const OUTSIDE_POOL = `Not ranked here: outside the ${fmtStat(ROW_LIMIT, { unit: 'count', decimals: 0 })} players with the most minutes, which the rankings read.`
+
+/**
+ * Why a player whose season row has no position is not ranked: the pool was read by a position, so it
+ * never holds them. Said by the same piece as `OUTSIDE_POOL`.
+ */
+export const NO_POSITION = 'Not ranked here: no position on record for this season.'
+
+/**
+ * Why a college player of a team outside Division I is not ranked: with no player named, the engine
+ * reads Division I rows alone (D40), so no pool holds them, cut or not.
+ */
+export const NOT_DIVISION_I = 'Not ranked here: the rankings read Division I players alone.'
+
+/** What the page already knows that decides why its player is missing from the pool. */
+export interface OutsideContext {
+  /**
+   * Whether a row's team is one the rankings read: always in a league that ranks every team; in a
+   * college league (`divisionIOnly`), whether the season's teams list it, since that list is its
+   * Division I teams alone. Null where nothing read says.
+   */
+  rankedTeam: (team: string | null) => boolean | null
+  /** Whether the pool was read by a position (`byPosition`). */
+  byPosition: boolean
+}
+
+/**
+ * The context from what the page holds already: the seasons' teams (the scope bar's read), the
+ * player's profile (`usePlayerInfo`) and the position the pool was read by. No read of its own. The
+ * engine filters a player's season on the team they ended it with, which is the row's `team` code.
+ * A team outside Division I can share a Division I team's code (Manhattanville and Manhattan, "MAN",
+ * in 2021-22), so where the profile's team, their latest season's, is this season's under the same
+ * code, its id decides; otherwise the code alone does.
+ */
+export function outsideContext(
+  seasons: readonly StatsSeason[],
+  season: number,
+  divisionIOnly: boolean,
+  position: string | null,
+  profile?: Pick<StatsPlayerInfo, 'seasons' | 'team'> | null,
+  /** The profile is still being read: no division is said until it is in, so no reason flashes. */
+  profileLoading = false
+): OutsideContext {
+  const teams = seasons.find((s) => s.season === season)?.teams ?? []
+  const own = profile?.seasons?.at(-1) === season ? profile.team : null
+  return {
+    rankedTeam: (team) => {
+      if (!divisionIOnly) return true
+      if (!team || teams.length === 0 || profileLoading) return null
+      if (own && own.code === team) return teams.some((t) => t.id === own.id)
+      return teams.some((t) => t.code === team)
+    },
+    byPosition: byPosition(position)
+  }
+}
+
+/**
+ * Why the player's own row stands outside the pool, from that row. A team outside Division I first:
+ * no read of the rankings holds them. Then, for a Division I row, no position on record where the pool
+ * was read by one, or a pool cut by its limit. Null where nothing is established, the division
+ * included: their figures are shown with no rank and nothing is said for them.
+ */
+export function outsideReason(
+  pool: StatsResult,
+  own: StatsRow | undefined,
+  ctx: OutsideContext
+): string | null {
+  if (!own) return null
+  const ranked = ctx.rankedTeam(own.team)
+  if (ranked === false) return NOT_DIVISION_I
+  if (ranked === null) return null
+  if (!own.position && ctx.byPosition) return NO_POSITION
+  return poolCut(pool) ? OUTSIDE_POOL : null
+}
+
+/**
+ * One player's own figures for the metrics of a pool read, unranked: a rank among a read of one row
+ * would be first of one, so the engine is asked for none (`ranks: false`).
+ */
+export function ownQuery(
+  metrics: string[],
+  player: string,
+  scope: StatsScope,
+  mode: BoardMode
+): StatsQuery {
+  return {
+    entity: 'player',
+    metrics: metrics.includes('min') ? metrics : [...metrics, 'min'],
+    scope: { ...queryScope(scope, 'player'), players: [player] },
+    transform: mode,
+    limit: 1,
+    ranks: false
+  }
+}
+
+/**
+ * Whether a read was cut by its limit: the engine's `total` counts the rows before it. The page and
+ * the peek say "outside the 1,000" only of a read cut this way.
+ */
+export const poolCut = (pool: StatsResult): boolean => pool.total > pool.rows.length
+
+/**
+ * Whether the position's pool would rank this value of the row: the engine's rule with `rankAmong`,
+ * as the client's `qualifiesFor` has it. Its own flag, and the minutes qualifier too unless the metric
+ * qualifies by its own minimum alone (D33); a shrunk rate with any sample. So a player under the
+ * minutes qualifier is ranked nowhere, inside the pool or out, and their line says the sample, not
+ * the cut. The page and the peek decide by this one rule.
+ */
+export function wouldRank(
+  row: StatsRow,
+  result: StatsResult,
+  metric: string,
+  position: string | null
+): boolean {
+  const v = row.values[metric]
+  if (!v || v.value === null) return false
+  if (result.columns.find((c) => c.id === metric)?.shrunk) return (v.sample ?? 0) > 0
+  return qualifiesFor(row, poolTab(position), metric, ownQualifiers(result))
+}
+
+/** A row with nothing ranked: no percentile, rank, pool or z-score, its values and flags kept. */
+export function unrankedRow(row: StatsRow): StatsRow {
+  const values: StatsRow['values'] = {}
+  for (const [id, v] of Object.entries(row.values)) {
+    values[id] = {
+      value: v.value,
+      raw: v.raw,
+      sample: v.sample,
+      qualified: v.qualified,
+      percentile: null,
+      rank: null
+    }
+  }
+  return { ...row, values }
+}
+
+/**
+ * The pool with the player's own row added, unranked, so the page reads their figures where the pool
+ * answered without them (`useOwnRow`). The pool's own rows and counts are untouched. Asked only in the college leagues,
+ * whose pools the engine ranks (`rankAmong`), so nothing on the client ranks the added row.
+ */
+export function withOwnRow(pool: StatsResult, own: StatsResult, player: string): StatsResult {
+  const row = own.rows.find((r) => r.id === player)
+  return row ? { ...pool, rows: [...pool.rows, unrankedRow(row)] } : pool
+}
+
+/**
+ * The lines of a player outside the pool: a line the pool would rank (`wouldRank`) gets the reason it
+ * has none (`outsideReason`'s: `OUTSIDE_POOL`, `NO_POSITION` or `NOT_DIVISION_I`), said once under its
+ * group, or with none established is marked as not ranked with nothing said (`noRank`). A line under the sample, theirs or the
+ * minutes qualifier's, keeps its empty track; one with no value or with a reason from the read keeps
+ * what it had, as does one that never has a rank (an unranked metric with no direction). `result` is
+ * the pool with their own row added (`withOwnRow`).
+ */
+export function markOutside(
+  views: SectionView[],
+  result: StatsResult,
+  player: string,
+  position: string | null,
+  /**
+   * `outsideReason`'s: `OUTSIDE_POOL`, `NO_POSITION` or `NOT_DIVISION_I`. Null where none is
+   * established: the line is then marked as not ranked with nothing said (`noRank`), never as under
+   * its sample.
+   */
+  reason: string | null
+): SectionView[] {
+  const row = result.rows.find((r) => r.id === player)
+  if (!row) return views
+  return views.map((v) => ({
+    ...v,
+    lines: v.lines.map((l) =>
+      l.missing === null &&
+      l.value !== '—' &&
+      !(l.info?.unranked && l.info.direction === 'neutral') &&
+      wouldRank(row, result, l.metric, position)
+        ? reason === null
+          ? { ...l, noRank: true as const }
+          : { ...l, missing: reason }
+        : l
+    )
+  }))
 }

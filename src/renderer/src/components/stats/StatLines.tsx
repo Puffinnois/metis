@@ -121,7 +121,8 @@ function Line({
       tabIndex={0}
       className={cn(
         'flex min-w-0 cursor-default items-center gap-1.5 text-[12.5px] text-fg-2 outline-none',
-        line.missing && 'text-fg-3'
+        // Greyed only where the figure is missing: a value beside a reason (not ranked) is a figure.
+        line.missing && line.value === '—' && 'text-fg-3'
       )}
     >
       <span className="truncate">{line.label}</span>
@@ -170,7 +171,8 @@ function Line({
           </div>
           <span />
         </>
-      ) : line.info?.unranked && line.value !== '—' ? (
+      ) : line.info?.unranked && line.value !== '—' && !line.missing ? (
+        // (With a reason, a player outside the pool, it says it in the slot below instead.)
         // No percentile by design (`MetricDef.unranked`): no bar, the rank kept.
         <>
           <div />

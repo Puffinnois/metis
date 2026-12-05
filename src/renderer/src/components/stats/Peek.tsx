@@ -26,6 +26,7 @@ import {
   type PeekTarget,
   type PeekView
 } from '@/lib/stats/peek'
+import { outsideContext } from '@/lib/stats/player'
 import { parseLinkData, onLinkRest, REST_MS, type LinkTarget } from '@/lib/linkRest'
 import { PeekContext, type PeekApi } from '@/lib/stats/usePeek'
 import { useLeague } from '@/lib/stats/league'
@@ -595,7 +596,8 @@ function PlayerCard({
   onOpen
 }: CardProps): React.JSX.Element {
   const { data } = actions
-  const league = useLeague().id
+  const theLeague = useLeague()
+  const league = theLeague.id
   const self = useStatsQuery(peekSelfQuery(target.id, scope), data.version, FRESH)
   const me = self.result?.rows.find((r) => r.id === target.id) ?? null
   // The name as the league writes it: the link's text stands in until it is read.
@@ -625,6 +627,17 @@ function PlayerCard({
     line: line.result,
     byId: data.byId,
     infoPosition: info.value?.position ?? null,
+    // The colleges' page reads a missing player alone and says why (`useOwnRow`): the card the same.
+    outside: theLeague.manyRows
+      ? outsideContext(
+          data.seasons,
+          scope.season,
+          !!theLeague.divisionIOnly,
+          position,
+          info.value ?? null,
+          info.loading
+        )
+      : undefined,
     error: self.error ?? pool.error ?? line.error
   })
   // Their team that season: a traded player's latest in scope; with no games, the league's colours.
@@ -913,7 +926,9 @@ function Bar({
             reveal={null}
           />
         </span>
-      ) : belowSample(line) || line.value !== '—' ? (
+      ) : belowSample(line) || (line.value !== '—' && !line.missing && !line.noRank) ? (
+        // Under its sample: an empty track. A bar with a value and a reason (outside the pool) says
+        // the reason in its slot instead, never the sample's track; with none established, nothing.
         <span className="px-[13px]">
           <EmptyTrack />
         </span>
