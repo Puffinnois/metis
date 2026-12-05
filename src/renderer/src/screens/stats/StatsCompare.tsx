@@ -37,6 +37,8 @@ import {
   type CompareState
 } from '@/lib/stats/compare'
 import { dashboardModes } from '@/lib/stats/dashboard'
+import { groupReason } from '@/lib/stats/compare'
+import { unsaid } from '@/lib/stats/pageTheme'
 import { boardCategories } from '@/lib/stats/categoryViews'
 import type { StatsScope } from '@/lib/stats/scope'
 import { useTray } from '@/lib/stats/useTray'
@@ -337,13 +339,24 @@ export function StatsCompare({
                   <span className="col-span-3">{many ? 'Value' : 'Value · percentile · rank'}</span>
                 </div>
                 {g.rows.map((r) => (
-                  <MetricRow key={r.metric} row={r} />
+                  <MetricRow key={r.metric} row={r} shared={groupReason(g.rows)} />
                 ))}
+                {groupReason(g.rows) && (
+                  <p className="m-0 pt-1.5 text-[11.5px] text-fg-3" data-shared-reason="">
+                    {groupReason(g.rows)}
+                  </p>
+                )}
               </div>
             ))}
           </div>
           <Notes
-            notes={[...(rangeNote(scope, list) ? [rangeNote(scope, list)!] : []), ...ranked.notes]}
+            notes={[
+              ...(rangeNote(scope, list) ? [rangeNote(scope, list)!] : []),
+              ...unsaid(
+                ranked.notes,
+                view.groups.flatMap((g) => g.rows)
+              )
+            ]}
           />
         </>
       )}
@@ -571,7 +584,14 @@ function SlotSearch({
   )
 }
 
-function MetricRow({ row }: { row: CompareRow }): React.JSX.Element {
+function MetricRow({
+  row,
+  shared
+}: {
+  row: CompareRow
+  /** The reason said once under the group (`groupReason`): this row keeps it on hover only. */
+  shared: string | null
+}): React.JSX.Element {
   const label = (
     <span
       tabIndex={0}
@@ -630,7 +650,7 @@ function MetricRow({ row }: { row: CompareRow }): React.JSX.Element {
               </div>
             ) : (
               <span className="truncate text-[11.5px] text-fg-3">
-                {k === 0 && row.missing ? row.missing : ''}
+                {k === 0 && row.missing && row.missing !== shared ? row.missing : ''}
               </span>
             )}
             <span className="text-right font-mono text-[11px] text-fg-3">{c.rank ?? ''}</span>

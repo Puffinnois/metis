@@ -106,3 +106,40 @@ export function belowSample(line: {
 }): boolean {
   return line.percentile === null && !line.missing && line.value !== '—' && !line.info?.unranked
 }
+
+/**
+ * The reason several missing figures of one group share (D59, T1917): said once for the group (a
+ * section, a strip, a card, a table) and still on each figure's hover. Pass each missing figure's own
+ * reason, null where the read gives none. Null when fewer than two are missing, or when they are
+ * missing for different reasons or for none the read gives: each figure then keeps its own reason and
+ * nothing is said above them, since a group line must never state a reason its reads did not.
+ */
+export function sharedReason(reasons: readonly (string | null)[]): string | null {
+  const first = reasons[0] ?? null
+  return reasons.length >= 2 && first !== null && reasons.every((r) => r === first) ? first : null
+}
+
+/**
+ * `sharedReason` for stat lines: a line is missing when it has no value or its column has a reason
+ * (the catalogue's coverage, as the engine answers it: "Tracked from 2013-14.").
+ */
+export function linesReason(
+  lines: readonly { value: string; missing: string | null }[]
+): string | null {
+  return sharedReason(
+    lines.filter((l) => l.value === '—' || l.missing !== null).map((l) => l.missing)
+  )
+}
+
+/**
+ * The engine's notes without those restating a reason a line of the group already says: "Deflections:
+ * starts in 2016-17." under a section whose Deflections line reads "Recorded from 2016-17." (D59). A
+ * note on a metric with a value (a range reaching before its first season) stays: no line says it.
+ */
+export function unsaid(
+  notes: readonly string[],
+  lines: readonly { label: string; missing: string | null }[]
+): string[] {
+  const said = lines.filter((l) => l.missing !== null).map((l) => `${l.label}: `)
+  return notes.filter((n) => !said.some((p) => n.startsWith(p)))
+}

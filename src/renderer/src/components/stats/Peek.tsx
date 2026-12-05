@@ -6,7 +6,7 @@ import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { TeamPage } from '@/components/stats/PageHero'
 import { EmptyTrack, GlanceBar } from '@/components/stats/StatLines'
-import { belowSample, pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
+import { belowSample, linesReason, pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import {
   CARD_AFTER_REST_MS,
   LEAVE_MS,
@@ -764,6 +764,7 @@ function CardFrame({
   // The page a press on the name opens is in the screen's season; where that is not the card's, say so.
   const opensOn = actions.scope.season !== season ? seasonLabel(actions.scope.season) : null
   const reading = view.state === 'reading'
+  const shared = reading || view.state !== 'shown' ? null : linesReason(view.bars)
   return (
     <TeamPage
       pair={colours}
@@ -823,9 +824,15 @@ function CardFrame({
         {(reading || view.state === 'shown') && (
           <div className="flex flex-col gap-1.5" aria-hidden={reading || undefined}>
             {(reading ? [null, null, null] : view.bars).map((b, i) => (
-              <Bar key={b?.metric ?? i} line={b} />
+              <Bar key={b?.metric ?? i} line={b} shared={shared} />
             ))}
           </div>
+        )}
+        {/* The reason the card's missing bars share, once (D59); each bar keeps it on hover. */}
+        {shared && (
+          <p className="m-0 text-[11.5px] leading-snug text-fg-3" data-shared-reason="">
+            {shared}
+          </p>
         )}
         {view.note && <p className="m-0 text-[11.5px] leading-snug text-fg-3">{view.note}</p>}
         <div className="flex items-center gap-1.5 pt-0.5">
@@ -884,7 +891,14 @@ function CardFrame({
   )
 }
 
-function Bar({ line }: { line: StatLine | null }): React.JSX.Element {
+function Bar({
+  line,
+  shared
+}: {
+  line: StatLine | null
+  /** The reason said once under the bars: this bar keeps it on hover only. */
+  shared: string | null
+}): React.JSX.Element {
   return (
     <div
       className="grid h-[22px] grid-cols-[52px_52px_minmax(0,1fr)] items-center gap-2.5 text-[11.5px]"
@@ -908,7 +922,9 @@ function Bar({ line }: { line: StatLine | null }): React.JSX.Element {
           <EmptyTrack />
         </span>
       ) : (
-        <span className="truncate text-fg-3">{line.missing ?? ''}</span>
+        <span className="truncate text-fg-3">
+          {line.missing === shared ? '' : (line.missing ?? '')}
+        </span>
       )}
     </div>
   )

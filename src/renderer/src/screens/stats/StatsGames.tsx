@@ -18,6 +18,7 @@ import {
   BOX_HEAD,
   boxQueries,
   boxSides,
+  compareReason,
   compareRows,
   defaultDay,
   eloView,
@@ -396,6 +397,7 @@ function GameBody({
   const teams = results?.get('teams')
   const sides = players && teams ? boxSides(game, players, teams, data.byId) : null
   const compare = teams ? compareRows(game, teams, data.byId) : []
+  const teamsReason = compareReason(compare)
   const { stored, system } = useAppearance()
   const applied = resolveAppearance(stored, system)
   const seasonTeams = seasonOf(data.seasons, game.season)?.teams ?? []
@@ -551,12 +553,21 @@ function GameBody({
                   <span key="h" className={cn(r.edge === 'home' && 'font-semibold')}>
                     {r.home}
                   </span>,
-                  <span key="m" className="pl-3 font-sans text-[11.5px] text-fg-3">
-                    {r.missing ?? ''}
+                  <span
+                    key="m"
+                    title={r.missing ?? undefined}
+                    className="pl-3 font-sans text-[11.5px] text-fg-3"
+                  >
+                    {r.missing === teamsReason ? '' : (r.missing ?? '')}
                   </span>
                 ]
               }))}
             />
+            {teamsReason && (
+              <p className="m-0 text-[11.5px] text-fg-3" data-shared-reason="">
+                {teamsReason}
+              </p>
+            )}
           </section>
         </>
       )}

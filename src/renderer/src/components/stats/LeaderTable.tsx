@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
+import { BELOW_SAMPLE } from '@/lib/stats/pageTheme'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
 import { PickButton } from '@/components/stats/Tray'
@@ -348,9 +349,7 @@ export function LeaderTable({
                     <PickButton entity={board.entity} id={r.id} name={r.name} className="ml-auto" />
                     {!ok && (
                       <span
-                        title={
-                          r.noLine ? 'No games played in range' : 'Below the qualifying sample'
-                        }
+                        title={r.noLine ? 'No games played in range' : BELOW_SAMPLE}
                         className="shrink-0 font-mono text-[10px] leading-none font-medium text-fg-3"
                       >
                         NQ

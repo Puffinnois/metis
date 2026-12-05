@@ -11,6 +11,7 @@ import type {
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
 import { periodsIn } from '@shared/leagues'
 import { fmtClock, fmtStat } from './format'
+import { sharedReason } from './pageTheme'
 import { typeTag } from './player'
 import { fullDay, shortDay } from './scope'
 import { teamGames } from './team'
@@ -591,4 +592,16 @@ export function playerTeamQueries(
 /** A day's games kept by the favourites filter: either team is one of `teams`. */
 export function favouriteRail(rail: readonly RailGame[], teams: ReadonlySet<string>): RailGame[] {
   return rail.filter((g) => [g.awayId, g.homeId].some((id) => id !== null && teams.has(id)))
+}
+
+/**
+ * The reason the two teams' rows with no value share, said once under the table (D59); each row keeps
+ * it on hover. Null when they are missing for different reasons or for none the read gives.
+ */
+export function compareReason(rows: readonly CompareRow[]): string | null {
+  return sharedReason(
+    rows
+      .filter((r) => r.missing !== null || (r.away === '—' && r.home === '—'))
+      .map((r) => r.missing)
+  )
 }

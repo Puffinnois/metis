@@ -1,3 +1,4 @@
+import { BELOW_SAMPLE } from './pageTheme'
 import type {
   BoardMode,
   MetricInfo,
@@ -125,7 +126,7 @@ export function cellTitle(
   if (v.sample !== null) {
     lines.push(`${fmtStat(v.sample, { unit: 'count', decimals: 0 })} ${info.sampleLabel}`)
   }
-  if (!v.qualified && v.value !== null) lines.push('Below the qualifying sample')
+  if (!v.qualified && v.value !== null) lines.push(BELOW_SAMPLE)
   return lines.join('\n')
 }
 

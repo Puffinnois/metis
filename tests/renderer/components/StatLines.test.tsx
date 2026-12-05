@@ -61,4 +61,43 @@ describe('a stat line with no value', () => {
     // Said once for the section, not on every line.
     expect(screen.getAllByText(/below the qualifying sample/i)).toHaveLength(1)
   })
+
+  it('says a reason several lines share once under the section, each line keeping it on hover (T1917)', () => {
+    const TRACKED = 'Tracked from 2013-14.'
+    const { container } = render(
+      <StatSection
+        section={{
+          title: 'Tracking',
+          lines: [
+            line({ metric: 'dist_miles', label: 'Distance', missing: TRACKED }),
+            line({ metric: 'touches', label: 'Touches', missing: TRACKED }),
+            line({ metric: 'pts', label: 'Points', value: '21.4', percentile: 70, rank: '30th' })
+          ]
+        }}
+      />
+    )
+    expect(screen.getAllByText(TRACKED)).toHaveLength(1)
+    expect(container.querySelector('[data-shared-reason]')?.textContent).toBe(TRACKED)
+    for (const m of ['dist_miles', 'touches']) {
+      expect(container.querySelector(`[data-metric="${m}"] [title="${TRACKED}"]`)).toBeTruthy()
+    }
+  })
+
+  it('keeps each line’s own reason, and none above them, when the reasons differ', () => {
+    const { container } = render(
+      <StatSection
+        section={{
+          title: 'Mixed',
+          lines: [
+            line({ metric: 'a', label: 'A', missing: 'Tracked from 2013-14.' }),
+            line({ metric: 'b', label: 'B', missing: 'Recorded from 1996-97.' }),
+            line({ metric: 'c', label: 'C' })
+          ]
+        }}
+      />
+    )
+    expect(screen.getByText('Tracked from 2013-14.')).toBeTruthy()
+    expect(screen.getByText('Recorded from 1996-97.')).toBeTruthy()
+    expect(container.querySelector('[data-shared-reason]')).toBeNull()
+  })
 })
