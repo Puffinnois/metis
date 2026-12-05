@@ -21,6 +21,7 @@ import { leagueOf, type LeagueId } from '@shared/leagues'
 import { useLinkRest } from '@/lib/linkRest'
 import type { MetricInfo, StatsGame, StatsResult } from '@shared/stats/types'
 import { MarkChip } from '@/components/stats/Mark'
+import { fmtStat } from '@/lib/stats/format'
 import {
   CARD_LEADS,
   cardLead,
@@ -556,7 +557,7 @@ function PlayerCard({
             {mark && 'lead' in mark && (
               <MarkChip
                 kind="leads"
-                title={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${mark.lead.second}.`}`}
+                title={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`}`}
               >
                 {leadWords(own)}
               </MarkChip>
