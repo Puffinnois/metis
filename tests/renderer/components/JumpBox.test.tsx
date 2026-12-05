@@ -140,6 +140,22 @@ describe('the jump box (T1910)', () => {
     expect(actions.onOpenPlayer).toHaveBeenCalledWith('203999', 2026)
   })
 
+  it('says it is still reading the teams after a league switch, never that nothing is there', async () => {
+    const { rerender } = render(
+      <JumpBox data={{ ...data, seasons: [] }} recent={[]} {...actions} />
+    )
+    act(ctrlK)
+    await waitFor(() => expect(input()).not.toBeNull())
+    fireEvent.change(input()!, { target: { value: 'denver' } })
+    expect(document.querySelector('[data-nothing]')).toBeNull()
+    expect(document.querySelector('[data-reading]')?.textContent).toContain('teams and statistics')
+    // The seasons read: the teams are searched, and a name with no match is nothing.
+    rerender(<JumpBox data={data} recent={[]} {...actions} />)
+    fireEvent.change(input()!, { target: { value: 'zzqx' } })
+    expect(document.querySelector('[data-reading]')).toBeNull()
+    expect(document.querySelector('[data-nothing]')).not.toBeNull()
+  })
+
   it('says a question it does not hold is not in the list, and offers the Glossary search', async () => {
     render(<JumpBox data={data} recent={[]} {...actions} />)
     act(ctrlK)

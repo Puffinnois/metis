@@ -263,12 +263,19 @@ function JumpBody({
 
   const seasonWords = seasonLabel(scope.season)
   const typeWords = typeLabel(scope.seasonType)
+  // What is still being read, so a name not found yet is never said to be nothing: the players'
+  // index, and the league's teams and statistics, which come with its seasons and catalogue after a
+  // switch (seconds, behind a college league's other reads).
+  const reading = [
+    index.loading && found.players.rows.length === 0 && 'players',
+    data.seasons.length === 0 && !data.error && 'teams and statistics'
+  ].filter((w): w is string => !!w)
   const nothing =
     typed &&
     !found.question &&
     !found.noMatch &&
     jumpRows(found).length === 0 &&
-    !(index.loading && text.trim().length >= 2)
+    !(reading.length > 0 && text.trim().length >= 2)
 
   return (
     <>
@@ -370,8 +377,10 @@ function JumpBody({
             <Hits title="Teams" found={found.teams} options={options} props={optionProps} />
             <Hits title="Statistics" found={found.metrics} options={options} props={optionProps} />
             <Hits title="Screens" found={found.screens} options={options} props={optionProps} />
-            {index.loading && text.trim().length >= 2 && found.players.rows.length === 0 && (
-              <p className="m-0 px-3.5 py-2 text-[12px] text-fg-3">Reading the players…</p>
+            {reading.length > 0 && text.trim().length >= 2 && (
+              <p className="m-0 px-3.5 py-2 text-[12px] text-fg-3" data-reading="">
+                Reading the {reading.length > 1 ? 'players, teams and statistics' : reading[0]}…
+              </p>
             )}
             {nothing && (
               <p className="m-0 px-3.5 py-3 text-[12.5px] text-fg-3" data-nothing="">
