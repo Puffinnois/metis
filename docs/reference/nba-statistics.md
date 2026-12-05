@@ -30,6 +30,7 @@ This catalog provides statistic names, meanings, formulas or calculation methods
 20. [Historical coverage and interpretation traps](#20-historical-coverage-and-interpretation-traps)
 21. [Mapping to this project's datasets](#21-mapping-to-this-projects-datasets)
 22. [Source index and maintenance](#22-source-index-and-maintenance)
+23. [Marks](#23-marks)
 
 ## 1. Notation and calculation rules
 
@@ -957,3 +958,35 @@ References are attached to the relevant definitions and retrieval families throu
 **What remains open:** a complete inventory of private vendor metrics; full reproduction of proprietary model parameters; independent verification of every newest NBA component-level column; every historical season's field coverage; live access tests for every listed endpoint; and publisher-specific export/licensing arrangements. These are explicitly outside the verified portion rather than implied to be solved.
 
 **Keeping the catalog current:** record a new research date, diff provider schemas, verify formulas against a small published sample, inspect new dashboard categories, and update first/last-supported seasons from actual data. Add a new provider namespace whenever a familiar abbreviation acquires a different definition.
+
+## 23. Marks
+
+A mark is a fact the app writes on a figure where the data establishes it, and nowhere else (D58, T1908; policy 4). Marks are static, and read through the worker after the page's own figures. The rules are in `src/renderer/src/lib/stats/marks.ts`, each tested in `tests/renderer/lib/statsMarks.test.ts`.
+
+**Career high, a game.** A player's points, rebounds, assists, steals, blocks or threes made in one game, strictly above every earlier game of theirs of the same season type: the regular season against the regular season, the playoffs against the playoffs.
+
+- No other season type is marked or compared: the play-in, the cup final, and the colleges' postseason tournaments.
+- Not within the player's first 20 career games. Every game counts towards the 20 except the All-Star game and the preseason.
+- Only where the data holds the whole career: the player's first game comes after the league's first season of box scores (NBA 1993-94, WNBA 1997, the colleges 2021-22). A player in that first season may have played before it, and gets none.
+- A tie is not a high, and neither is a count where an earlier game of the type lacks it.
+- The game log's cell carries a star; its title gives the earlier best and how many games it is above.
+
+**Career high, a season figure.** One of the player page's headline figures (points, rebounds, assists, true shooting percentage), in a whole-season scope of the league's own season type: the regular season for the NBA and the WNBA, the counted games for the colleges.
+
+- The season is qualified (the metric's own minimum) and strictly better than every earlier qualified season of theirs, with at least one.
+- The metric's better side is stated in the catalogue; a figure with none is never a high.
+- Only where the data holds the whole career, as above. The title names the earlier best and its season.
+
+**Leads the league.** A figure in a whole-season scope that is the sole first among the qualified, on a metric whose better side the catalogue states.
+
+- A tie is not marked.
+- Teams are read the same way, every team counted, with no sample rule.
+- The words name the league as the app does: "Leads the NBA", "Leads the WNBA". The colleges rank only their Division I players and teams (D40), so theirs reads "Leads Division I".
+- The title gives the second's figure.
+
+**Where they are written.**
+
+- The player's headline figures carry one mark each, a league lead before a career high, with both in the title. Their game log marks the games.
+- The team page marks a lead in win percentage, else in point differential.
+- A favourite's card on the home carries one mark at most: a career high in their last game comes before a lead in points, rebounds, assists or true shooting.
+- Never in a leaderboard cell or in the peek.

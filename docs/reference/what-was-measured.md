@@ -360,6 +360,89 @@ The card never covered its row and stayed inside the window in every case driven
 
 Subtle (one card): the name 15.77 and the line 7.86. Immersive (one card, Kevin Durant): 8.42 and 6.57.
 
+## Motion (Stage 19, T1908)
+
+Measured on 2026-12-04 and 2026-12-05 in the built app, on the T1902 copy of the four-league profile, at 1280 × 720, Vivid, league styles on. The load average was under 4 at the start of every run (16 cores). Each press is a real pointer press sent through the DevTools protocol.
+
+- **Acknowledged:** the longest Event Timing entry of the press (pointer, mouse or click).
+- **Slowest frame:** the largest gap between animation frames in the 2.5 s after it.
+- **Long frames:** the long-animation-frame entries over 50 ms.
+
+### Why the row is not carried by a view transition
+
+The first build carried the row into its page with the browser's view transition. Opening a player page from a Leaderboards card, three runs each:
+
+| Motion                | Acknowledged | Slowest frame | Long frames |
+| --------------------- | ------------ | ------------- | ----------- |
+| Off                   | 40–72        | 33–50         | 54–63       |
+| Full, view transition | 96–128       | 117–133       | 112–131     |
+| Back, Off             | 88–112       | 67–100        |             |
+| Back, view transition | 32–72        | 100–134       |             |
+
+Milliseconds. The transition's capture took 52 to 73 ms, and the update it wraps must render synchronously (63 to 91 ms). Together they made a frame of 117 to 133 ms, against this task's limit of 50 ms, and an acknowledgement of 96 to 128 ms, against T1909's. Back cost about 30 ms more on its slowest frame. A sort was the same either way (16 to 24 ms). So the view transition is not used, on Back either (the manager's ruling of 2026-12-04).
+
+### The carry by transform
+
+What is built instead:
+
+1. At the press, the pressed picture's rectangle is read once, while layout is clean.
+2. When the page's band mounts for that press, one read in its layout effect finds where its picture is.
+3. A copy of the picture travels there over 240 ms by transform. React renders the page as before, time-sliced.
+
+Three runs against Off on the same build, a Leaderboards card to its player page:
+
+| Motion | Acknowledged | Slowest frame | Long frames  |
+| ------ | ------------ | ------------- | ------------ |
+| Off    | 24, 24, 24   | 67, 50, 33    | 87, 68, 53   |
+| Full   | 24–40        | 67, 50, 33    | 87, 63, none |
+
+The same within a frame. A team card's slowest frame was 33 ms.
+
+### Each transition, at Full
+
+One run each on 2026-12-05. The carries were taken in the NBA and the WNBA, each in Dark and Grey. A player card's carry is a page opening as well, so Reduced and Off were taken on the same press.
+
+| Transition                       | Acknowledged | Slowest frame | Frames over 50 ms |
+| -------------------------------- | ------------ | ------------- | ----------------- |
+| A player card carried, NBA Dark  | 32           | 50            | 0                 |
+| A player card carried, NBA Grey  | 48           | 67            | 1                 |
+| A player card carried, WNBA Dark | 40           | 67            | 1                 |
+| A player card carried, WNBA Grey | 40           | 50            | 1                 |
+| A team card carried (four looks) | 24–32        | 17–33         | 0                 |
+| The same page opened, Reduced    | 32           | 67            | 1                 |
+| The same page opened, Off        | 24           | 67            | 1                 |
+| The star, adding (six runs)      | 16–32        | 17            | 0                 |
+| The star at Off (three runs)     | 16–24        | 17            | 0                 |
+| The tray rising (six runs)       | 40–72        | 17–33         | 0                 |
+| The tray at Off (six runs)       | 32–80        | 17–50         | 0                 |
+| The rail sorted by a key         | 40           | 17            | 0                 |
+
+Milliseconds. No long animation frame over 50 ms was recorded in these runs.
+
+- **A player page's opening** has one frame of 67 ms at every level, Off included. That is the page's own render, not its motion. The plan's "no frame over 50 ms" is not met by that frame, and T1908 does not change it.
+- **The tray** was acknowledged in a median of 64 ms at Full and 40 ms at Off, over six runs each, and the ranges overlap. Reported to the manager.
+
+### Keys animate nothing
+
+J and K through the rail, four runs at Full and at Off, with every `animationstart` and `transitionstart` on the page counted:
+
+- **The motion's own animations:** none started from a key.
+- **A loaded picture's fade-in** started 6 times at Full. That fade is the pictures' own, and it now takes `--motion-base`, so it is none at Off.
+- **Two faults** were found by this check and fixed:
+  - K back to a player whose figure had rolled drew the same roll again.
+  - Choosing Full in Settings plays the animations of the page under the dialog once. That one is not fixed: it happens only when the setting changes.
+- **A sort by the keyboard:** the rail's sort select, moved by the arrow key, re-sorted the rail (Points to Rebounds) with no animation started. The full leaderboard's column heads take no keyboard focus, so a sort there is by the pointer only.
+
+### The marks against the data
+
+The marks were checked against SQL on the same profile with `scripts/stats-sql.mjs`:
+
+- **A career-high game, NBA:** Victor Wembanyama, 52 points on 2026-11-04, above 50 in his 188 earlier regular-season games. The game log marks it (with his 24 rebounds, above 23).
+- **A career-high game, WNBA:** Caitlin Clark, 45 points on 2026-07-17, above 35 in 73 earlier games.
+- **A past season's leader, NBA 2025-26:** Luka Dončić, 33.5 points a game, second 31.1. The points board's first row and his page's "Leads the NBA. Second: 31.1." agree.
+- **A past season's leader, WNBA 2025:** A'ja Wilson, 23.4, second 22.9. Board and page agree.
+- **Teams:** the Spurs' margin in 2026-27 leads the NBA (second 10.5), and the Lynx's 2025 record leads the WNBA (second 68.2%).
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

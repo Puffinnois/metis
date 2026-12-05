@@ -396,6 +396,21 @@ A player or a team can be starred (D49, Plan T1601). Built: the store, the star 
 
 Every metric, players or teams, by category (D52, `stat-categories.md`) or search, with the same entry as the column hover, its stability included. The metrics are in sections, one a sub-group, in the registry's order ("Shooting › Threes", with the sub-group's sentence). With every category, each metric is described once, under its primary category. With one category chosen (only those with metrics for players, or for teams, are offered), each of its sub-groups describes the metrics whose primary category it is, and names the others it holds with a link, "Also here, described under their own category", which opens that category on the metric. Each entry says where it sits ("In: Rebounding › Defensive, Defense › Rebounding") and its source as the tag (the family: Tracking, Play by play, "Box-score rates" for `shooting`, "Splits and shares" for `scoring`). A source filter (the family), a stability filter (any, high, medium, low, not measured) and an order (by name, or most stable first, not measured last) sit beside the category (Plan T1006).
 
+## Motion and marks
+
+Motion follows Settings, Appearance, Motion: Full, Reduced or Off, and the system's reduced-motion setting until one is chosen (D58, T1908). Every duration and easing comes from the `--motion-*` tokens. Only transform and opacity animate, and nothing loops. Nothing moves on a keyboard action, nor on a page reached by a key or by Back and Forward.
+
+- **The press:** a pressed control scales to `--press-scale` and back.
+- **Bars and charts:** they grow and draw once, on a page opened by the pointer or at launch. A row drawn later (a scroll, a sort, a filter, a new scope) is drawn at its width at once. A part drawn again while the first reveal runs (its first 800 ms) joins it where it has got to.
+- **Rolling figures:** a page's headline numbers only. Over 240 ms, 30 ms a character, only the final figure is drawn; a screen reader reads it once.
+- **The star** pops on a pointer press that adds a favourite.
+- **The Compare tray** fades and rises over 160 ms when a pointer pick brings it in.
+- **A row carried into its page:** a pointer press on a row or a name whose picture is on screen notes where the picture is.
+  - A copy of it travels to the new page's picture over 240 ms, by transform alone, then hands over to the page's own picture once that has loaded (600 ms at most). The name settles in.
+  - Where there was no picture, or the page draws "Loading…" first, the band settles in place.
+- **Reduced** keeps short fades: the carry is a 160 ms fade. **Off** draws everything at once.
+- **Marks:** a career high and a league lead, written where the data establishes them ([nba-statistics.md, section 23](nba-statistics.md#23-marks)). A row is kept for them under the headline figures, so nothing moves when they arrive.
+
 ## Speed
 
 Measured in the real window on the full database, from a click to its table on screen, rendering included.
