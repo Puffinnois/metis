@@ -929,8 +929,8 @@ describe('the search beyond the ranked rows (T1304.5)', () => {
 
 describe('a college player outside the pool the rankings read', () => {
   /**
-   * The guards' pool, cut at 1,000 by minutes: in 2025-26 it comes back full without Dončić, in
-   * 1994-95 it holds him.
+   * The guards' pool, cut at 1,000 by minutes: in 2025-26 it is cut (a total above the rows read)
+   * without Dončić, in 1994-95 it holds him.
    */
   function cut(q: StatsQuery): StatsResult {
     const a = answer(q)

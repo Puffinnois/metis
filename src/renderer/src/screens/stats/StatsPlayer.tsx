@@ -1298,8 +1298,15 @@ function LinesTab({
   )
   const { result: pool, error } = useStatsQuery(q, data.version, FRESH)
   const oq = ownRead ? ownQuery(sectionMetrics(sections), player, scope, mode) : null
-  const { result, outside, reason, error: ownError } = useOwnRow(pool, oq, player, data.version)
-  if (!result) return <Loading error={error ?? ownError} />
+  const {
+    result,
+    outside,
+    reason,
+    empty,
+    error: ownError
+  } = useOwnRow(pool, oq, player, data.version)
+  // No row of their own: held, as the page says they played no games once its own read agrees.
+  if (!result || empty) return <Loading error={error ?? ownError} />
   const ranked = rankedPool(result, position)
   const all = sectionViews(
     sections,

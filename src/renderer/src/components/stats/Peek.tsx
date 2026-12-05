@@ -913,7 +913,9 @@ function Bar({
             reveal={null}
           />
         </span>
-      ) : belowSample(line) || line.value !== '—' ? (
+      ) : belowSample(line) || (line.value !== '—' && !line.missing) ? (
+        // Under its sample: an empty track. A bar with a value and a reason (outside the pool) says
+        // the reason in its slot instead, never the sample's track.
         <span className="px-[13px]">
           <EmptyTrack />
         </span>

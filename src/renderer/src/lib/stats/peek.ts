@@ -9,10 +9,9 @@ import { statLine, type StatLine } from './dashboard'
 import { amongWords, fmtStat, ordinal } from './format'
 import { seasonLabel } from './league'
 import {
-  NO_POSITION,
-  OUTSIDE_POOL,
+  markOutside,
+  outsideReason,
   OVERVIEW_SECTION,
-  poolCut,
   positionQuery,
   rankedPool,
   wouldRank
@@ -287,11 +286,19 @@ export function playerPeek(args: {
   const row = inPool ?? line?.rows.find((r) => r.id === id)
   if (!row) return { ...READING, state: 'none', kicker, line: 'No games in this scope' }
   const from = inPool ? ranked : (line as StatsResult)
-  const bars = metrics.map((m) => {
+  // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show. Why,
+  // from their own row: no position on record, or a pool cut by its limit (`outsideReason`); each bar
+  // the pool would rank says it, by the page's own piece (`markOutside`), and a bar under its sample
+  // stays an empty track, as for a player in the pool.
+  const reason = inPool ? null : outsideReason(pool, row)
+  const lines = metrics.map((m) => {
     const l = statLine(m, from, row, byId, 'perGame', position)
-    // Outside the pool nothing is ranked: the line read's own figures carry no percentile to show.
     return inPool ? l : { ...l, percentile: null, rank: null }
   })
+  const bars =
+    reason === null
+      ? lines
+      : markOutside([{ title: '', lines }], from, id, position, reason)[0].lines
   // Under every bar's sample: not ranked at all. Under some (a statistic with the league's own
   // minimum, D33): those bars are named, so two empty tracks on a regular never read as broken. The
   // minimum itself is scaled to the team games in scope by the engine and is not in the reads, so
@@ -300,23 +307,21 @@ export function playerPeek(args: {
   const shown = bars.filter((b) => b.percentile !== null).length
   const among = `Percentiles among qualified ${amongWords(position)}`
   const games = `${count(row.games)} ${row.games === 1 ? 'game' : 'games'}`
-  // Outside the pool the page ranks no one either and gives no reason. A reason is said only where the
-  // reads establish it: below the sample where the pool would rank none of the bars (`wouldRank`, the
-  // page's rule: each value's flag, and the minutes qualifier unless the metric qualifies alone);
-  // no position on record where their season row has none, since the engine filters the pool on
-  // that row's position and a row with none is never in it, whatever its minutes; outside the fetch
-  // only when the pool was cut. Anything else is "Not ranked" with no cause. The page says the same.
+  // Outside the pool, the bars that would rank say why they do not (the group line, or the bar's own
+  // slot), so the note speaks only for the bars under their sample, in the pool player's words. With
+  // no reason established (a positioned row missing from a pool that was not cut), "Not ranked" alone
+  // where some bar would rank. With no bar holding a value nothing is said of a rank.
+  const marked = bars.filter((b) => reason !== null && b.missing === reason).length
   const valued = metrics.filter((m) => row.values[m] && row.values[m].value !== null)
-  const belowAll = valued.length > 0 && valued.every((m) => !wouldRank(row, from, m, position))
-  const poolFull = poolCut(pool) && !!me.position
+  const wouldAny = valued.some((m) => wouldRank(row, from, m, position))
   const note = !inPool
-    ? belowAll
+    ? under.length > 0 && marked === 0 && !(reason === null && wouldAny)
       ? `Not ranked: below the qualifying sample, on ${games}`
-      : !me.position
-        ? NO_POSITION
-        : poolFull
-          ? OUTSIDE_POOL
-          : 'Not ranked'
+      : under.length > 0 && marked > 0
+        ? unrankedWords(under, games)
+        : reason === null && wouldAny
+          ? 'Not ranked'
+          : null
     : under.length > 0 && shown === 0
       ? `Not ranked: below the qualifying sample, on ${games}`
       : under.length > 0

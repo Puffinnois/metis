@@ -115,8 +115,9 @@ function SectionBody({
   const q = useMemo(() => query(section.metrics), [query, section.metrics])
   const { result: pool, error } = useStatsQuery(q, version, FRESH)
   const oq = useMemo(() => (own ? own.query(section.metrics) : null), [own, section.metrics])
-  const { result, outside, reason, error: ownError } = useOwnRow(pool, oq, subject, version)
-  if (!result) return <Loading error={error ?? ownError} />
+  const { result, outside, reason, empty, error: ownError } = useOwnRow(pool, oq, subject, version)
+  // No row of their own: held, as the page says they played no games once its own read agrees.
+  if (!result || empty) return <Loading error={error ?? ownError} />
   const valued = valuedCount(section, result, subject)
   const read = view(section, result)
   const views = outside && own && reason ? own.mark(read, result, reason) : read
