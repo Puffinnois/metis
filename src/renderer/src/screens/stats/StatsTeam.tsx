@@ -231,6 +231,7 @@ export function StatsTeam({
             .join(' · ')}
           lines={views?.[0]?.lines ?? null}
           error={ratings.error ?? gamesError}
+          door={{ entity: 'team', id: team, name }}
         />
       )}
       <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />

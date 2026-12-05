@@ -1073,6 +1073,11 @@ function Header({
                   value={t.value}
                   label={t.label}
                   title={t.title}
+                  // A stand-in has no statistic behind it yet: no card, no doorway.
+                  info={tiles.length > 0 ? data.byId.get(t.metric) : undefined}
+                  door={
+                    tiles.length > 0 ? { entity: 'player', id: info.id, name: info.name } : null
+                  }
                   note={
                     <>
                       {t.chip && <ToneChip tone={t.tone}>{t.chip}</ToneChip>}

@@ -17,6 +17,7 @@ import { heroArrival, takeCarried, useReveal, useVisit, type Carried } from '@/l
 import { RollingFigure } from '@/components/stats/RollingFigure'
 import { MetricDoor } from '@/components/stats/Doorway'
 import type { DoorSubject } from '@/lib/stats/doorway'
+import type { MetricInfo } from '@shared/stats/types'
 
 /**
  * A team's or a player's page in the team's colours (D56): the root that carries the team's tokens,
@@ -246,7 +247,9 @@ export function HeroNumber({
   note,
   title,
   size = 'lg',
-  scope
+  scope,
+  info,
+  door = null
 }: {
   value: string
   label: string
@@ -255,11 +258,31 @@ export function HeroNumber({
   size?: 'lg' | 'xl'
   /** The scope it is read in: given, the figure rolls with the page's first reveal, once (T1908). */
   scope?: string
+  /** The statistic: its label then shows its card on hover (the abbreviation and the formula). */
+  info?: MetricInfo
+  /** Whose page it is: the label is then the statistic's doorway (T1910), as on the strip below. */
+  door?: DoorSubject | null
 }): React.JSX.Element {
+  const look = 'lg-display text-[13px] leading-none text-fg-2'
+  const name =
+    info && door ? (
+      <MetricDoor info={info} subject={door} className={look}>
+        {label}
+      </MetricDoor>
+    ) : info ? (
+      <span tabIndex={0} className={cn(look, 'cursor-default outline-none')}>
+        {label}
+      </span>
+    ) : (
+      <span className={look}>{label}</span>
+    )
   return (
-    <div className="flex flex-col items-start gap-[3px]" title={title || undefined}>
+    <div className="flex flex-col items-start gap-[3px]">
+      {/* The figure's own title (its percentile, sample) stays on the figure: on the label it would
+          open over the statistic's card. */}
       <span
         data-hero-figure={size}
+        title={title || undefined}
         className={cn(
           'lg-display leading-[0.9] tabular-nums',
           size === 'xl' ? 'text-[84px] max-[1199px]:text-[64px]' : 'text-[50px]'
@@ -267,7 +290,7 @@ export function HeroNumber({
       >
         {scope === undefined ? value : <RollingFigure value={value} />}
       </span>
-      <span className="lg-display text-[13px] leading-none text-fg-2">{label}</span>
+      {info ? <MetricHover info={info}>{name}</MetricHover> : name}
       {note}
     </div>
   )
