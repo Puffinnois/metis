@@ -624,6 +624,8 @@ function MetricRow({ row }: { row: CompareRow }): React.JSX.Element {
                 <PercentileBar
                   percentile={c.percentile}
                   neutral={row.info?.direction === 'neutral'}
+                  // Explore's Compare panel: a surface of its own (T1908).
+                  reveal="compare"
                 />
               </div>
             ) : (

@@ -33,8 +33,16 @@ import {
 } from '@/components/stats/PageHero'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, recordLine, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
-import { useLeague } from '@/lib/stats/league'
+import { seasonLabel, useLeague } from '@/lib/stats/league'
 import { linkRest } from '@/lib/linkRest'
+import { RollingFigure } from '@/components/stats/RollingFigure'
+import { FigureMark, MarkRow } from '@/components/stats/Mark'
+import { useTeamMarks } from '@/lib/stats/useMarks'
+
+/** The band's figures a league lead is marked on: the record and the margin (T1908). */
+const TEAM_MARKED = ['team_win_pct', 'team_point_diff']
+import { growDelay, useReveal } from '@/lib/motion'
+import { cn } from '@/lib/utils'
 import { StatSection } from '@/components/stats/StatLines'
 import { LineupsTab } from './StatsLineups'
 import { TeamOnOff } from './StatsOnCourt'
@@ -337,6 +345,11 @@ function Header({
   // Until the team's games arrive, the band shows no other team's record.
   const rec = games ? teamRecord(inScope) : null
   const line = recordLine(rec)
+  // The record's and the margin's league leads (T1908), read once the band's figures are in. The
+  // margin is per game, as the band writes it.
+  const marks = useTeamMarks(team, TEAM_MARKED, scope, 'perGame', data, !!line?.margin)
+  const format = (m: string) => (v: number) =>
+    fmtStat(v, data.byId.get(m) ?? { unit: 'number', decimals: 1 }, 'perGame')
   const { value: staff } = useCoaches(team, scope.season, data.version)
   const coaches = coachLines(staff)
   const i = teams.findIndex((t) => t.id === team)
@@ -381,7 +394,7 @@ function Header({
               className="lg-display text-[84px] leading-[0.88] tabular-nums max-[1199px]:text-[64px]"
             >
               {/* No games in scope: a dash, not "0-0", over the line that says so. */}
-              {rec && line?.margin ? rec.record : '—'}
+              <RollingFigure value={rec && line?.margin ? rec.record : '—'} />
             </span>
             {line && (
               <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
@@ -389,6 +402,27 @@ function Header({
                 {line.margin && <ToneChip tone={line.tone}>{line.margin}</ToneChip>}
               </span>
             )}
+            {/* The record's mark, else the margin's, on the row kept for it (T1908). It sits under
+                both, so it names its figure; leading both, it names both and proves both. */}
+            <MarkRow>
+              <FigureMark
+                marks={marks.team_win_pct.lead ? marks.team_win_pct : marks.team_point_diff}
+                format={format(marks.team_win_pct.lead ? 'team_win_pct' : 'team_point_diff')}
+                seasonName={seasonLabel}
+                about={
+                  marks.team_win_pct.lead && marks.team_point_diff.lead
+                    ? 'in win percentage and margin'
+                    : marks.team_win_pct.lead
+                      ? 'in win percentage'
+                      : 'in margin'
+                }
+                more={
+                  marks.team_win_pct.lead && marks.team_point_diff.lead?.second != null
+                    ? `In margin, second ${format('team_point_diff')(marks.team_point_diff.lead.second)}.`
+                    : undefined
+                }
+              />
+            </MarkRow>
           </div>
         }
       />
@@ -419,12 +453,19 @@ function Header({
 }
 
 function ShareBar({ bar, text }: { bar: number; text: string }): React.JSX.Element {
+  const { place, since, key } = useReveal('bars')
   return (
     <span className="flex items-center gap-2">
       <span className="h-1.5 flex-1 overflow-hidden rounded-[3px] bg-line-2">
         <span
-          className="block h-full rounded-[3px] bg-cobalt"
-          style={{ width: `${Math.max(2, Math.min(100, bar * 100))}%` }}
+          key={key}
+          className={cn('block h-full rounded-[3px] bg-cobalt', place !== null && 'm-grow')}
+          style={
+            {
+              width: `${Math.max(2, Math.min(100, bar * 100))}%`,
+              '--m-delay': place === null ? undefined : growDelay(place, since)
+            } as React.CSSProperties
+          }
         />
       </span>
       <span className="w-11 text-right font-semibold">{text}</span>

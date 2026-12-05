@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { useReveal } from '@/lib/motion'
 
 /*
  * The league's band (D58), shared by the home (T1905) and the league-wide screens (T1907): the
@@ -16,6 +17,7 @@ export function LeagueBand({
   /** The band's padding, which differs between the home and the other screens. */
   className?: string
 }): React.JSX.Element {
+  const sweep = useReveal('hero')
   return (
     <>
       <header
@@ -33,15 +35,21 @@ export function LeagueBand({
           className="pointer-events-none absolute inset-0"
           style={{ background: 'var(--lg-hero-gloss)' }}
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-[30%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.24)_50%,transparent_85%)]"
-          style={{
-            display: 'var(--lg-hero-sheen)',
-            opacity: 'var(--motion-travel)',
-            animation: 'lg-sheen var(--motion-chart) var(--motion-ease-out) 160ms 1 both'
-          }}
-        />
+        {/* The one sweep, as a page's hero has it: on a screen opened by the pointer (T1908). */}
+        {sweep.place !== null && (
+          <div
+            key={sweep.key}
+            aria-hidden="true"
+            data-hero-sweep=""
+            className="pointer-events-none absolute inset-y-0 left-0 w-[30%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.24)_50%,transparent_85%)]"
+            style={{
+              display: 'var(--lg-hero-sheen)',
+              opacity: 'var(--motion-travel)',
+              animation:
+                'lg-sheen var(--motion-chart) var(--motion-ease-out) var(--motion-base) 1 both'
+            }}
+          />
+        )}
         <div className="relative flex gap-6">
           {children}
           <CourtPaint />

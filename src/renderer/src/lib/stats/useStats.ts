@@ -500,9 +500,11 @@ export const useRatingHistory = (
 /** Every game a player has a line in, for their highs, streaks and threshold games (T1703.3). */
 export const usePlayerGames = (
   player: string,
-  version: string | null
+  version: string | null,
+  /** False: not yet (a page's marks wait for its own reads, T1908). */
+  ready = true
 ): ReadState<StatsPlayerGames> =>
-  useRead('playerGames', version, `${version}|${player}`, (league) =>
+  useRead('playerGames', version, ready ? `${version}|${player}` : null, (league) =>
     api.stats.playerGames(league, player)
   )
 

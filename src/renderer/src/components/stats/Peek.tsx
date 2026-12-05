@@ -897,7 +897,11 @@ function Bar({ line }: { line: StatLine | null }): React.JSX.Element {
         <span className="block h-2.5 rounded-[5px] bg-panel-2" />
       ) : line.percentile !== null ? (
         <span className="px-[13px]">
-          <GlanceBar percentile={line.percentile} neutral={line.info?.direction === 'neutral'} />
+          <GlanceBar
+            percentile={line.percentile}
+            neutral={line.info?.direction === 'neutral'}
+            reveal={null}
+          />
         </span>
       ) : belowSample(line) || line.value !== '—' ? (
         <span className="px-[13px]">

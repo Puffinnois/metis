@@ -96,6 +96,7 @@ import {
   splitQueries,
   splitTable,
   TAB_SECTIONS,
+  TILES,
   tileViews,
   type LineRow,
   type PlayerTab,
@@ -120,7 +121,14 @@ import {
   noCombine,
   type Fact
 } from '@/lib/stats/profile'
-import { rangeLabel, scopeLabel, seasonOf, typeLabel, type StatsScope } from '@/lib/stats/scope'
+import {
+  rangeLabel,
+  scopeKey,
+  scopeLabel,
+  seasonOf,
+  typeLabel,
+  type StatsScope
+} from '@/lib/stats/scope'
 import { currentLeague, seasonLabel, useLeague } from '@/lib/stats/league'
 import { linkRest } from '@/lib/linkRest'
 import { downloadOf, leagueHolds, useLeagueDownloads } from '@/lib/stats/downloads'
@@ -138,11 +146,15 @@ import {
   useOtherCareer,
   useOtherPlayers,
   usePlayerIndex,
+  usePlayerGames,
   useStatsQueries,
   useStatsQuery,
   type ReadState,
   type StatsData
 } from '@/lib/stats/useStats'
+import { usePlayerMarks, type FigureMarks } from '@/lib/stats/useMarks'
+import { careerHighGames, wholeCareer, type HighCount } from '@/lib/stats/marks'
+import { CAREER_HIGH, FigureMark, GameHighCell, MarkRow } from '@/components/stats/Mark'
 import { stripHint, type StripHint } from '@/lib/stats/careerStrip'
 import { useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
@@ -287,6 +299,8 @@ export function StatsPlayer({
   const ranked = overview.result ? rankedPool(overview.result, position) : null
   const pool = ranked ? poolSize(ranked, position) : 0
   const tiles = ranked ? tileViews(ranked, player, data.byId, mode, position, pool) : []
+  // The headline figures' marks (T1908), read once the page's own reads are in.
+  const marks = usePlayerMarks(player, TILES, scope, mode, data, !!overview.result)
   const glance = ranked
     ? sectionViews([OVERVIEW_SECTION], ranked, player, data.byId, mode, position, pool)[0]
     : null
@@ -446,6 +460,8 @@ export function StatsPlayer({
               onHint={showStrip}
               colours={colours}
               tiles={tiles}
+              marks={marks.figures}
+              mode={mode}
               tilesPending={played && !overview.result && !overview.error}
             />
             {played && (
@@ -878,6 +894,8 @@ function Header({
   onHint,
   colours,
   tiles,
+  marks,
+  mode,
   tilesPending = false
 }: {
   data: StatsData
@@ -892,6 +910,9 @@ function Header({
   colours: ReturnType<typeof pairOf>
   /** The headline numbers, with their percentiles among the position. */
   tiles: TileView[]
+  /** Each headline number's career high and league lead (T1908). */
+  marks?: Record<string, FigureMarks>
+  mode: BoardMode
   /** The numbers are being read: their place is kept, so the band does not change height. */
   tilesPending?: boolean
 }): React.JSX.Element {
@@ -980,17 +1001,38 @@ function Header({
             <div
               aria-busy={tilesPending}
               className={cn(
-                'grid grid-cols-[repeat(4,auto)] gap-x-[26px] max-[1279px]:grid-cols-[repeat(2,auto)] max-[1279px]:gap-y-3',
+                // Each column at least a mark's width, so a mark arriving never widens it (T1908).
+                'grid grid-cols-[repeat(4,minmax(124px,auto))] gap-x-[26px] max-[1279px]:grid-cols-[repeat(2,minmax(124px,auto))] max-[1279px]:gap-y-3',
                 tilesPending && tiles.length === 0 && 'invisible'
               )}
             >
               {(tiles.length > 0 ? tiles : PENDING_TILES).map((t) => (
                 <HeroNumber
                   key={t.metric}
+                  // A stand-in never rolls, nor claims the figures' reveal: the first real value does.
+                  scope={tiles.length > 0 ? scopeKey(scope) : undefined}
                   value={t.value}
                   label={t.label}
                   title={t.title}
-                  note={t.chip ? <ToneChip tone={t.tone}>{t.chip}</ToneChip> : undefined}
+                  note={
+                    <>
+                      {t.chip && <ToneChip tone={t.tone}>{t.chip}</ToneChip>}
+                      {/* The mark's row, kept from the first draw (T1908). */}
+                      <MarkRow>
+                        <FigureMark
+                          marks={marks?.[t.metric]}
+                          format={(v) =>
+                            fmtStat(
+                              v,
+                              data.byId.get(t.metric) ?? { unit: 'number', decimals: 1 },
+                              mode
+                            )
+                          }
+                          seasonName={seasonLabel}
+                        />
+                      </MarkRow>
+                    </>
+                  }
                 />
               ))}
             </div>
@@ -1241,7 +1283,20 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
   const { result, error } = useStatsQuery(lq, data.version, FRESH)
   const { result: total } = useStatsQuery(tq, data.version, FRESH)
   const { value: games } = useSeasonGames(scope.season, data.version)
-  const league = useLeague().id
+  const league = useLeague()
+  // Each game's career highs (T1908), from every game of theirs, read once the log is in.
+  const { value: career } = usePlayerGames(player, data.version, !!result)
+  const highs = useMemo(
+    () =>
+      career
+        ? careerHighGames(
+            career.games,
+            wholeCareer(career.games, career.start, league),
+            career.gaps
+          )
+        : null,
+    [career, league]
+  )
   if (!result) return <Loading error={error} />
   const rows = logRows(result, games, data.byId)
   const whole = total?.rows[0]
@@ -1276,7 +1331,7 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
               key: r.key,
               title: r.type ? `${r.type}: open this game` : 'Open this game',
               onOpen: () => onOpenGame(r.key),
-              link: { kind: 'game' as const, id: r.key, league },
+              link: { kind: 'game' as const, id: r.key, league: league.id },
               cells: [
                 <span key="d" className="text-fg-3">
                   {r.date}
@@ -1291,7 +1346,13 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
                   {r.team ?? ''}
                 </span>,
                 <ResultChip key="s" result={r.result} score={r.score} />,
-                ...r.cells.map((c, i) => <span key={i}>{c}</span>)
+                ...r.cells.map((c, i) => (
+                  <span key={i}>
+                    <GameHighCell high={highOf(highs?.get(r.key), LOG_COLUMNS[i])}>
+                      {c}
+                    </GameHighCell>
+                  </span>
+                ))
               ]
             })),
             ...(whole
@@ -1319,12 +1380,26 @@ function GameLog({ data, scope, player, onOpenGame }: TabProps): React.JSX.Eleme
       <Notes
         notes={[
           '· marks a game off the bench, or one whose starters the source does not list.',
+          ...(rows.some((r) => highs?.has(r.key))
+            ? [
+                `${CAREER_HIGH} marks a career high at the time: above every earlier game of the same season type.`
+              ]
+            : []),
           ...(off.length ? [`The games do not add up to the total on: ${off.join(', ')}.`] : []),
           ...result.notes
         ]}
       />
     </section>
   )
+}
+
+/** The career high a log column shows, if the game has one on its count (a pair: its made count). */
+function highOf(
+  highs: ReturnType<typeof careerHighGames> extends Map<string, infer H> ? H | undefined : never,
+  column: (typeof LOG_COLUMNS)[number]
+): NonNullable<typeof highs>[number] | undefined {
+  const count = (column.metric ?? column.pair?.[0]) as HighCount | undefined
+  return highs?.find((h) => h.count === count)
 }
 
 /**

@@ -19,7 +19,26 @@ import { resolveAppearance } from '@shared/appearance'
 import type { Favourite } from '@shared/favourites'
 import { leagueOf, type LeagueId } from '@shared/leagues'
 import { useLinkRest } from '@/lib/linkRest'
-import type { StatsGame } from '@shared/stats/types'
+import type { MetricInfo, StatsGame, StatsResult } from '@shared/stats/types'
+import { MarkChip } from '@/components/stats/Mark'
+import { fmtStat } from '@/lib/stats/format'
+import {
+  CARD_LEADS,
+  cardLead,
+  cardLeadsIn,
+  markName,
+  cardMark,
+  careerHighGames,
+  leadBoard,
+  leaderQuery,
+  leadWords,
+  wholeCareer
+} from '@/lib/stats/marks'
+import type { StatsScope } from '@/lib/stats/scope'
+import { usePlayerGames, useStatsQuery } from '@/lib/stats/useStats'
+
+/** No leads: the home's scope cannot carry one. */
+const NO_LEADERS: (StatsResult | null)[] = []
 
 /**
  * The favourites the row reads: more than fit in one row on the widest window, so a wider window shows
@@ -52,12 +71,18 @@ const typeTag = (g: StatsGame): string =>
 export function HomeFavourites({
   league,
   season,
+  leadsIn = false,
   version,
+  byId,
   onOpenPage
 }: {
   league: LeagueId
   season: number
+  /** Whether the home's scope can carry a lead: a whole season of the league's own type (T1908). */
+  leadsIn?: boolean
   version: string | null
+  /** The catalogue, for the cards' league leads (T1908); none, no leads. */
+  byId?: ReadonlyMap<string, MetricInfo>
   onOpenPage?: (to: NavLocation) => void
 }): React.JSX.Element | null {
   const { all, ready, isFavourite } = useFavourites()
@@ -111,6 +136,25 @@ export function HomeFavourites({
   useEffect(() => {
     if (section.status === 'ready' && read.length) performance.mark('home-favourites-ready')
   }, [section.status, read.length])
+  // The league's leaders on the headline figures, for the cards' marks (T1908): read once the
+  // cards' own reads are in, from the boards' own reads of the season's whole regular season (or
+  // every counted game, D45), and only where the home's scope is that (`leadsIn`).
+  const own = leagueOf(league)
+  const whole: StatsScope = {
+    season,
+    seasonType: own.defaultType === 'counted' ? 'counted' : 'regular',
+    range: { kind: 'season' }
+  }
+  const leadsOn =
+    leadsIn && section.status === 'ready' && read.some((f) => f.kind === 'player') && !!byId
+  const lq = CARD_LEADS.map((m) =>
+    leadsOn && byId ? leaderQuery(leadBoard('player', m, 'perGame', byId), whole, byId) : null
+  )
+  const l0 = useStatsQuery(lq[0], version, { keepLast: false })
+  const l1 = useStatsQuery(lq[1], version, { keepLast: false })
+  const l2 = useStatsQuery(lq[2], version, { keepLast: false })
+  const l3 = useStatsQuery(lq[3], version, { keepLast: false })
+  const leaders = [l0.result, l1.result, l2.result, l3.result]
   if (!ready) return null
   const name = leagueOf(league).name
   const open = (to: NavLocation): void => onOpenPage?.(to)
@@ -181,7 +225,16 @@ export function HomeFavourites({
             ) : f.kind === 'team' ? (
               <TeamCard key={`t:${f.id}`} fav={f} section={section} open={open} />
             ) : (
-              <PlayerCard key={`p:${f.id}`} fav={f} section={section} open={open} />
+              <PlayerCard
+                key={`p:${f.id}`}
+                fav={f}
+                section={section}
+                open={open}
+                version={version}
+                leaders={leadsOn ? leaders : NO_LEADERS}
+                leadSeason={season}
+                byId={byId}
+              />
             )
           )}
       </div>
@@ -200,7 +253,7 @@ function Placeholder(): React.JSX.Element {
     <div
       aria-hidden="true"
       data-home-fav-placeholder=""
-      className="flex h-[92px] items-center gap-3 rounded-[var(--lg-radius)] border border-line bg-panel px-4"
+      className="flex h-[110px] items-center gap-3 rounded-[var(--lg-radius)] border border-line bg-panel px-4"
     >
       <div className="size-11 flex-none animate-pulse rounded-full bg-panel-2" />
       <div className="flex flex-1 flex-col gap-2">
@@ -251,7 +304,7 @@ function Shell({
       aria-label={fav.name}
       data-home-fav={kind}
       style={vars as React.CSSProperties}
-      className="relative flex h-[92px] items-center gap-3 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel py-2.5 pr-3 pl-4"
+      className="relative flex h-[110px] items-center gap-3 overflow-hidden rounded-[var(--lg-radius)] border border-line bg-panel py-2.5 pr-3 pl-4"
     >
       {/* The team's colour, as a mark: fitted to 3:1 on the panel. */}
       <span
@@ -410,13 +463,49 @@ function TeamCard({
 function PlayerCard({
   fav,
   section,
-  open
+  open,
+  version,
+  leaders,
+  leadSeason,
+  byId
 }: {
   fav: Favourite
   section: SectionData
   open: (to: NavLocation) => void
+  version: string | null
+  leaders: (StatsResult | null)[]
+  /** The season the leads are read in: a lead shows only on a card whose game is of that season. */
+  leadSeason: number
+  byId?: ReadonlyMap<string, MetricInfo>
 }): React.JSX.Element {
   const c = playerCard(section.players.get(fav.id) ?? [], section.games, section.through)
+  // The card's one mark (T1908): a career high in the last game, else a league lead.
+  const lastGame = c.kind === 'played' ? c.game.id : null
+  const { value: career } = usePlayerGames(
+    fav.id,
+    version,
+    section.status === 'ready' && lastGame !== null
+  )
+  const own = leagueOf(section.league)
+  const high =
+    career && lastGame
+      ? (careerHighGames(
+          career.games,
+          wholeCareer(career.games, career.start, own),
+          career.gaps
+        ).get(lastGame)?.[0] ?? null)
+      : null
+  const lead =
+    byId && cardLeadsIn(leadSeason, c.kind === 'none' ? null : c.game.season)
+      ? cardLead(
+          leaders,
+          CARD_LEADS,
+          fav.id,
+          byId,
+          (m) => (v) => fmtStat(v, byId.get(m) ?? { unit: 'number', decimals: 1 }, 'perGame')
+        )
+      : null
+  const mark = cardMark(high, lead)
   const teamId = c.kind === 'none' ? null : c.team
   const vars = useTeamVars(section, teamId)
   const team = teamId ? section.season?.teams.find((t) => t.id === teamId) : undefined
@@ -473,17 +562,19 @@ function PlayerCard({
       ) : (
         <>
           {/* A line in the box score's figures; a state in words, whole in its title where cut. */}
-          <span
-            className={cn(
-              'truncate',
-              c.kind === 'played'
-                ? 'font-mono text-[12.5px] font-semibold'
-                : 'text-[12px] font-semibold text-fg-2'
-            )}
-            data-line=""
-            title={lineText}
-          >
-            {lineText}
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={cn(
+                'truncate',
+                c.kind === 'played'
+                  ? 'font-mono text-[12.5px] font-semibold'
+                  : 'text-[12px] font-semibold text-fg-2'
+              )}
+              data-line=""
+              title={lineText}
+            >
+              {lineText}
+            </span>
           </span>
           <span className="flex min-w-0">
             <GameLink
@@ -493,6 +584,35 @@ function PlayerCard({
               league={section.league}
             />
           </span>
+          {/* The mark on its own line, so it never cuts the game's figures (T1908). */}
+          {mark && (
+            <span className="flex h-[18px] min-w-0 items-center">
+              {mark && 'count' in mark && (
+                <MarkChip
+                  kind="career-high"
+                  proof={`Career high in this game: ${mark.value} ${byId?.get(mark.count)?.label.toLowerCase() ?? mark.count}, above every earlier game of the same season type (${mark.of}). Before: ${mark.before}, on ${fmtDate(mark.beforeDate)}.`}
+                  spoken={`${mark.value} in their last game, above every earlier game of the same season type (${mark.of}). Before: ${mark.before}, on ${fmtDate(mark.beforeDate)}.`}
+                >
+                  {/* Named, as a lead is: "Career high in points". */}
+                  Career high in {markName(byId?.get(mark.count), mark.count)}
+                </MarkChip>
+              )}
+              {mark && 'lead' in mark && (
+                <MarkChip
+                  kind="leads"
+                  proof={`${leadWords(own)} in ${byId?.get(mark.metric)?.label.toLowerCase() ?? mark.metric}.${mark.lead.second === null ? '' : ` Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`}`}
+                  spoken={
+                    mark.lead.second === null
+                      ? 'The only qualified figure.'
+                      : `Second: ${fmtStat(mark.lead.second, byId?.get(mark.metric) ?? { unit: 'number', decimals: 1 }, 'perGame')}.`
+                  }
+                >
+                  {/* Named, so it does not read as the last game's: "Leads the NBA in points". */}
+                  {leadWords(own)} in {markName(byId?.get(mark.metric), mark.metric)}
+                </MarkChip>
+              )}
+            </span>
+          )}
         </>
       )}
     </Shell>

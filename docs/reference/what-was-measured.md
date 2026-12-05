@@ -360,6 +360,102 @@ The card never covered its row and stayed inside the window in every case driven
 
 Subtle (one card): the name 15.77 and the line 7.86. Immersive (one card, Kevin Durant): 8.42 and 6.57.
 
+## Motion (Stage 19, T1908)
+
+Measured on 2026-12-04 and 2026-12-05 in the built app, on the T1902 copy of the four-league profile, at 1280 × 720, Vivid, league styles on. The load average was under 4 at the start of every run (16 cores). Each press is a real pointer press sent through the DevTools protocol.
+
+- **Acknowledged:** the longest Event Timing entry of the press (pointer, mouse or click).
+- **Slowest frame:** the largest gap between animation frames in the 2.5 s after it.
+- **Long frames:** the long-animation-frame entries over 50 ms.
+
+### Why the row is not carried by a view transition
+
+The first build carried the row into its page with the browser's view transition. Opening a player page from a Leaderboards card, three runs each:
+
+| Motion                | Acknowledged | Slowest frame | Long frames |
+| --------------------- | ------------ | ------------- | ----------- |
+| Off                   | 40–72        | 33–50         | 54–63       |
+| Full, view transition | 96–128       | 117–133       | 112–131     |
+| Back, Off             | 88–112       | 67–100        |             |
+| Back, view transition | 32–72        | 100–134       |             |
+
+Milliseconds. The transition's capture took 52 to 73 ms, and the update it wraps must render synchronously (63 to 91 ms). Together they made a frame of 117 to 133 ms, against this task's limit of 50 ms, and an acknowledgement of 96 to 128 ms, against T1909's. Back cost about 30 ms more on its slowest frame. A sort was the same either way (16 to 24 ms). So the view transition is not used, on Back either (the manager's ruling of 2026-12-04).
+
+### The carry by transform
+
+What is built instead:
+
+1. At the press, the pressed picture's rectangle is read once, while layout is clean.
+2. When the page's band mounts for that press, one read in its layout effect finds where its picture is.
+3. A copy of the picture travels there over 240 ms by transform. React renders the page as before, time-sliced.
+
+Three runs against Off on the same build, a Leaderboards card to its player page:
+
+| Motion | Acknowledged | Slowest frame | Long frames  |
+| ------ | ------------ | ------------- | ------------ |
+| Off    | 24, 24, 24   | 67, 50, 33    | 87, 68, 53   |
+| Full   | 24–40        | 67, 50, 33    | 87, 63, none |
+
+The same within a frame. A team card's slowest frame was 33 ms.
+
+### Each transition, at Full
+
+One run each on 2026-12-05. The carries were taken in the NBA and the WNBA, each in Dark and Grey. A player card's carry is a page opening as well, so Reduced and Off were taken on the same press.
+
+| Transition                                | Acknowledged | Slowest frame | Frames over 50 ms |
+| ----------------------------------------- | ------------ | ------------- | ----------------- |
+| A player card carried, NBA Dark           | 32           | 50            | 0                 |
+| A player card carried, NBA Grey           | 48           | 67            | 1                 |
+| A player card carried, WNBA Dark          | 40           | 67            | 1                 |
+| A player card carried, WNBA Grey          | 40           | 50            | 1                 |
+| A team card carried (four looks)          | 24–32        | 17–33         | 0                 |
+| The same page opened, Reduced             | 32           | 67            | 1                 |
+| The same page opened, Off                 | 24           | 67            | 1                 |
+| The star, adding (six runs)               | 16–32        | 17            | 0                 |
+| The star at Off (three runs)              | 16–24        | 17            | 0                 |
+| The tray rising, first build (six runs)   | 40–72        | 17–33         | 0                 |
+| The tray at Off (six runs)                | 32–80        | 17–50         | 0                 |
+| The tray rising by transform (20 presses) | 32–40        | 17–33         | 0                 |
+| The tray at Off (20 presses)              | 24–64        | 17–33         | 0                 |
+| The rail sorted by a key                  | 40           | 17            | 0                 |
+
+Milliseconds. No long animation frame over 50 ms was recorded in these runs.
+
+- **A player page's opening** has one frame of 67 ms at every level, Off included. That is the page's own render, not its motion. The plan's "no frame over 50 ms" is not met by that frame, and T1908 does not change it.
+- **The tray:** the first build faded and rose, and was acknowledged in a median of 64 ms at Full against 40 ms at Off over six runs each. The manager ruled the tray opaque from its first frame, rising 8 px by transform alone, kept only if within a frame of Off over 20 presses. Measured on 2026-12-05, the same press 20 times each: the median is 32 ms at Full and 32 ms at Off, so the rise is kept.
+
+### Keys animate nothing
+
+J and K through the rail, four runs at Full and at Off, with every `animationstart` and `transitionstart` on the page counted:
+
+- **The motion's own animations:** none started from a key.
+- **A loaded picture's fade-in** started 6 times at Full in the first build: the headshot crossfaded from the monogram after each J. A picture now fades only on a page opened by the pointer, and never when it was already loaded. Recorded again on 2026-12-05: J, J, J, K started no animation or transition.
+- **Faults found by this check, fixed:**
+  - K back to a player whose figure had rolled drew the same roll again.
+  - Choosing Full in Settings played the animations of the page under the dialog once. A change of level now settles what is on screen.
+- **After the review, recorded on 2026-12-05 at Full:** Explore's Trends tab chosen by Enter started no animation and drew no chart cover. (The Chart tab chosen by the pointer after it drew its cover only through a re-arming the next review removed; with each panel its own surface it does again, below.) A change of level to Reduced, then J, started nothing and left no motion class on the page. The star's pop class was gone 700 ms after the press. The tray, back from Compare with its pick, did not rise. Players opened from the nav by the pointer started each element's animation once (one visit, not two). A board scrolled 1,500 px after its opening started no picture fade.
+- **The chart cover's ground:** behind Trends' and Chart's charts the nearest painted box is the chart's own `bg-panel` under all 36 looks (Light, Grey, Dark × Subtle, Vivid, Immersive × league styles on and off), so the cover is `--panel`.
+- **A rolled figure copied:** the team page's record on its opening, "61-21", copies once during its roll and after it.
+- **After the second review, recorded on 2026-12-05 at Full, the profile's pages driven by the pointer:** a team page opened from the nav rolled its record and grew its bars (4 characters, 9 bars); the same with Tab pressed while it loaded started neither. A team page opened at Off, then the level set to Full and the season changed by the pointer, started no roll and no bar. Explore's Chart chosen by the pointer, Compare by Enter, then Chart and Compare by the pointer started nothing after the first. The Compare tray, emptied by Clear and brought back by the toast's Undo pressed by the pointer, did not rise; a pick by the pointer did. On a Leaderboards page opened cold, which draws no bars, its 40 pictures arrived within 240 ms and faded.
+- **After the third review, recorded on 2026-12-05 at Full:**
+  - A player page opened cold from a board by the pointer rolled all four headline figures in full (15 characters, the first starting 338 ms after the press, once the overview was in); opened again warm, the same (first at 241 ms); another player with Tab pressed while it loaded rolled none. Before the fix the invisible stand-ins drawn while the overview loads claimed the figures, and the real ones joined late or not at all.
+  - Explore opened on Compare, Trends by Enter, then Chart by the pointer: the scatter drew its cover (one `m-reveal`); Trends chosen by the pointer after it drew none, having been decided by the key.
+  - A carried page, then another player pressed in the rail about 250 ms later, while the copy travelled: 60 ms after the second press no copy was left and no picture hidden, and the new hero settled.
+  - In a development build (`electron-vite build --mode development`, React's StrictMode running each effect twice) the carried copy travelled and the hero's picture was shown at full opacity 1.5 s after the press.
+- **A sort by the keyboard:** the rail's sort select, moved by the arrow key, re-sorted the rail (Points to Rebounds) with no animation started. The full leaderboard's column heads take no keyboard focus, so a sort there is by the pointer only.
+
+### The marks against the data
+
+The marks were checked against SQL on the same profile with `scripts/stats-sql.mjs`:
+
+- **A career-high game, NBA:** Victor Wembanyama, 52 points on 2026-11-04, above 50 in his 188 earlier regular-season games. The game log marks it (with his 24 rebounds, above 23).
+- **A career-high game, WNBA:** Caitlin Clark, 45 points on 2026-07-17, above 35 in 73 earlier games.
+- **A past season's leader, NBA 2025-26:** Luka Dončić, 33.5 points a game, second 31.1. The points board's first row and his page's "Leads the NBA. Second: 31.1." agree.
+- **A past season's leader, WNBA 2025:** A'ja Wilson, 23.4, second 22.9. Board and page agree.
+- **Teams:** the Spurs' margin in 2026-27 leads the NBA (second 10.5), and the Lynx's 2025 record leads the WNBA (second 68.2%).
+- **After the marks' second review (2026-12-05):** the 2018 WNBA forfeit is no longer a gap, so A'ja Wilson, a 2018 Aces rookie, has no gaps in her 371 games and keeps her later game highs. The NBA's whole careers stay 2,355 of 3,094. In the colleges, with a first season of 2022-23 or later, Division I teams only and no roster row before it, 5,342 of 33,485 men's and 5,247 of 25,503 women's players hold a whole career (8,285 and 7,972 by the freshman class alone).
+- **What the marks' reads cost** (`readPlayerGames`: the lines, the draft, the career's start and the gaps, after one read of the columns), timed through the app's own call on the full NBA file, at a load average under 1: LeBron James's 1,952 games, 54 to 62 ms a read with the four reads one after another (46 to 58 ms run together); six favourites' reads at once, 88 to 98 ms (94 to 105 ms with each one's reads run together). Running them together gained nothing that counts, and one failing would close the connection under the others, so they run one after another. Neither is on the first paint: the marks arrive after the page's figures.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

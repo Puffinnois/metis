@@ -4,6 +4,7 @@ import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { StatsButton } from '@/components/stats/controls'
 import { linkRest } from '@/lib/linkRest'
+import { picksMade, trayRises } from '@/lib/motion'
 import type { CompareState } from '@/lib/stats/compare'
 import { isPicked, pickCount, refusalWords } from '@/lib/stats/tray'
 import { TRAY_PX, useTray, type Tray } from '@/lib/stats/useTray'
@@ -73,6 +74,27 @@ export function TrayBar({
   const what = state.entity === 'player' ? 'players' : 'teams'
   const bar = useRef<HTMLElement>(null)
   const focusProps = useFocusAfterRemoval(state, bar, shown)
+  // Brought in by a pointer pick while it is shown, the bar rises 8 px, opaque throughout (T1908); its
+  // height is taken at once. Not when it is shown again with picks in it (back from Compare, another
+  // screen), nor by a key. The rise ends by a timer, not `animationend`, which never comes where the
+  // level draws no animation; a tray not shown is not rising.
+  // An undo bringing picks back (by Ctrl+Z or the toast's button) makes no pick, so it does not rise.
+  const [seen, setSeen] = useState(() => ({ n, rising: false, picks: picksMade() }))
+  let rising = seen.rising
+  if (seen.n !== n) {
+    const picks = picksMade()
+    rising = shown && trayRises(seen.n, n, rising, picks !== seen.picks)
+    setSeen({ n, rising, picks })
+  } else if (rising && !shown) {
+    rising = false
+    setSeen({ ...seen, rising })
+  }
+  useEffect(() => {
+    if (!rising) return
+    // The rise (base, 160 ms) and a frame's margin.
+    const t = setTimeout(() => setSeen((was) => ({ ...was, rising: false })), RISE_MS)
+    return () => clearTimeout(t)
+  }, [rising])
   return (
     <>
       {/* Polite, without the status role the undo toast's region has: one line said per pick. Two
@@ -90,7 +112,10 @@ export function TrayBar({
           ref={bar}
           {...focusProps}
           style={{ height: TRAY_PX }}
-          className="flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4"
+          className={cn(
+            'flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4',
+            rising && 'm-rise'
+          )}
         >
           <span className="text-[11.5px] font-semibold tracking-[0.04em] text-fg-2 uppercase">
             Compare
@@ -375,3 +400,5 @@ export function CompareToggle({
     </StatsButton>
   )
 }
+
+const RISE_MS = 200

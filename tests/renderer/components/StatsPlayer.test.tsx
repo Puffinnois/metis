@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { setLeague } from '@/lib/stats/league'
+import { forgetMotion, setLastInput } from '@/lib/motion'
 import { INTENSITIES, teamTheme } from '@/lib/teamTheme'
 import { StatsApp } from '@/screens/stats/StatsApp'
 import { LEAGUES } from '@shared/leagues'
@@ -31,6 +32,9 @@ vi.mock('@/lib/api', () => ({
       catalogue: vi.fn(),
       seasons: vi.fn(),
       query: vi.fn(),
+      playerGames: vi.fn(() =>
+        Promise.resolve({ playerId: '', games: [], draftYear: null, reason: null })
+      ),
       views: vi.fn(),
       player: vi.fn(),
       games: vi.fn(),
@@ -382,6 +386,33 @@ describe('the player dashboard', () => {
           q.metrics.includes('usg_pct')
       )
     expect(reads).toHaveLength(1)
+  })
+
+  it('rolls the first real headline figure, never the stand-ins drawn while the Overview is read', async () => {
+    forgetMotion()
+    setLastInput('pointer')
+    document.documentElement.dataset.motion = 'full'
+    // The Overview's read (the position's pool) held until released.
+    let release = (): void => {}
+    vi.mocked(api.stats.query).mockImplementation((_league, q) => {
+      const pool = q.entity === 'player' && !q.groupBy && !q.scope.players
+      if (!pool || !q.metrics.includes('usg_pct')) return Promise.resolve(answer(q))
+      return new Promise((resolve) => {
+        release = () => resolve(answer(q))
+      })
+    })
+    try {
+      await openDashboard()
+      // The stand-ins keep the band's place; none rolls, and none claims the figures' reveal.
+      await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeTruthy())
+      expect(document.querySelector('[aria-busy="true"]')?.textContent).toContain('00.0')
+      expect(document.querySelectorAll('.m-roll')).toHaveLength(0)
+      // So the first real figure is the first claim, and rolls.
+      release()
+      await waitFor(() => expect(document.querySelectorAll('.m-roll').length).toBeGreaterThan(0))
+    } finally {
+      delete document.documentElement.dataset.motion
+    }
   })
 
   it('opens on the league’s leader, with the rail, the header and every tab', async () => {

@@ -1163,3 +1163,200 @@ html[data-dev-capture] [data-dev-overlay] {
     radial-gradient(120% 140% at 50% 0%, rgb(255 255 255 / 0.14), transparent 60%),
     var(--team-hero-bg);
 }
+
+/*
+ * T1908: motion on the tokens (D58; the canvas's motion sheet is the specification). Only transform
+ * (and its `scale` and `translate` properties) and opacity animate, nothing loops, and each motion
+ * says what Reduced and Off draw. Which element moves, and whether it may (once per page opened, never
+ * on a key), is `lib/motion.ts`'s; these rules only draw it.
+ */
+
+/* The press: pointer down on a button, tab, chip or sort head scales it, in the frame it happens
+   (`data-pressing`, set by lib/motion.ts on the pointer only; `data-unpressing` eases it back). A row takes the pressed colour: scaled,
+   a row as wide as the board would move its ends by a finger's width. Reduced and Off: the colour. */
+@keyframes m-press {
+  to {
+    scale: var(--press-scale);
+  }
+}
+@keyframes m-unpress {
+  from {
+    scale: var(--press-scale);
+  }
+}
+/* Keyframes rather than a transition, so a control's own transition (its hover colour) is untouched. */
+[data-pressing]:not([role='row'], tr) {
+  animation: m-press var(--motion-fast) var(--motion-ease-out) forwards;
+}
+[data-unpressing]:not([role='row'], tr) {
+  animation: m-unpress var(--motion-base) var(--motion-ease-out);
+}
+:root:is([data-motion='reduced'], [data-motion='off']) [data-pressing]:not([role='row'], tr) {
+  opacity: 0.86;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) [data-pressing]:not([role='row'], tr) {
+    opacity: 0.86;
+  }
+}
+[data-pressing]:is([role='row'], tr) {
+  background-color: var(--sel);
+}
+
+@keyframes m-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes m-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes m-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes m-reveal {
+  to {
+    transform: translateX(101%);
+  }
+}
+@keyframes m-roll {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+}
+@keyframes m-pop {
+  50% {
+    transform: scale(1.25);
+  }
+}
+@keyframes m-rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+
+/* Bars grow once, 40 ms apart (`--m-delay`). Reduced: a fade, fast. Off: drawn at full width. */
+.m-grow {
+  transform-origin: left center;
+  animation: m-grow var(--motion-slow) var(--motion-ease-out) var(--m-delay, 0ms) both;
+}
+/* The chart draws once: a cover of the chart's own ground slides off it, left to right. Both charts
+   (Trends, Chart) sit in a bg-panel box under every theme, intensity and league style, so the cover
+   is the panel. Reduced: the cover fades, base. Off: drawn whole (no cover). */
+.m-reveal {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: var(--panel);
+  animation: m-reveal var(--motion-chart) var(--motion-ease-out) var(--m-delay, 0ms) both;
+}
+/* Rolling figures: each character rises into place, 30 ms apart. Reduced: the figure fades in, fast.
+   Off: the figure at once. */
+.m-roll {
+  display: inline-block;
+  animation: m-roll var(--motion-moderate) var(--motion-ease-out) var(--m-delay, 0ms) both;
+}
+/* The star's pop. Reduced and Off: the colour only. */
+.m-pop {
+  animation: m-pop var(--motion-base) var(--motion-ease-out) both;
+}
+/* The tray, brought in by a pointer pick: opaque from its first frame, so its note reads at once, it
+   rises 8 px; its 52 px are taken at once. Reduced and Off: there at once. */
+.m-rise {
+  animation: m-rise var(--motion-base) var(--motion-ease-out) both;
+}
+
+/* Shown before the motion level was changed: settled, not played again (`settleShown`). */
+.m-settled {
+  animation: none !important;
+}
+.m-reveal.m-settled {
+  display: none;
+}
+
+:root[data-motion='reduced'] :is(.m-grow, .m-roll) {
+  animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
+}
+:root[data-motion='reduced'] .m-reveal {
+  animation: m-out var(--motion-base) var(--motion-ease-out) both;
+}
+:root[data-motion='reduced'] :is(.m-pop, .m-rise) {
+  animation: none;
+}
+:root[data-motion='off'] :is(.m-grow, .m-roll, .m-pop, .m-rise) {
+  animation: none;
+}
+:root[data-motion='off'] .m-reveal {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) :is(.m-grow, .m-roll) {
+    animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
+  }
+  :root:not([data-motion]) .m-reveal {
+    animation: m-out var(--motion-base) var(--motion-ease-out) both;
+  }
+  :root:not([data-motion]) :is(.m-pop, .m-rise) {
+    animation: none;
+  }
+}
+
+/* A row carried into its page (lib/carry.ts, lib/motion.ts): a copy of the pressed picture travels
+   above the page by transform to the hero picture's place (--m-to, set for the one run) and gives
+   way there to the hero's own picture once it is drawn, the two crossfading fast; with nothing to travel from, the picture settles in
+   place with the name. Reduced: the settle is a crossfade, base, and nothing travels. Off: the page
+   at once. */
+@keyframes m-ghost {
+  to {
+    transform: var(--m-to);
+  }
+}
+@keyframes m-ghost-out {
+  from {
+    transform: var(--m-to);
+  }
+  to {
+    transform: var(--m-to);
+    opacity: 0;
+  }
+}
+@keyframes m-settle {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+.m-ghost {
+  z-index: 60;
+  pointer-events: none;
+  transform-origin: 0 0;
+  animation: m-ghost var(--motion-moderate) var(--motion-ease-out) both;
+}
+.m-ghost.m-ghost-out {
+  animation: m-ghost-out var(--motion-fast) var(--motion-ease-out) both;
+}
+.m-under {
+  opacity: 0;
+}
+.m-arrive {
+  animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
+}
+.m-settle {
+  animation: m-settle var(--motion-moderate) var(--motion-ease-out) both;
+}
+:root[data-motion='reduced'] .m-settle {
+  animation: m-fade var(--motion-base) var(--motion-ease-out) both;
+}
+:root[data-motion='off'] .m-settle {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) .m-settle {
+    animation: m-fade var(--motion-base) var(--motion-ease-out) both;
+  }
+}

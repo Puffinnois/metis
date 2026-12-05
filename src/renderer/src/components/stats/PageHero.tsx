@@ -12,7 +12,9 @@ import { linkRest } from '@/lib/linkRest'
 import { useLeague } from '@/lib/stats/league'
 import type { LeagueId } from '@shared/leagues'
 import { pictureAddress, pictureSizeFor } from '@shared/pictures'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { heroArrival, takeCarried, useReveal, useVisit, type Carried } from '@/lib/motion'
+import { RollingFigure } from '@/components/stats/RollingFigure'
 
 /**
  * A team's or a player's page in the team's colours (D56): the root that carries the team's tokens,
@@ -102,6 +104,9 @@ export function PageHero({
   /** A portrait stands on the band's foot; a logo is centred. */
   align?: 'center' | 'end'
 }): React.JSX.Element {
+  // One sweep of light when the page is opened by the pointer (or at launch); none on a key, a return
+  // or a tab change, which keeps the hero mounted (T1908).
+  const sweep = useReveal('hero')
   // The faint code or number stays out from under the text: where the window puts them together it
   // is not drawn (kept in the layout, so the check goes on as the band changes).
   const band = useRef<HTMLElement | null>(null)
@@ -114,6 +119,20 @@ export function PageHero({
     for (const child of el.querySelectorAll(':scope > .relative > *')) watch.observe(child)
     return () => watch.disconnect()
   }, [ghost, title])
+  // The hero's arrival, once a visit, when the band is first laid out in it: the pressed row's picture
+  // travels here, or the picture settles in place (T1908, lib/motion.ts).
+  const visit = useVisit()
+  const live = sweep.place !== null
+  // The carry is taken once a visit and kept, so the effect run twice (StrictMode) comes out as once:
+  // its cleanup ends the arrival completely (the travelling copy removed, the picture shown, every
+  // class, listener and timer gone) and the second run starts it again with the same carry. The
+  // cleanup also runs when the next visit's arrival starts and when the hero goes.
+  const carry = useRef<{ visit: number; c: Carried | null }>({ visit: 0, c: null })
+  useLayoutEffect(() => {
+    if (carry.current.visit !== visit.id) carry.current = { visit: visit.id, c: takeCarried() }
+    if (!band.current) return
+    return heroArrival(band.current, live, carry.current.c)
+  }, [visit.id, live])
   return (
     <header
       ref={band}
@@ -134,15 +153,20 @@ export function PageHero({
         </div>
       )}
       <div aria-hidden="true" className="page-hero-light" />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 w-[26%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.22)_50%,transparent_85%)]"
-        style={{
-          display: 'var(--lg-hero-sheen)',
-          opacity: 'var(--motion-travel)',
-          animation: 'lg-sheen var(--motion-chart) var(--motion-ease-out) 160ms 1 both'
-        }}
-      />
+      {sweep.place !== null && (
+        <div
+          key={sweep.key}
+          aria-hidden="true"
+          data-hero-sweep=""
+          className="pointer-events-none absolute inset-y-0 left-0 w-[26%] bg-[linear-gradient(105deg,transparent_15%,rgb(255_255_255/0.22)_50%,transparent_85%)]"
+          style={{
+            display: 'var(--lg-hero-sheen)',
+            opacity: 'var(--motion-travel)',
+            animation:
+              'lg-sheen var(--motion-chart) var(--motion-ease-out) var(--motion-base) 1 both'
+          }}
+        />
+      )}
       <div
         className={cn(
           'relative flex flex-wrap gap-[26px]',
@@ -164,7 +188,9 @@ export function PageHero({
           )}
           <div className="flex min-w-0 items-center gap-3">
             <h1
+              key={sweep.key}
               className={cn(
+                sweep.place !== null && 'm-settle',
                 'lg-display m-0 min-w-0 text-[56px] leading-[0.95] max-[1199px]:text-[44px]',
                 // A long name steps down a size where the window is narrower than the boards'.
                 title.length > 18 && 'max-[1439px]:text-[44px]'
@@ -217,13 +243,16 @@ export function HeroNumber({
   label,
   note,
   title,
-  size = 'lg'
+  size = 'lg',
+  scope
 }: {
   value: string
   label: string
   note?: React.ReactNode
   title?: string
   size?: 'lg' | 'xl'
+  /** The scope it is read in: given, the figure rolls with the page's first reveal, once (T1908). */
+  scope?: string
 }): React.JSX.Element {
   return (
     <div className="flex flex-col items-start gap-[3px]" title={title || undefined}>
@@ -234,7 +263,7 @@ export function HeroNumber({
           size === 'xl' ? 'text-[84px] max-[1199px]:text-[64px]' : 'text-[50px]'
         )}
       >
-        {value}
+        {scope === undefined ? value : <RollingFigure value={value} />}
       </span>
       <span className="lg-display text-[13px] leading-none text-fg-2">{label}</span>
       {note}
