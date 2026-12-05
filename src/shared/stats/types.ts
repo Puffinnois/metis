@@ -752,8 +752,11 @@ export interface StatsPlayerGames {
   draftYear: number | null
   /** Where the data says their career in the league began, for the marks (T1908). */
   start: StatsCareerStart
-  /** Their teams' played games with no box-score line for that team, oldest first (T1908). */
-  gaps: StatsGameGap[]
+  /**
+   * Their teams' played games with no box-score line for that team, oldest first (T1908); null where
+   * the file cannot say, so no game is marked.
+   */
+  gaps: StatsGameGap[] | null
   /** Why there is none, where the file cannot say: "Built at this league's next refresh." */
   reason: string | null
 }
@@ -773,6 +776,8 @@ export interface StatsCareerStart {
   class: string | null
   /** Whether every team they played for that season was Division I (the colleges); null elsewhere. */
   divisionI: boolean | null
+  /** Whether a roster lists them in a season before that one: games before the data's may hide there. */
+  rosteredBefore: boolean | null
 }
 
 /** A game of a player's team with no line for that team: the player may have played in it. */

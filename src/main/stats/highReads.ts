@@ -49,14 +49,17 @@ const NO_START: StatsCareerStart = {
   firstSeason: null,
   experience: null,
   class: null,
-  divisionI: null
+  divisionI: null,
+  rosteredBefore: null
 }
 
 /**
  * What the data publishes about where a player's career in the league began, for the marks (T1908):
  * their first season with a counted game, the roster's experience and the college class in it, and
- * whether every team they played for that season was Division I (the colleges' `team.division_i`).
- * Each null where the file has no such column or row. The draft year is read apart (`readDraftYear`).
+ * whether every team they played for that season was Division I (the colleges' `team.division_i`; a
+ * team with no row, or no team, counts as not), and whether a roster lists them in an earlier season
+ * (on a roster, injured, before their first game here). Each null where the file has no such column
+ * or row. The draft year is read apart (`readDraftYear`).
  */
 async function readCareerStart(
   db: StatsDb,
@@ -72,6 +75,7 @@ async function readCareerStart(
     experience: number | null
     class: string | null
     division_i: boolean | null
+    rostered: boolean | null
   }>(
     `WITH f AS (SELECT min(season) AS season FROM player_game
                 WHERE player_id = TRY_CAST(? AS BIGINT) AND game_type NOT IN ('all-star', 'preseason'))
@@ -79,20 +83,27 @@ async function readCareerStart(
             ${seasonal('class', 'VARCHAR')} AS class,
             ${
               teams
-                ? `(SELECT bool_and(t.division_i) FROM player_game p
-                    JOIN team t ON t.team_id = p.team_id AND t.season = p.season
+                ? `(SELECT bool_and(coalesce(t.division_i, false)) FROM player_game p
+                    LEFT JOIN team t ON t.team_id = p.team_id AND t.season = p.season
                     WHERE p.player_id = TRY_CAST(? AS BIGINT) AND p.season = f.season)`
                 : 'NULL::BOOLEAN'
-            } AS division_i
+            } AS division_i,
+            ${
+              attrs
+                ? `EXISTS (SELECT 1 FROM player_season_attributes b
+                    WHERE b.player_id = TRY_CAST(? AS BIGINT) AND b.season < f.season)`
+                : 'NULL::BOOLEAN'
+            } AS rostered
      FROM f ${attrs ? 'LEFT JOIN player_season_attributes s ON s.player_id = TRY_CAST(? AS BIGINT) AND s.season = f.season' : ''}
      LIMIT 1`,
-    [player, ...(teams ? [player] : []), ...(attrs ? [player] : [])]
+    [player, ...(teams ? [player] : []), ...(attrs ? [player, player] : [])]
   )
   return {
     firstSeason: row?.season == null ? null : Number(row.season),
     experience: row?.experience ?? null,
     class: row?.class ?? null,
-    divisionI: row?.division_i ?? null
+    divisionI: row?.division_i ?? null,
+    rosteredBefore: row?.rostered ?? null
   }
 }
 
@@ -101,10 +112,15 @@ async function readCareerStart(
  * has no box-score line (the data's gaps, `docs/reference/nba-data-sources.md`): the player may have
  * played, so no game after one can be called above every earlier game. A forfeit (`forfeit_winner_id`:
  * the WNBA's 2018 game, the colleges') is no game a player could appear in, so it is none. A file
- * without `game` has none.
+ * whose `game` cannot say (no table, or a column missing) gives null: the gaps are unknown, and
+ * nothing is marked.
  */
-async function readGaps(db: StatsDb, cols: Columns, player: string): Promise<StatsGameGap[]> {
-  if (!has(cols, 'game', 'played', 'home_team_id', 'away_team_id', 'game_date')) return []
+async function readGaps(
+  db: StatsDb,
+  cols: Columns,
+  player: string
+): Promise<StatsGameGap[] | null> {
+  if (!has(cols, 'game', 'played', 'home_team_id', 'away_team_id', 'game_date')) return null
   const forfeit = has(cols, 'game', 'forfeit_winner_id') ? 'AND g.forfeit_winner_id IS NULL' : ''
   const rows = await db.all<{ date: string; season: number; game_type: string }>(
     `WITH stints AS (SELECT DISTINCT team_id, season FROM player_game WHERE player_id = TRY_CAST(? AS BIGINT))
@@ -137,13 +153,12 @@ export async function readPlayerGames(db: StatsDb, player: string): Promise<Stat
       games: [],
       draftYear: null,
       start: NO_START,
-      gaps: [],
+      gaps: null,
       reason: BUILT_AT_NEXT_REFRESH
     }
   }
   const counts = GAME_COUNTS.map((c) => (held.has(c) ? `p.${c}::INTEGER` : 'NULL::INTEGER'))
-  // Read together: none waits on another.
-  const rowsRead = db.all<{
+  const rows = await db.all<{
     game_id: string
     date: string
     season: number
@@ -166,12 +181,10 @@ export async function readPlayerGames(db: StatsDb, player: string): Promise<Stat
      ORDER BY p.game_date, p.game_id`,
     [player]
   )
-  const [rows, draftYear, start, gaps] = await Promise.all([
-    rowsRead,
-    readDraftYear(db, cols, player),
-    readCareerStart(db, cols, player),
-    readGaps(db, cols, player)
-  ])
+  // In turn, on the one connection: one read failing closes it, which must not cut another short.
+  const draftYear = await readDraftYear(db, cols, player)
+  const start = await readCareerStart(db, cols, player)
+  const gaps = await readGaps(db, cols, player)
   const games: StatsPlayerGame[] = rows.map((r) => ({
     gameId: r.game_id,
     date: r.date,

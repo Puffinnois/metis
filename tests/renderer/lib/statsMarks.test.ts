@@ -43,6 +43,7 @@ const START = (over: Partial<StatsCareerStart> = {}): StatsCareerStart => ({
   experience: null,
   class: null,
   divisionI: null,
+  rosteredBefore: null,
   ...over
 })
 
@@ -84,6 +85,10 @@ describe('a career high, a game', () => {
 
   it('is not marked on a tie', () => {
     expect(careerHighGames(career(game(21, { pts: 10 })), true).size).toBe(0)
+  })
+
+  it('is not marked where the gaps are unknown (a file that cannot say)', () => {
+    expect(careerHighGames(career(game(21, { pts: 31 })), true, null).size).toBe(0)
   })
 
   it('is not marked within the first 20 career games', () => {
@@ -193,7 +198,7 @@ describe('whether the data holds the whole career', () => {
   })
 
   it('in the colleges, only a Division I freshman whose first season here is 2022-23 or later', () => {
-    const fr = { class: 'Fr.', divisionI: true, firstSeason: 2024 }
+    const fr = { class: 'Fr.', divisionI: true, firstSeason: 2024, rosteredBefore: false }
     expect(wholeCareer(games(2024), START(fr), NCAAM)).toBe(true)
     expect(wholeCareer(games(2023), START({ ...fr, firstSeason: 2023 }), NCAAM)).toBe(true)
     // 2020-21 did not count against eligibility: a freshman of 2021-22 may have played before it.
@@ -201,6 +206,9 @@ describe('whether the data holds the whole career', () => {
     // A freshman of a team outside Division I, seen against Division I sides, then transferring in.
     expect(wholeCareer(games(2024), START({ ...fr, divisionI: false }), NCAAM)).toBe(false)
     expect(wholeCareer(games(2024), START({ ...fr, divisionI: null }), NCAAM)).toBe(false)
+    // On a roster before their first game here (injured, after Division I games before the data).
+    expect(wholeCareer(games(2024), START({ ...fr, rosteredBefore: true }), NCAAM)).toBe(false)
+    expect(wholeCareer(games(2024), START({ ...fr, rosteredBefore: null }), NCAAM)).toBe(false)
     // A transfer arriving as a junior, or no class published.
     expect(wholeCareer(games(2024), START({ ...fr, class: 'Jr.' }), NCAAM)).toBe(false)
     expect(wholeCareer(games(2024), START({ ...fr, class: null }), NCAAM)).toBe(false)

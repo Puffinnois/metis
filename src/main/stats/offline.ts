@@ -111,9 +111,10 @@ export function offlineStats(league: League, reason: string | null = league.noDa
           firstSeason: null,
           experience: null,
           class: null,
-          divisionI: null
+          divisionI: null,
+          rosteredBefore: null
         },
-        gaps: [],
+        gaps: null,
         reason: reason ?? STATS_ARE_OFF
       }),
     gameListings: () => Promise.resolve([]),

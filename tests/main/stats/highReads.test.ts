@@ -88,8 +88,15 @@ describe('a player’s game lines', () => {
       playerId: '7',
       games: [],
       draftYear: null,
-      start: { draftYear: null, firstSeason: null, experience: null, class: null, divisionI: null },
-      gaps: [],
+      start: {
+        draftYear: null,
+        firstSeason: null,
+        experience: null,
+        class: null,
+        divisionI: null,
+        rosteredBefore: null
+      },
+      gaps: null,
       reason: null
     })
     expect((await readPlayerGames(db, 'x')).games).toEqual([])
@@ -100,8 +107,15 @@ describe('a player’s game lines', () => {
       playerId: '1',
       games: [],
       draftYear: null,
-      start: { draftYear: null, firstSeason: null, experience: null, class: null, divisionI: null },
-      gaps: [],
+      start: {
+        draftYear: null,
+        firstSeason: null,
+        experience: null,
+        class: null,
+        divisionI: null,
+        rosteredBefore: null
+      },
+      gaps: null,
       reason: BUILT_AT_NEXT_REFRESH
     })
   })
@@ -122,7 +136,8 @@ describe('a player’s game lines', () => {
       firstSeason: 2025,
       experience: 0,
       class: 'Fr.',
-      divisionI: null
+      divisionI: null,
+      rosteredBefore: false
     })
     // A null experience reads as none.
     expect((await readPlayerGames(db, '2')).start).toEqual({
@@ -130,7 +145,8 @@ describe('a player’s game lines', () => {
       firstSeason: 2025,
       experience: null,
       class: null,
-      divisionI: null
+      divisionI: null,
+      rosteredBefore: false
     })
     // A file without the class column reads it as none.
     await db.exec('ALTER TABLE player_season_attributes DROP COLUMN class')
@@ -148,7 +164,8 @@ describe('a player’s game lines', () => {
       firstSeason: 2025,
       experience: null,
       class: null,
-      divisionI: null
+      divisionI: null,
+      rosteredBefore: false
     })
   })
 
@@ -160,6 +177,30 @@ describe('a player’s game lines', () => {
     // Their 2025 team outside Division I: a later Division I season does not change it.
     await db.exec('UPDATE team SET division_i = false WHERE team_id = 10 AND season = 2025')
     expect((await readPlayerGames(db, '1')).start.divisionI).toBe(false)
+  })
+
+  it('reads a season split with a side the teams do not list, or no team, as not Division I', async () => {
+    await build()
+    await db.exec('ALTER TABLE team ADD COLUMN division_i BOOLEAN')
+    await db.exec('UPDATE team SET division_i = true')
+    await db.exec(
+      `INSERT INTO player_game VALUES (1, 'z', 77, 2025, 'regular', DATE '2024-11-08', 99, true, 1, 0, ${line()})`
+    )
+    expect((await readPlayerGames(db, '1')).start.divisionI).toBe(false)
+    await db.exec("UPDATE player_game SET team_id = NULL WHERE game_id = 'z'")
+    expect((await readPlayerGames(db, '1')).start.divisionI).toBe(false)
+  })
+
+  it('says whether a roster lists them in a season before their first game here', async () => {
+    await build()
+    await db.exec(
+      'CREATE TABLE player_season_attributes (player_id BIGINT, season INTEGER, experience INTEGER, class VARCHAR)'
+    )
+    await db.exec("INSERT INTO player_season_attributes VALUES (1, 2025, NULL, 'Fr.')")
+    expect((await readPlayerGames(db, '1')).start.rosteredBefore).toBe(false)
+    // On a roster in 2024, injured, with no game: games before the data may hide there.
+    await db.exec("INSERT INTO player_season_attributes VALUES (1, 2024, NULL, 'Fr.')")
+    expect((await readPlayerGames(db, '1')).start.rosteredBefore).toBe(true)
   })
 
   it('gives the played games of their teams with no line for that team, in the seasons they played there', async () => {
@@ -175,6 +216,14 @@ describe('a player’s game lines', () => {
     expect((await readPlayerGames(db, '1')).gaps).toEqual([
       { date: '2025-12-01', season: 2026, gameType: 'regular' }
     ])
+  })
+
+  it('says the gaps are unknown where the file cannot say: no game table, or a column missing', async () => {
+    await build()
+    expect((await readPlayerGames(db, '1')).gaps).toBeNull()
+    await db.exec(`CREATE TABLE game (game_id VARCHAR, season INTEGER, game_type VARCHAR, game_date DATE,
+      home_team_id BIGINT, away_team_id BIGINT)`)
+    expect((await readPlayerGames(db, '1')).gaps).toBeNull()
   })
 
   it('does not count a forfeit as a gap: no player could appear in it', async () => {

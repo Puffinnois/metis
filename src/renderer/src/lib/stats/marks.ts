@@ -59,7 +59,7 @@ const FRESHMAN = 'Fr.'
  * (the manager's rulings of 2026-12-05). A missing mark is fine; a false one is a fault, so a career
  * is whole only where something published proves its start:
  * - a league with no seasons before the data's first (the WNBA, which began in 1997): always;
- * - the colleges: a freshman, for Division I teams only, in a first season in the data after the
+ * - the colleges: a freshman, for Division I teams only, on no roster before, in a first season in the data after the
  *   data's first (2022-23 or later). 2020-21 did not count against eligibility, so a "Fr." of 2021-22
  *   may have played the season before the data; a transfer from a junior college, Division II or
  *   abroad, a freshman of a team outside Division I seen only against Division I sides, or a class
@@ -78,9 +78,12 @@ export function wholeCareer(
   if (games.length === 0) return false
   if (!league.playedBefore) return true
   if (league.divisionIOnly)
+    // A roster row before the first game (injured in 2021-22 after Division I games in 2020-21) may
+    // hide games before the data: refused.
     return (
       start.class === FRESHMAN &&
       start.divisionI === true &&
+      start.rosteredBefore === false &&
       start.firstSeason !== null &&
       start.firstSeason > league.firstSeason
     )
@@ -109,16 +112,17 @@ const byDate = <T extends { date: string }>(a: T, b: T): number =>
  * type (regular against regular, playoffs against playoffs; no other type is marked), not within their
  * first `FIRST_GAMES` career games, and only where the data holds their whole career (`whole`). A tie
  * is not a high, and neither is a count where an earlier game of the type lacks it, or after a game of
- * their team's of the type with no box score (`gaps`): nobody can say it was not higher. The games are
- * put in order here (date, then id), whatever order they are handed in.
+ * their team's of the type with no box score (`gaps`): nobody can say it was not higher. Gaps unknown
+ * (null) mark nothing. The games are put in order here (date, then id), whatever order they are handed
+ * in.
  */
 export function careerHighGames(
   games: readonly StatsPlayerGame[],
   whole: boolean,
-  gaps: readonly StatsGameGap[] = []
+  gaps: readonly StatsGameGap[] | null = []
 ): Map<string, GameHigh[]> {
   const out = new Map<string, GameHigh[]>()
-  if (!whole) return out
+  if (!whole || gaps === null) return out
   const ordered = [...games].sort(
     (a, b) => byDate(a, b) || (a.gameId < b.gameId ? -1 : a.gameId > b.gameId ? 1 : 0)
   )
@@ -380,7 +384,7 @@ export function meetsWholeSeason(
 /**
  * The games a whole season of the running season's own length gives a team (`seasonGamesIn`, the
  * running season's, never the last one's), for `meetsWholeSeason`; null where no season is running.
- * Null in the colleges too: a college season runs to 31 to 40 games by how deep a team goes, so a
+ * Null in the colleges too: a college season runs to 33 to 40 games by how deep a team goes, against its 31-game model, so a
  * running one is never judged and gets no career high (the manager's ruling of 2026-12-05).
  */
 export const runningSeasonGames = (league: League, running: number | null): number | null =>
