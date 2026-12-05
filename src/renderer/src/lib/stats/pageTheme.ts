@@ -106,3 +106,48 @@ export function belowSample(line: {
 }): boolean {
   return line.percentile === null && !line.missing && line.value !== '—' && !line.info?.unranked
 }
+
+/**
+ * What a group (a section, a strip, a card, a table) says once about its missing figures (D59,
+ * T1917), each figure keeping its own reason on hover. Pass each missing figure's reason, null where
+ * the read gives none. One reason covering every missing figure is said alone ("Recorded from
+ * 2013-14."). Several, or one beside figures missing with no reason, are each said once in the order
+ * they first appear, with how many figures each covers ("6 figures: Recorded from 2016-17."), so no
+ * line reads as covering a figure it does not; a figure with no reason is counted under none and
+ * nothing is said for it. A group with one missing figure says nothing: its line keeps the reason.
+ */
+export function groupReasons(reasons: readonly (string | null)[]): string[] {
+  if (reasons.length < 2) return []
+  const counts = new Map<string, number>()
+  for (const r of reasons) if (r !== null) counts.set(r, (counts.get(r) ?? 0) + 1)
+  const [only] = counts.keys()
+  if (only === undefined) return []
+  if (counts.size === 1 && counts.get(only) === reasons.length) return [only]
+  // The reason stands after its count exactly as the read gives it, its case untouched.
+  return [...counts].map(([r, n]) => `${n} ${n === 1 ? 'figure' : 'figures'}: ${r}`)
+}
+
+/**
+ * `groupReasons` for stat lines: a line is missing when it has no value or its column has a reason
+ * (the catalogue's coverage, as the engine answers it: "Recorded from 2013-14.").
+ */
+export function linesReasons(
+  lines: readonly { value: string; missing: string | null }[]
+): string[] {
+  return groupReasons(
+    lines.filter((l) => l.value === '—' || l.missing !== null).map((l) => l.missing)
+  )
+}
+
+/**
+ * The engine's notes without those restating a reason a line of the group already says: "Deflections:
+ * starts in 2016-17." under a section whose Deflections line reads "Recorded from 2016-17." (D59). A
+ * note on a metric with a value (a range reaching before its first season) stays: no line says it.
+ */
+export function unsaid(
+  notes: readonly string[],
+  lines: readonly { label: string; missing: string | null }[]
+): string[] {
+  const said = lines.filter((l) => l.missing !== null).map((l) => `${l.label}: `)
+  return notes.filter((n) => !said.some((p) => n.startsWith(p)))
+}

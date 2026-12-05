@@ -363,6 +363,33 @@ describe('StatsCompare', () => {
     expect(cells('dist_miles')[0].getAttribute('title')).toBe('Recorded from 2013-14.')
   })
 
+  it('says a reason two metrics share once under their group, each cell keeping it on hover (T1917)', async () => {
+    const { container } = render(
+      <Harness
+        initial={{
+          ...DEFAULT_COMPARE,
+          slots: ['p1', 'p2', null],
+          autofill: false,
+          columns: { player: ['min', 'dist_miles', 'dist_miles_off'], team: null }
+        }}
+        scope={{ ...SCOPE, season: 2010 }}
+      />
+    )
+    await waitFor(() => expect(cells('dist_miles_off')).toHaveLength(2))
+    expect(
+      screen.getAllByText('Recorded from 2013-14.').filter((e) => !e.classList.contains('sr-only'))
+    ).toHaveLength(1)
+    expect(container.querySelector('[data-shared-reason]')?.textContent).toBe(
+      'Recorded from 2013-14.'
+    )
+    for (const m of ['dist_miles', 'dist_miles_off']) {
+      expect(cells(m).map((c) => c.getAttribute('title'))).toEqual([
+        'Recorded from 2013-14.',
+        'Recorded from 2013-14.'
+      ])
+    }
+  })
+
   describe('in the tray (T1916)', () => {
     beforeEach(() => resetUndo())
     afterEach(() => resetUndo())

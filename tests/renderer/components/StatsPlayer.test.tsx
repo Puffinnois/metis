@@ -464,7 +464,17 @@ describe('the player dashboard', () => {
     // Defense is a category tab now (D52): its Key stats open, deflections and contests among them.
     fireEvent.click(await screen.findByRole('tab', { name: 'Defense' }))
     expect(await screen.findByRole('button', { name: /Key stats/ })).toBeTruthy()
-    expect((await screen.findAllByText('Recorded from 2016-17.')).length).toBeGreaterThan(0)
+    // Its reasons said once under the section (T1917), and each line keeping its own for the pointer
+    // and the screen reader.
+    const R = 'Recorded from 2016-17.'
+    await waitFor(() =>
+      expect(document.querySelector('[data-page-section="key"] [data-shared-reason]')).toBeTruthy()
+    )
+    const key = document.querySelector('[data-page-section="key"]') as HTMLElement
+    const said = [...key.querySelectorAll('[data-shared-reason]')].map((e) => e.textContent ?? '')
+    expect(said.filter((s) => s.endsWith(R))).toHaveLength(1)
+    const own = key.querySelector(`[data-metric="deflections"] [title="${R}"]`) as HTMLElement
+    expect(own.querySelector('.sr-only')?.textContent).toBe(R)
   })
 
   it('says so when the player did not play in the scope, and keeps their career', async () => {

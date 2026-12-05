@@ -4,6 +4,7 @@ import { Loading, Notes } from '@/components/stats/parts'
 import { StatSections } from '@/components/stats/StatLines'
 import { openAtFirst, valuedCount, type PageSection } from '@/lib/stats/categoryPage'
 import type { SectionView } from '@/lib/stats/dashboard'
+import { linesReasons, unsaid } from '@/lib/stats/pageTheme'
 import { useStatsQuery } from '@/lib/stats/useStats'
 import type { StatsQuery, StatsResult } from '@shared/stats/types'
 
@@ -98,17 +99,29 @@ function SectionBody({
   const { result, error } = useStatsQuery(q, version, FRESH)
   if (!result) return <Loading error={error} />
   const valued = valuedCount(section, result, subject)
+  const views = view(section, result)
+  // Where the missing lines' reasons are said once under them (D59), this line does not promise each
+  // its own.
+  const below = views.some((v) => linesReasons(v.lines).length > 0)
   return (
     <div className="flex flex-col gap-3">
       {valued < section.metrics.length && (
         <p className="m-0 text-[12px] text-fg-3" data-section-valued={valued}>
           {valued} of {section.metrics.length} have a value here; the rest are not recorded for this
-          league or scope, each with its reason.
+          league or scope{below ? '.' : ', each with its reason.'}
         </p>
       )}
       {/* The section's head is the fold's button above, so its lines go untitled. */}
-      <StatSections sections={view(section, result).map((v) => ({ ...v, title: '' }))} />
-      <Notes notes={[note(result), ...result.notes]} />
+      <StatSections sections={views.map((v) => ({ ...v, title: '' }))} />
+      <Notes
+        notes={[
+          note(result),
+          ...unsaid(
+            result.notes,
+            views.flatMap((v) => v.lines)
+          )
+        ]}
+      />
     </div>
   )
 }

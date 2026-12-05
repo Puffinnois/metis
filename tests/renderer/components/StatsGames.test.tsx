@@ -111,6 +111,9 @@ const GAMES: StatsGame[] = [
   game('last', '2026-01-07')
 ]
 
+/** Columns the engine answers with no seasons, and the reason it gives (T1917's test). */
+let outside: Record<string, string> = {}
+
 function answer(q: StatsQuery): StatsResult {
   const metrics = catalogueFixture().filter((m) => q.metrics.includes(m.id))
   const values = (pts: number): StatsResult['rows'][number]['values'] =>
@@ -118,7 +121,13 @@ function answer(q: StatsQuery): StatsResult {
       metrics.map((m) => [
         m.id,
         {
-          value: m.id === 'pts' || m.id === 'team_pts' ? pts : m.id === 'gs' ? 1 : 4,
+          value: outside[m.id]
+            ? null
+            : m.id === 'pts' || m.id === 'team_pts'
+              ? pts
+              : m.id === 'gs'
+                ? 1
+                : 4,
           raw: 4,
           sample: 1,
           qualified: true,
@@ -162,8 +171,8 @@ function answer(q: StatsQuery): StatsResult {
       unit: m.unit,
       decimals: m.decimals,
       direction: m.direction,
-      seasons: [2026],
-      reason: null
+      seasons: outside[m.id] ? [] : [2026],
+      reason: outside[m.id] ?? null
     })),
     rows,
     total: rows.length,
@@ -212,6 +221,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  outside = {}
   cleanup()
   vi.clearAllMocks()
 })
@@ -228,6 +238,18 @@ describe('the games screen', () => {
     expect(box.getByText('Totals')).toBeTruthy()
     expect(screen.getByRole('table', { name: 'Score by period' })).toBeTruthy()
     expect(screen.getByRole('table', { name: 'The teams' })).toBeTruthy()
+  })
+
+  it('says a reason two of the teams’ rows share once under the table, each row keeping it on hover (T1917)', async () => {
+    const TRACKED = 'Tracked from 2013-14.'
+    outside = { team_stl: TRACKED, team_blk: TRACKED }
+    await openGames()
+    const table = await screen.findByRole('table', { name: 'The teams' })
+    await waitFor(() => expect(within(table).getAllByTitle(TRACKED)).toHaveLength(2))
+    expect(
+      screen.getAllByText(TRACKED).filter((e) => !e.classList.contains('sr-only'))
+    ).toHaveLength(1)
+    expect(document.querySelector('[data-shared-reason]')?.textContent).toBe(TRACKED)
   })
 
   it('asks the engine for one game by its id', async () => {

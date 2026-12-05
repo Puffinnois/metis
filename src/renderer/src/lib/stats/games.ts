@@ -11,6 +11,7 @@ import type {
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
 import { periodsIn } from '@shared/leagues'
 import { fmtClock, fmtStat } from './format'
+import { groupReasons } from './pageTheme'
 import { typeTag } from './player'
 import { fullDay, shortDay } from './scope'
 import { teamGames } from './team'
@@ -591,4 +592,16 @@ export function playerTeamQueries(
 /** A day's games kept by the favourites filter: either team is one of `teams`. */
 export function favouriteRail(rail: readonly RailGame[], teams: ReadonlySet<string>): RailGame[] {
   return rail.filter((g) => [g.awayId, g.homeId].some((id) => id !== null && teams.has(id)))
+}
+
+/**
+ * What the two teams' table says once about its rows neither side has (D59, `groupReasons`); each row
+ * keeps its reason on hover.
+ */
+export function compareReasons(rows: readonly CompareRow[]): string[] {
+  return groupReasons(
+    rows
+      .filter((r) => r.missing !== null || (r.away === '—' && r.home === '—'))
+      .map((r) => r.missing)
+  )
 }

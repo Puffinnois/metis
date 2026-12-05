@@ -1,9 +1,9 @@
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
-import { BelowSampleNote, EmptyTrack, GlanceBar } from '@/components/stats/StatLines'
+import { EmptyTrack, GlanceBar, GroupNotes } from '@/components/stats/StatLines'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { PictureOver } from '@/components/pictures/Picture'
 import type { StatLine } from '@/lib/stats/dashboard'
-import { belowSample, usePageColours } from '@/lib/stats/pageTheme'
+import { belowSample, linesReasons, usePageColours } from '@/lib/stats/pageTheme'
 import type { ResultCard } from '@/lib/stats/team'
 import { density, usePictures } from '@/lib/picturesState'
 import type { ColourPair } from '@/lib/teamTheme'
@@ -344,6 +344,7 @@ export function GlanceStrip({
   const box = useRef<HTMLElement | null>(null)
   const [held, setHeld] = useState(0)
   const shown = lines !== null
+  const quiet = lines ? linesReasons(lines).length > 0 : false
   useEffect(() => {
     const el = box.current
     // A window without the observer (a test's) keeps no height.
@@ -371,10 +372,10 @@ export function GlanceStrip({
         <>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
             {lines.map((l) => (
-              <GlanceLine key={l.metric} line={l} door={door} />
+              <GlanceLine key={l.metric} line={l} door={door} quiet={quiet} />
             ))}
           </div>
-          <BelowSampleNote lines={lines} className="mt-3" />
+          <GroupNotes lines={lines} className="mt-3" />
         </>
       ) : held ? null : (
         // The first read: blank lines of the strip's own shape, so the first paint has its height.
@@ -396,10 +397,13 @@ const SLOT = { metric: 'slot', label: 'Slot', value: '0', percentile: 50, rank: 
 
 function GlanceLine({
   line,
-  door = null
+  door = null,
+  quiet = false
 }: {
   line: StatLine
   door?: DoorSubject | null
+  /** The strip says its reasons once below: this line keeps its own on hover only. */
+  quiet?: boolean
 }): React.JSX.Element {
   const inner = (
     <>
@@ -459,7 +463,7 @@ function GlanceLine({
         </div>
       ) : (
         <span title={line.missing ?? undefined} className="h-5 truncate text-[11.5px] text-fg-3">
-          {line.missing ?? ''}
+          {quiet ? <span className="sr-only">{line.missing}</span> : (line.missing ?? '')}
         </span>
       )}
     </div>

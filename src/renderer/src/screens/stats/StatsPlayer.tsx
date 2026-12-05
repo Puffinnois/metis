@@ -33,7 +33,7 @@ import {
   TeamPage
 } from '@/components/stats/PageHero'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
-import { pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
+import { pairOf, seasonTeam, unsaid, useLogoTile } from '@/lib/stats/pageTheme'
 import { playSplitDefs, playSplitTableNotes } from '@/lib/stats/splits'
 import { CompareToggle } from '@/components/stats/Tray'
 import { StatusChip } from '@/components/stats/StatusChip'
@@ -1116,7 +1116,7 @@ function Overview({
               />
             </section>
           </div>
-          <Notes notes={notes} />
+          <Notes notes={unsaid(notes, rankings?.lines ?? [])} />
         </>
       )}
       {/* The strip comes after the career table, once that is in, so neither moves the other. */}
@@ -1254,23 +1254,25 @@ function LinesTab({
   const { result, error } = useStatsQuery(q, data.version, FRESH)
   if (!result) return <Loading error={error} />
   const ranked = rankedPool(result, position)
+  const views = sectionViews(
+    sections,
+    ranked,
+    player,
+    data.byId,
+    mode,
+    position,
+    poolSize(ranked, position)
+  )
   return (
     <div className="flex flex-col gap-5">
-      <StatSections
-        sections={sectionViews(
-          sections,
-          ranked,
-          player,
-          data.byId,
-          mode,
-          position,
-          poolSize(ranked, position)
-        )}
-      />
+      <StatSections sections={views} />
       <Notes
         notes={[
           `Percentiles and ranks among ${count(poolSize(ranked, position))} qualified ${amongWords(position)}.`,
-          ...result.notes
+          ...unsaid(
+            result.notes,
+            views.flatMap((v) => v.lines)
+          )
         ]}
       />
     </div>
