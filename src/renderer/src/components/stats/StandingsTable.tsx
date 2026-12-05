@@ -109,6 +109,7 @@ export function StandingsCard({
               role="row"
               title={`Open the ${r.name}`}
               {...linkRest({ kind: 'team', id: r.teamId, league })}
+              data-name={r.name}
               onClick={() => onOpen(r.teamId)}
               className={cn(
                 'grid h-[31px] w-full cursor-pointer items-center gap-x-3 px-3 text-left hover:bg-hover',

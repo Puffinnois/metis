@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef } from 'react'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MetricHover, StabilityMark } from '@/components/stats/MetricCard'
+import { PickButton } from '@/components/stats/Tray'
 import { RowLogo } from '@/components/stats/RowLogo'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
 import { amongWords, cellTitle, fmtStat, heatOf, type Heat } from '@/lib/stats/format'
@@ -343,6 +344,8 @@ export function LeaderTable({
                         {r.name}
                       </span>
                     )}
+                    {/* The row's pick for Compare (T1916), after the name, out of the Tab order. */}
+                    <PickButton entity={board.entity} id={r.id} name={r.name} className="ml-auto" />
                     {!ok && (
                       <span
                         title={

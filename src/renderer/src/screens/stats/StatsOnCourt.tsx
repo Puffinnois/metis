@@ -315,6 +315,7 @@ export function TeamOnOff({
                   title: `Open ${r.name}’s dashboard`,
                   onOpen: () => onOpenPlayer(r.id),
                   link: { kind: 'player', id: r.id, league },
+                  name: r.name,
                   favourite: favourites.isFavourite('player', r.id),
                   cells: [
                     <FavouriteName

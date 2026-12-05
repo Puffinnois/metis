@@ -6,6 +6,8 @@ import { api } from '@/lib/api'
 import { DEFAULT_CHART, type ChartState } from '@/lib/stats/chart'
 import type { StatsScope } from '@/lib/stats/scope'
 import type { StatsData } from '@/lib/stats/useStats'
+import { TrayProvider, type Tray } from '@/lib/stats/useTray'
+import { DEFAULT_COMPARE } from '@/lib/stats/compare'
 import { StatsChart } from '@/screens/stats/StatsChart'
 import type { StatsQuery, StatsResult, StatsRow } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
@@ -101,28 +103,29 @@ function Harness({
   initial = DEFAULT_CHART,
   onOpenPlayer = vi.fn(),
   onOpenTeam = vi.fn(),
-  onCompare = vi.fn(),
+  tray = null,
   onScope = vi.fn()
 }: {
   scope?: StatsScope
   initial?: ChartState
   onOpenPlayer?: (id: string) => void
   onOpenTeam?: (id: string) => void
-  onCompare?: (s: { entity: string; id: string }[]) => void
+  tray?: Tray | null
   onScope?: (s: StatsScope) => void
 }): React.JSX.Element {
   const [state, setState] = useState<ChartState>(initial)
   return (
-    <StatsChart
-      data={DATA}
-      scope={scope}
-      onScope={onScope}
-      state={state}
-      onState={setState}
-      onOpenPlayer={onOpenPlayer}
-      onOpenTeam={onOpenTeam}
-      onCompare={onCompare}
-    />
+    <TrayProvider value={tray}>
+      <StatsChart
+        data={DATA}
+        scope={scope}
+        onScope={onScope}
+        state={state}
+        onState={setState}
+        onOpenPlayer={onOpenPlayer}
+        onOpenTeam={onOpenTeam}
+      />
+    </TrayProvider>
   )
 }
 
@@ -231,21 +234,31 @@ describe('the chart', () => {
     expect(screen.getAllByText('NQ').length).toBeGreaterThan(0)
   })
 
-  it('picks up to three points with shift-click and sends them to Compare', async () => {
+  it('picks a point in the Compare tray with shift-click, the tray deciding (T1916)', async () => {
     query.mockImplementation(async (_league, q) => answer(q))
-    const onCompare = vi.fn()
-    render(<Harness onCompare={onCompare} />)
+    const toggle = vi.fn<Tray['toggle']>(() => 'added')
+    const tray: Tray = {
+      state: { ...DEFAULT_COMPARE, slots: ['7', null, null] },
+      league: 'nba',
+      toggle,
+      remove: vi.fn(),
+      clear: vi.fn(),
+      open: vi.fn(),
+      said: { text: '', at: 0 },
+      mark: vi.fn()
+    }
+    render(<Harness tray={tray} />)
     await waitFor(() => expect(dots()).toHaveLength(15))
-    for (const id of ['3', '7', '9', '11']) {
+    for (const id of ['3', '7']) {
       const d = document.querySelector(`[data-dot="${id}"] circle`)!
       fireEvent.click(d, { shiftKey: true })
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Compare these →' }))
-    expect(onCompare).toHaveBeenCalledWith([
-      { entity: 'player', id: '3' },
-      { entity: 'player', id: '7' },
-      { entity: 'player', id: '9' }
+    expect(toggle.mock.calls.map((c) => [c[0].entity, c[0].id])).toEqual([
+      ['player', '3'],
+      ['player', '7']
     ])
+    // The chart keeps no picks of its own: no bar of them, the tray is where they are.
+    expect(screen.queryByRole('button', { name: /Compare these/ })).toBeNull()
   })
 
   it('charts teams, coloured by conference, and opens a team', async () => {

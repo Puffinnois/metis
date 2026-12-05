@@ -13,7 +13,6 @@ import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { emptyFavourites } from '@shared/favourites'
 import { DEFAULT_COMPARE } from '@/lib/stats/compare'
 import { OVERLAYS, OVER_THE_PAGE } from '@/lib/overlays'
-import { useUndoToast } from '@/lib/undo'
 
 vi.mock('@/lib/api', () => ({
   api: { stats: { query: vi.fn(), games: vi.fn(), player: vi.fn() } }
@@ -84,7 +83,7 @@ function actions(over: Partial<PeekActions> = {}): PeekActions {
     onOpenPlayer: vi.fn(),
     onOpenTeam: vi.fn(),
     compare: DEFAULT_COMPARE,
-    addCompare: vi.fn(),
+    toggleCompare: vi.fn(() => 'added' as const),
     openCompare: vi.fn(),
     ...over
   }
@@ -449,7 +448,9 @@ describe('the card’s actions', () => {
     fireEvent.keyDown(row, { key: ' ' })
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: /Compare/ }))
-    expect(a.addCompare).toHaveBeenCalledWith({ entity: 'player', id: '203999' })
+    expect(a.toggleCompare).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'player', id: '203999' })
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Open page' }))
     expect(a.onOpenPlayer).toHaveBeenCalledWith('203999')
     expect(card()).toBeNull()
@@ -463,7 +464,49 @@ describe('the card’s actions', () => {
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: /In Compare/ }))
     expect(a.openCompare).toHaveBeenCalledWith({ entity: 'player', id: '203999' })
-    expect(a.addCompare).not.toHaveBeenCalled()
+    expect(a.toggleCompare).not.toHaveBeenCalled()
+  })
+})
+
+describe('C picks for Compare (T1916)', () => {
+  it('toggles the subject Space would peek, with its name', () => {
+    const a = actions()
+    const { row } = draw(a)
+    row.focus()
+    fireEvent.keyDown(row, { key: 'c' })
+    expect(a.toggleCompare).toHaveBeenCalledWith({
+      entity: 'player',
+      id: '203999',
+      name: 'Nikola Jokić'
+    })
+    expect(card()).toBeNull()
+  })
+
+  it('toggles the open card’s subject when the focus is in the card', async () => {
+    const a = actions()
+    const { row } = draw(a)
+    row.focus()
+    fireEvent.keyDown(row, { key: ' ' })
+    await screen.findByRole('dialog')
+    fireEvent.keyDown(row, { key: 'Tab' })
+    fireEvent.keyDown(document.activeElement as Element, { key: 'C' })
+    expect(a.toggleCompare).toHaveBeenCalledWith(
+      expect.objectContaining({ entity: 'player', id: '203999' })
+    )
+  })
+
+  it('leaves a text field, Ctrl+C and a held key alone', () => {
+    const a = actions()
+    const { row } = draw(a)
+    row.focus()
+    fireEvent.keyDown(row, { key: 'c', ctrlKey: true })
+    fireEvent.keyDown(row, { key: 'c', repeat: true })
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    fireEvent.keyDown(input, { key: 'c' })
+    input.remove()
+    expect(a.toggleCompare).not.toHaveBeenCalled()
   })
 })
 
@@ -677,11 +720,12 @@ describe('the card’s Compare never drops a pick', () => {
     space(row)
     await screen.findByRole('dialog')
     const button = screen.getByRole('button', { name: /^Compare/ }) as HTMLButtonElement
-    // Refused but in the Tab order, so its reason is heard; a press does nothing.
+    // Refused but in the Tab order, so its reason is heard; a press goes to the tray, which says why
+    // and drops nothing (T1916).
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(button.disabled).toBe(false)
     fireEvent.click(button)
-    expect(teams.addCompare).not.toHaveBeenCalled()
+    expect(teams.toggleCompare).toHaveBeenCalledTimes(1)
     expect(teams.openCompare).not.toHaveBeenCalled()
     expect(screen.getByText('Compare holds teams')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toMatch(/Compare holds teams$/)
@@ -692,44 +736,7 @@ describe('the card’s Compare never drops a pick', () => {
     space(again.row)
     await screen.findByRole('dialog')
     expect(screen.getByText('Compare is full')).toBeTruthy()
-    expect(full.addCompare).not.toHaveBeenCalled()
-  })
-
-  it('notes the pick in the toast where it is added', async () => {
-    const a = actions({ compare: { ...DEFAULT_COMPARE, slots: ['7', null, null] } })
-    let toast: string | undefined
-    function Toast(): null {
-      toast = useUndoToast()?.text
-      return null
-    }
-    render(<Toast />)
-    const { row } = draw(a)
-    row.focus()
-    space(row)
-    await screen.findByRole('dialog')
-    fireEvent.click(screen.getByRole('button', { name: /^Compare/ }))
-    expect(a.addCompare).toHaveBeenCalled()
-    expect(toast).toBe('Added to Compare · 2 of 3')
-  })
-
-  it('names the seasons in the toast where Compare reads several', async () => {
-    const seasons = [2023, 2024, 2025].map((season) => ({ ...SEASONS[0], season }))
-    const a = actions({
-      data: { ...DATA, seasons },
-      compare: { ...DEFAULT_COMPARE, span: 3, slots: ['7', null, null] }
-    })
-    let toast: string | undefined
-    function Toast(): null {
-      toast = useUndoToast()?.text
-      return null
-    }
-    render(<Toast />)
-    const { row } = draw(a)
-    row.focus()
-    space(row)
-    await screen.findByRole('dialog')
-    fireEvent.click(screen.getByRole('button', { name: /^Compare/ }))
-    expect(toast).toBe('Added to Compare · 2 of 3 · 2022-23 to 2024-25')
+    expect(full.toggleCompare).not.toHaveBeenCalled()
   })
 })
 
@@ -766,6 +773,13 @@ describe('the card ranks among the page’s pool', () => {
 })
 
 describe('peekTargetOf', () => {
+  it('takes a linked row’s name from data-name, not its figures (T1916)', () => {
+    const row = document.createElement('button')
+    row.dataset.name = 'Nikola Jokić'
+    row.textContent = '3Nikola JokićCDEN29.6'
+    expect(peekTargetOf(JOKIC, row, 'nba')?.name).toBe('Nikola Jokić')
+  })
+
   it('takes the season from the nearest data-season and the name from the link', () => {
     const box = document.createElement('section')
     box.dataset.season = '2019'

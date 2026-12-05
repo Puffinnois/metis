@@ -393,14 +393,21 @@ describe('the player dashboard', () => {
     expect(screen.getByRole('tab', { name: 'Splits' })).toBeTruthy()
     expect(screen.getByText(/#77 · 6-7, 230 lb · Born Feb 28, 1999/)).toBeTruthy()
     const rail = within(screen.getByRole('complementary', { name: 'Players' }))
-    expect(rail.getByRole('button', { name: /Jayson Tatum/ })).toBeTruthy()
+    // The row's button first; its pick for Compare (T1916) is named for the player too.
+    expect(rail.getAllByRole('button', { name: /Jayson Tatum/ })[0]).toBeTruthy()
     expect(await screen.findByText('At a glance')).toBeTruthy()
     expect(await screen.findByText('Career by season')).toBeTruthy()
   })
 
-  it('opens Compare with the player in the first slot, whose name opens the dashboard', async () => {
+  it('puts the player in the tray, which opens Compare with them first (T1916)', async () => {
     await openDashboard()
-    fireEvent.click(screen.getByRole('button', { name: 'Compare' }))
+    const toggle = screen.getByRole('button', { name: 'Compare' })
+    fireEvent.click(toggle)
+    // The header's button is the tray's now: it toggles, and Compare opens from the tray.
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toggle.textContent).toMatch(/In Compare/)
+    const tray = within(screen.getByRole('region', { name: /Compare tray/ }))
+    fireEvent.click(tray.getByRole('button', { name: 'Compare' }))
     expect(
       (await screen.findByRole('tab', { name: 'Compare' })).getAttribute('aria-selected')
     ).toBe('true')
@@ -413,7 +420,7 @@ describe('the player dashboard', () => {
   it('moves to another player from the rail, and not while their answers load', async () => {
     await openDashboard()
     const rail = within(screen.getByRole('complementary', { name: 'Players' }))
-    fireEvent.click(rail.getByRole('button', { name: /Jayson Tatum/ }))
+    fireEvent.click(rail.getAllByRole('button', { name: /Jayson Tatum/ })[0])
     expect(await screen.findByRole('heading', { level: 1, name: /Tatum/ })).toBeTruthy()
     expect(screen.queryByRole('heading', { level: 1, name: /Dončić/ })).toBeNull()
   })

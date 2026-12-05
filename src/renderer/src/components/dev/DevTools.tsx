@@ -152,7 +152,7 @@ export function DevTools({ screen, onGo, children }: DevToolsProps): React.JSX.E
                 data-dev-overlay=""
                 onClick={() => openNotes('note')}
                 title="Write a dev note (Ctrl+Shift+N)"
-                className="fixed right-4 bottom-4 z-50 flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 py-2 text-[12.5px] font-semibold text-fg shadow-[0_6px_20px_var(--shadow-c)] hover:bg-hover"
+                className="fixed right-4 bottom-[calc(1rem+var(--tray-h,0px))] z-50 flex cursor-pointer items-center gap-1.5 rounded-full border border-line bg-panel px-3.5 py-2 text-[12.5px] font-semibold text-fg shadow-[0_6px_20px_var(--shadow-c)] hover:bg-hover"
               >
                 <NotebookPen className="size-4" />
                 Note

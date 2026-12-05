@@ -72,7 +72,7 @@ function ToastBox({ toast }: { toast: Toast }): React.JSX.Element {
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className="fixed bottom-5 left-1/2 z-50 flex h-9 max-w-[min(560px,calc(100vw-48px))] -translate-x-1/2 items-center gap-3 rounded-[9px] bg-[var(--ink)] pr-1.5 pl-3.5 text-[12.5px] text-[var(--paper)] shadow-[0_10px_28px_var(--shadow-c)]"
+      className="fixed bottom-[calc(1.25rem+var(--tray-h,0px))] left-1/2 z-50 flex h-9 max-w-[min(560px,calc(100vw-48px))] -translate-x-1/2 items-center gap-3 rounded-[9px] bg-[var(--ink)] pr-1.5 pl-3.5 text-[12.5px] text-[var(--paper)] shadow-[0_10px_28px_var(--shadow-c)]"
     >
       <span className="min-w-0 truncate">{toast.text}</span>
       {toast.step !== undefined && (

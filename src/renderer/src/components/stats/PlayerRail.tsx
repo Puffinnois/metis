@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { PickButton } from '@/components/stats/Tray'
 import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
 import type { FilterItem } from '@/lib/stats/filters'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
@@ -50,6 +51,8 @@ const CHIP: Record<Heat, string> = {
  * for it after the rank: 12 px of padding, the 24 px rank and an 8 px gap from the row's left edge.
  */
 const STAR_AT = 'absolute top-1/2 left-11 -translate-y-1/2'
+/** The row's pick for Compare, over the last column the row keeps for it (T1916). */
+const PICK_AT = 'absolute top-1/2 right-3.5 -translate-y-1/2'
 
 /** The row the keys rest on, short of opening it: the hover's shade, with the selection's edge. */
 const CURSOR = 'bg-hover shadow-[inset_2px_0_0_var(--cobalt)]'
@@ -340,6 +343,7 @@ export function PlayerRail({
                     type="button"
                     aria-current={on ? 'true' : undefined}
                     data-link={rest['data-link']}
+                    data-name={r.name}
                     onPointerMove={rest.onPointerMove}
                     onPointerLeave={rest.onPointerLeave}
                     onPointerDown={(e) => {
@@ -348,7 +352,7 @@ export function PlayerRail({
                     }}
                     onClick={press.onClick}
                     className={cn(
-                      'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
+                      'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)_auto_20px] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',
                       // The player on show: their team's tint and a 3px edge in its colour, the
                       // favourite's gold kept just inside it. Its faint text steps up a shade, so it
                       // keeps 4.5:1 on the tint.
@@ -386,8 +390,11 @@ export function PlayerRail({
                     >
                       {r.value}
                     </span>
+                    {/* The room the row's pick for Compare is laid over (T1916). */}
+                    <span aria-hidden="true" />
                   </button>
                   <FavouriteStar kind="player" id={r.id} name={r.name} reveal className={STAR_AT} />
+                  <PickButton entity="player" id={r.id} name={r.name} className={PICK_AT} />
                 </div>
               </Fragment>
             )
@@ -420,6 +427,7 @@ export function PlayerRail({
                     aria-current={r.id === selected ? 'true' : undefined}
                     data-cursor={key === resting ? 'true' : undefined}
                     {...linkRest({ kind: 'player', id: r.id, league })}
+                    data-name={r.name}
                     onClick={() => more.onOpen(r)}
                     className={cn(
                       'grid h-10 w-full cursor-pointer grid-cols-[24px_16px_minmax(0,1fr)] items-center gap-x-2 border-b border-line-2 pr-3.5 pl-3 text-left',

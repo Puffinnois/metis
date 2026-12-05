@@ -142,9 +142,12 @@ function Harness({
   initial,
   onOpenPlayer = () => {},
   onOpenTeam = () => {},
-  scope = SCOPE
+  scope = SCOPE,
+  seen = () => {}
 }: {
   initial: CompareState
+  /** Each state as it is set, to see what was written into the slots. */
+  seen?: (state: CompareState) => void
   onOpenPlayer?: (id: string) => void
   onOpenTeam?: (id: string) => void
   scope?: StatsScope
@@ -155,7 +158,13 @@ function Harness({
       data={DATA}
       scope={scope}
       state={state}
-      onState={setState}
+      onState={(f) =>
+        setState((s) => {
+          const next = f(s)
+          seen(next)
+          return next
+        })
+      }
       onOpenPlayer={onOpenPlayer}
       onOpenTeam={onOpenTeam}
     />
@@ -200,6 +209,28 @@ describe('StatsCompare', () => {
     expect(q.transform).toBe('perGame')
   })
 
+  it('shows the leaders as an example, never written into the slots, until a card is changed (T1916)', async () => {
+    const states: CompareState[] = []
+    render(<Harness initial={DEFAULT_COMPARE} seen={(s) => states.push(s)} />)
+    await waitFor(() => expect(within(slot(1)).getByText('Luka Dončić')).toBeTruthy())
+    expect(document.querySelector('[data-compare-example]')?.textContent).toMatch(/leaders/)
+    expect(states).toEqual([])
+    // Taking one out makes the other two the reader's picks.
+    fireEvent.click(within(slot(1)).getByRole('button', { name: 'Remove Luka Dončić' }))
+    expect(states.at(-1)?.slots).toEqual(['p1', null, 'p3'])
+    expect(states.at(-1)?.autofill).toBe(false)
+    expect(document.querySelector('[data-compare-example]')).toBeNull()
+  })
+
+  it('brings the example back once the last pick is out', async () => {
+    render(<Harness initial={{ ...DEFAULT_COMPARE, slots: ['p2', null, null], autofill: false }} />)
+    await waitFor(() => expect(within(slot(0)).getByText('Luka Dončić')).toBeTruthy())
+    expect(document.querySelector('[data-compare-example]')).toBeNull()
+    fireEvent.click(within(slot(0)).getByRole('button', { name: 'Remove Luka Dončić' }))
+    await waitFor(() => expect(within(slot(2)).getByText('Nikola Jokić')).toBeTruthy())
+    expect(document.querySelector('[data-compare-example]')).not.toBeNull()
+  })
+
   it('bolds the best value the metric’s way', async () => {
     render(<Harness initial={{ ...DEFAULT_COMPARE, slots: ['p1', 'p2', 'p3'], autofill: false }} />)
     await waitFor(() => expect(cells('pts')).toHaveLength(3))
@@ -223,12 +254,25 @@ describe('StatsCompare', () => {
     expect(within(slot(1)).getByText('NQ')).toBeTruthy()
   })
 
-  it('clears the slots when switching to teams', async () => {
-    render(<Harness initial={{ ...DEFAULT_COMPARE, slots: ['p1', 'p2', 'p3'], autofill: false }} />)
+  it('clears the slots when switching to teams, showing the team leaders as the example', async () => {
+    const states: CompareState[] = []
+    render(
+      <Harness
+        initial={{ ...DEFAULT_COMPARE, slots: ['p1', 'p2', 'p3'], autofill: false }}
+        seen={(s) => states.push(s)}
+      />
+    )
     await waitFor(() => expect(within(slot(0)).getByText('Shai Gilgeous-Alexander')).toBeTruthy())
     fireEvent.click(screen.getByRole('radio', { name: 'Teams' }))
+    expect(states.at(-1)).toMatchObject({
+      entity: 'team',
+      slots: [null, null, null],
+      autofill: true
+    })
+    await waitFor(() => expect(document.querySelector('[data-compare-example]')).not.toBeNull())
+    // Taking the first example out leaves its slot open for the reader's own choice.
+    fireEvent.click(within(slot(0)).getByRole('button', { name: /^Remove / }))
     expect(within(slot(0)).getByText('Add a first team')).toBeTruthy()
-    expect(screen.getByText('Add a team to compare.')).toBeTruthy()
     fireEvent.click(within(slot(0)).getByRole('button', { name: /^Add the first team/ }))
     // The chooser opens over the page, its search first.
     const input = screen.getByRole('combobox', { name: 'Search: Add the first team' })

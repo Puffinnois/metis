@@ -1,5 +1,8 @@
 import { Star } from 'lucide-react'
 import { favouriteLabel, useFavourites, useHasFavourites } from '@/lib/stats/favourites'
+import { useLeague } from '@/lib/stats/league'
+import { starsPlace, starWords, type StarStep } from '@/lib/stats/tray'
+import { pushUndo } from '@/lib/undo'
 import { cn } from '@/lib/utils'
 import type { FavouriteKind } from '@shared/favourites'
 
@@ -88,6 +91,7 @@ export function FavouriteStar({
 }): React.JSX.Element | null {
   const favourites = useFavourites()
   const shown = useHasFavourites()
+  const league = useLeague().id
   if (!shown) return null
   const on = favourites.isFavourite(kind, id)
   const label = favouriteLabel(name, on)
@@ -100,6 +104,14 @@ export function FavouriteStar({
       data-favourite={on ? 'true' : 'false'}
       onClick={(e) => {
         e.stopPropagation()
+        // A step of undo (D59, T1916): a star taken off offers Undo in the toast; one set does not,
+        // the star itself shows it.
+        const words = starWords(name, on)
+        const step: StarStep = { kind, id, name, on }
+        pushUndo(starsPlace(league), words.label, step, {
+          kind: 'lasting',
+          ...(words.toast ? { toast: words.toast } : {})
+        })
         favourites.toggle(kind, id, name)
       }}
       className={cn(

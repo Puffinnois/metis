@@ -1,0 +1,267 @@
+import { useEffect, useState } from 'react'
+import { Check, Plus, X } from 'lucide-react'
+import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
+import { TeamLogo } from '@/components/pictures/TeamLogo'
+import { StatsButton } from '@/components/stats/controls'
+import { linkRest } from '@/lib/linkRest'
+import type { CompareState } from '@/lib/stats/compare'
+import { isPicked, pickCount, refusalWords } from '@/lib/stats/tray'
+import { TRAY_PX, useTray, type Tray } from '@/lib/stats/useTray'
+import { usePlayerInfo, type StatsData } from '@/lib/stats/useStats'
+import { cn } from '@/lib/utils'
+import type { LeagueId } from '@shared/leagues'
+import type { Entity } from '@shared/stats/types'
+
+/**
+ * The Compare tray (T1916, D59): Compare's own picks (`lib/stats/tray.ts`), and every way of making
+ * one. The shell holds the picks; this file gives them to the rows, the peek, the headers and the chart,
+ * says each pick once in a polite line, and draws the bar at the foot of the league's screens.
+ */
+
+/** A pick's name and picture: a player's from their own record, a team's from the season's teams. */
+function useSubjectName(
+  entity: Entity,
+  id: string | null,
+  data: StatsData
+): { name: string; team: string | null } {
+  const info = usePlayerInfo(entity === 'player' ? id : null, data.version)
+  if (!id) return { name: '', team: null }
+  if (entity === 'player')
+    return { name: info.value?.name ?? '…', team: info.value?.team?.code ?? null }
+  for (const s of [...data.seasons].reverse()) {
+    const t = s.teams.find((x) => x.id === id)
+    if (t) return { name: t.name, team: t.code }
+  }
+  return { name: id, team: null }
+}
+
+/** How long a pick's line shows in the bar. */
+const NOTE_MS = 4000
+
+/**
+ * The bar at the foot of the league's screens (T1916): each pick with its picture and name, removable;
+ * Clear; and Compare. Laid out under the screen, not over it. Absent while nothing is picked; the line
+ * said for a pick stays mounted, so the first pick is heard too.
+ */
+export function TrayBar({
+  tray,
+  data,
+  shown
+}: {
+  tray: Tray
+  data: StatsData
+  /** False on Compare, whose slot cards are the same picks. */
+  shown: boolean
+}): React.JSX.Element {
+  const { state } = tray
+  const n = pickCount(state)
+  // The line shows for a few seconds in the bar; the live region keeps it for a screen reader.
+  const [over, setOver] = useState(0)
+  useEffect(() => {
+    if (!tray.said.at) return
+    const t = setTimeout(() => setOver(tray.said.at), NOTE_MS)
+    return () => clearTimeout(t)
+  }, [tray.said.at])
+  const note = tray.said.at > over ? tray.said.text : ''
+  const what = state.entity === 'player' ? 'players' : 'teams'
+  return (
+    <>
+      {/* Polite, without the status role the undo toast's region has: one line said per pick. */}
+      <div aria-live="polite" aria-atomic="true" className="sr-only" data-tray-live="">
+        {tray.said.text}
+      </div>
+      {shown && n > 0 && (
+        <section
+          aria-label={`Compare tray, ${n} ${n === 1 ? what.slice(0, -1) : what}`}
+          data-tray=""
+          style={{ height: TRAY_PX }}
+          className="flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4"
+        >
+          <span className="text-[11.5px] font-semibold tracking-[0.04em] text-fg-2 uppercase">
+            Compare
+          </span>
+          <ul className="m-0 flex min-w-0 list-none items-center gap-1.5 p-0">
+            {state.slots.map((id, k) =>
+              id ? (
+                <TrayPick
+                  key={id}
+                  entity={state.entity}
+                  id={id}
+                  slot={k}
+                  data={data}
+                  league={tray.league}
+                  onRemove={(name) => tray.remove(id, name)}
+                />
+              ) : null
+            )}
+          </ul>
+          <span
+            aria-hidden="true"
+            className="min-w-0 truncate text-[11.5px] text-fg-3"
+            data-tray-note=""
+          >
+            {note || `${n} of ${state.slots.length}`}
+          </span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <StatsButton onClick={tray.clear} title="Take every pick out of Compare">
+              Clear
+            </StatsButton>
+            <StatsButton
+              onClick={tray.open}
+              title="Open Compare with these picks"
+              className="border-transparent bg-cobalt font-semibold text-on-cobalt hover:bg-cobalt"
+            >
+              Compare
+            </StatsButton>
+          </div>
+        </section>
+      )}
+    </>
+  )
+}
+
+/** One pick in the tray: its slot's colour ring, picture, name (a link like any other) and a remove. */
+function TrayPick({
+  entity,
+  id,
+  slot,
+  data,
+  league,
+  onRemove
+}: {
+  entity: Entity
+  id: string
+  slot: number
+  data: StatsData
+  league: LeagueId
+  onRemove: (name: string) => void
+}): React.JSX.Element {
+  const { name, team } = useSubjectName(entity, id, data)
+  return (
+    <li
+      data-tray-pick={id}
+      className="flex h-8 items-center gap-1.5 rounded-[16px] bg-paper pr-1 pl-1 shadow-[0_0_0_1px_var(--line)]"
+    >
+      <span
+        className="flex rounded-full"
+        style={{ boxShadow: `0 0 0 2px var(--s${slot + 1})` }}
+        aria-hidden="true"
+      >
+        {entity === 'player' ? (
+          <PlayerHeadshot league={league} playerId={id} name={name} size={24} />
+        ) : (
+          <TeamLogo league={league} teamId={id} name={name} code={team} size={24} decorative />
+        )}
+      </span>
+      <span
+        {...linkRest({ kind: entity, id, league })}
+        className="max-w-[150px] truncate text-[12.5px] font-medium"
+        title={name}
+      >
+        {name}
+      </span>
+      <button
+        type="button"
+        aria-label={`Remove ${name} from Compare`}
+        title={`Remove ${name} from Compare`}
+        onClick={() => onRemove(name)}
+        className="flex size-6 cursor-pointer items-center justify-center rounded-full text-fg-3 outline-none hover:bg-hover hover:text-fg focus-visible:shadow-[0_0_0_2px_var(--ring)]"
+      >
+        <X aria-hidden="true" className="size-3.5" />
+      </button>
+    </li>
+  )
+}
+
+/**
+ * A row's pick (T1916): quiet, shown while its row (a `group/fav`) is hovered or holds the focus, and
+ * always once picked. Out of the Tab order: the row's stops stay its star and its name, so Tab through
+ * a long list is as it was, and the keyboard picks with C on the name. Its press is its own.
+ */
+export function PickButton({
+  entity,
+  id,
+  name,
+  className
+}: {
+  entity: Entity
+  id: string
+  name: string
+  className?: string
+}): React.JSX.Element | null {
+  const tray = useTray()
+  if (!tray) return null
+  const on = isPicked(tray.state, { entity, id })
+  const room = on ? null : refusal(tray.state, entity)
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-pressed={on}
+      aria-label={on ? `Remove ${name} from Compare` : `Add ${name} to Compare`}
+      title={on ? `In Compare: remove ${name}` : (room ?? `Add ${name} to Compare`)}
+      data-pick={on ? 'true' : 'false'}
+      onClick={(e) => {
+        e.stopPropagation()
+        tray.toggle({ entity, id, name })
+      }}
+      className={cn(
+        'inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] outline-none',
+        on
+          ? 'bg-cobalt text-on-cobalt'
+          : 'text-fg-3 opacity-0 shadow-[0_0_0_1px_var(--line)] group-focus-within/fav:opacity-100 group-hover/fav:opacity-100 hover:bg-hover hover:text-fg',
+        className
+      )}
+    >
+      {on ? (
+        <Check aria-hidden="true" className="size-3" strokeWidth={2.5} />
+      ) : (
+        <Plus aria-hidden="true" className="size-3" strokeWidth={2.5} />
+      )}
+    </button>
+  )
+}
+
+/** Why a subject of this kind cannot be added now, or null when it can. */
+function refusal(state: CompareState, entity: Entity): string | null {
+  const n = pickCount(state)
+  if (state.entity !== entity && n > 0) return refusalWords(state, 'other')
+  if (n >= state.slots.length) return refusalWords(state, 'full')
+  return null
+}
+
+/**
+ * A dashboard header's Compare (T1916): a toggle of the page's player or team in the tray, "Compare"
+ * or "In Compare". It no longer opens Compare or replaces a pick: the tray's Compare does that.
+ */
+export function CompareToggle({
+  entity,
+  id,
+  name
+}: {
+  entity: Entity
+  id: string
+  name: string
+}): React.JSX.Element | null {
+  const tray = useTray()
+  if (!tray) return null
+  const on = isPicked(tray.state, { entity, id })
+  const room = on ? null : refusal(tray.state, entity)
+  return (
+    <StatsButton
+      aria-pressed={on}
+      aria-disabled={room !== null || undefined}
+      data-compare-toggle=""
+      onClick={() => tray.toggle({ entity, id, name })}
+      title={on ? `${name} is in Compare: take them out` : (room ?? `Add ${name} to Compare`)}
+      className={cn(on && 'border-cobalt bg-cobalt-soft', room && 'text-fg-3')}
+    >
+      {on ? (
+        <Check aria-hidden="true" className="size-3.5" />
+      ) : (
+        <Plus aria-hidden="true" className="size-3.5" />
+      )}
+      {on ? 'In Compare' : 'Compare'}
+    </StatsButton>
+  )
+}

@@ -50,7 +50,6 @@ function Harness({ fallback }: { fallback: ExploreSubject | null }): React.JSX.E
       trends={DEFAULT_TRENDS}
       onTrends={vi.fn()}
       trendsFallback={fallback}
-      openCompare={vi.fn()}
       onOpenPlayer={vi.fn()}
       onOpenTeam={vi.fn()}
     />

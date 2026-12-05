@@ -13,7 +13,6 @@ import {
   chartTitle,
   chartValue,
   chartView,
-  compareSubjects,
   CONFERENCE_COLOUR,
   corners,
   DEFAULT_CHART,
@@ -176,7 +175,7 @@ describe('presets and axes', () => {
     ])
   })
 
-  it('a reset keeps the entity asked for and drops axes, picks and filters', () => {
+  it('a reset keeps the entity asked for and drops axes and filters', () => {
     const busy: ChartState = {
       ...DEFAULT_CHART,
       x: 'pts',
@@ -185,12 +184,11 @@ describe('presets and axes', () => {
       colour: 'stl',
       team: 'BOS',
       search: 'tat',
-      picks: ['1'],
       sort: { by: 'name', dir: -1 }
     }
     const next = resetChart(busy, { entity: 'team' })
     expect(next).toMatchObject({ entity: 'team', x: null, y: null, size: null, colour: null })
-    expect(next).toMatchObject({ team: null, search: '', picks: [], sort: DEFAULT_CHART.sort })
+    expect(next).toMatchObject({ team: null, search: '', sort: DEFAULT_CHART.sort })
     expect(next.mode).toBe(busy.mode)
   })
 
@@ -317,14 +315,15 @@ describe('the view', () => {
 
   it('keeps one team’s dots but the pool’s axes, finds a name, and puts picks last', () => {
     const rows = ROWS.map((r, i) => (i < 3 ? { ...r, team: 'LAL' } : r))
-    const state = { ...DEFAULT_CHART, team: 'LAL', search: 'player 2', picks: ['3', '99'] }
-    const view = chartView(result(rows), state, byId)
+    const state = { ...DEFAULT_CHART, team: 'LAL', search: 'player 2' }
+    // Compare's slots (T1916): a dot is ringed in its slot's colour, an open slot before it kept.
+    const view = chartView(result(rows), state, byId, [], new Set(), null, [null, '3', '99'])
     if (view.kind !== 'ready') throw new Error(view.kind)
     expect(view.dots.map((d) => d.id).sort()).toEqual(['1', '2', '3'])
     expect(view.domain.x[1]).toBeCloseTo(0.26)
     expect(view.dots.slice(-2).map((d) => d.id)).toEqual(['2', '3'])
-    expect(view.dots.find((d) => d.id === '3')?.pick).toBe(0)
-    expect(view.picks).toEqual([{ id: '3', name: 'Player 3' }])
+    expect(view.dots.find((d) => d.id === '3')?.pick).toBe(1)
+    expect(view.dots.find((d) => d.id === '1')?.pick).toBe(-1)
   })
 
   it('colours by the roster’s position for players, and the conference for teams', () => {
@@ -425,13 +424,6 @@ describe('words', () => {
   it('shortens a player’s first name, and writes a team by its code', () => {
     expect(shortName('player', { id: '1', name: 'Luka Dončić' })).toBe('L. Dončić')
     expect(shortName('team', { id: '1610612738', name: 'Boston Celtics', team: 'BOS' })).toBe('BOS')
-  })
-
-  it('sends the picks to Compare as subjects', () => {
-    expect(compareSubjects('team', ['1', '2'])).toEqual([
-      { entity: 'team', id: '1' },
-      { entity: 'team', id: '2' }
-    ])
   })
 })
 

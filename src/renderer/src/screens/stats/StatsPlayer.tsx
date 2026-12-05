@@ -35,7 +35,7 @@ import {
 import { TeamLogo } from '@/components/pictures/TeamLogo'
 import { pairOf, seasonTeam, useLogoTile } from '@/lib/stats/pageTheme'
 import { playSplitDefs, playSplitTableNotes } from '@/lib/stats/splits'
-import { CompareButton } from '@/screens/stats/StatsCompare'
+import { CompareToggle } from '@/components/stats/Tray'
 import { StatusChip } from '@/components/stats/StatusChip'
 import { statusTag } from '@/lib/stats/availability'
 import { ScopeBar } from '@/components/stats/ScopeBar'
@@ -58,7 +58,6 @@ import {
   type PageSection
 } from '@/lib/stats/categoryPage'
 import { boardCategories } from '@/lib/stats/categoryViews'
-import type { ExploreSubject } from '@/lib/stats/explore'
 import {
   attributeItems,
   engineFilters,
@@ -204,7 +203,6 @@ export function StatsPlayer({
   onOpenTeam,
   onOpenGame,
   onOpenLeaderboard,
-  onCompare,
   onTrend,
   onOpenData,
   onOpenPage
@@ -219,8 +217,6 @@ export function StatsPlayer({
   onOpenTeam: (team: string) => void
   onOpenGame: (game: string) => void
   onOpenLeaderboard: () => void
-  /** Compare with these players or teams: Explore's Compare tab. */
-  onCompare?: (subjects: ExploreSubject[]) => void
   /** This dashboard's player or team over their seasons in Trends, on a metric or the one shown. */
   onTrend?: (metric?: string) => void
   onOpenData?: (league: LeagueId) => void
@@ -446,7 +442,6 @@ export function StatsPlayer({
               info={info}
               row={row}
               onOpenTeam={onOpenTeam}
-              onCompare={onCompare && (() => onCompare([{ entity: 'player', id: player }]))}
               hint={hint}
               onHint={showStrip}
               colours={colours}
@@ -842,6 +837,7 @@ function PairTable({
               title: `Open ${r.name}’s dashboard`,
               onOpen: () => onOpenPlayer(r.key),
               link: { kind: 'player', id: r.key, league },
+              name: r.name,
               favourite: favourites.isFavourite('player', r.key),
               cells: [
                 <FavouriteName
@@ -878,7 +874,6 @@ function Header({
   info,
   row,
   onOpenTeam,
-  onCompare,
   hint,
   onHint,
   colours,
@@ -891,7 +886,6 @@ function Header({
   info: StatsPlayerInfo
   row: StatsRow | null
   onOpenTeam: (team: string) => void
-  onCompare?: () => void
   /** The way to the career strip, at the end of the facts line; null for a player with no link. */
   hint: StripHint | null
   onHint: () => void
@@ -1018,7 +1012,8 @@ function Header({
         )}
         {tag && <StatusChip tag={tag} />}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {onCompare && <CompareButton onClick={onCompare} />}
+          {/* The player in the Compare tray, or out of it (T1916). */}
+          <CompareToggle entity="player" id={info.id} name={info.name} />
           <ScopeBar scope={scope} seasons={data.seasons} onChange={onScope} />
         </div>
       </PageToolbar>

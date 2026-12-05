@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { FavouriteMark, FavouriteName, FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MiniTable } from '@/components/stats/parts'
 import { FAV_GUTTER_EDGE } from '@/lib/stats/favourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { emptyFavourites } from '@shared/favourites'
+import { resetUndo, undoSteps, useUndoToast } from '@/lib/undo'
 
 /** The star (D49): its states, its label, and a click that stays its own. */
 function provider(players: string[] = [], teams: string[] = []): Favourites {
@@ -31,7 +32,11 @@ function renderIn(favourites: Favourites | null, ui: React.ReactNode): ReturnTyp
   )
 }
 
-afterEach(cleanup)
+beforeEach(() => resetUndo())
+afterEach(() => {
+  cleanup()
+  resetUndo()
+})
 
 describe('FavouriteStar', () => {
   it('is an outlined button naming the player when off', () => {
@@ -169,5 +174,37 @@ describe('FavouriteMark and FavouriteName (T1601.2)', () => {
     const table = screen.getByRole('table')
     expect(table.className).toContain('-ml-2')
     expect(table.className).toContain('pl-2')
+  })
+})
+
+describe('a star is a step of undo (T1916)', () => {
+  function Toast(): React.JSX.Element {
+    return <output data-toast="">{useUndoToast()?.text ?? ''}</output>
+  }
+
+  it('records a star set, quietly, at the league’s star place', () => {
+    const f = provider()
+    renderIn(f, <FavouriteStar kind="player" id="1" name="Someone" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add Someone to favourites' }))
+    expect(undoSteps().at(-1)).toMatchObject({
+      place: 'stars|nba',
+      label: 'starring Someone',
+      kind: 'lasting',
+      data: { kind: 'player', id: '1', name: 'Someone', on: false }
+    })
+  })
+
+  it('records a star taken off with the toast and its Undo', () => {
+    const f = provider([], ['5'])
+    renderIn(
+      f,
+      <>
+        <FavouriteStar kind="team" id="5" name="Team Five" />
+        <Toast />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Team Five from favourites' }))
+    expect(undoSteps().at(-1)?.data).toEqual({ kind: 'team', id: '5', name: 'Team Five', on: true })
+    expect(document.querySelector('[data-toast]')?.textContent).toBe('Took the star off Team Five')
   })
 })
