@@ -2,15 +2,74 @@
 // DevTools protocol and saves screenshots. Build first; in WSL set ELECTRON_DISABLE_SANDBOX=1.
 // example: node scripts/drive.mjs /tmp/metis-profile scripts/smoke-steps.json /tmp/metis-shots
 // usage: node drive.mjs <profile dir> <steps.json> <shots dir>
-// steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {hover:"exact text"} {type:"text"}
+// steps: {size:[w,h]} {wait:ms} {click:"text or selector"} {press:"text or selector"} (a real
+//        mouse click) {hover:"exact text"} {type:"text"}
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 //        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
+//        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2]}
+// check: node drive.mjs --check <steps.json>... reads the files and names every step the drive does
+// not have, without starting the app; it exits 1 if there is one.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
+// Every step the loop below acts on. A step it did not know used to be skipped without a word, so a
+// check written with one passed without having run: now the whole file is refused before the app starts.
+const STEPS = new Set([
+  'size',
+  'media',
+  'newDocument',
+  'reload',
+  'wait',
+  'click',
+  'hover',
+  'press',
+  'type',
+  'key',
+  'drag',
+  'select',
+  'eval',
+  'shot'
+])
+
+/** The steps of a file the drive does not have, as "step 3: {press}"; empty when it can run. */
+function unknownSteps(file) {
+  const steps = JSON.parse(readFileSync(file, 'utf8'))
+  if (!Array.isArray(steps)) return ['the file is not a list of steps']
+  return steps.flatMap((s, i) => {
+    if (s === null || typeof s !== 'object' || Array.isArray(s))
+      return [`step ${i + 1}: not a step (${JSON.stringify(s)})`]
+    const bad = Object.keys(s).filter((k) => !STEPS.has(k))
+    return bad.length ? [`step ${i + 1}: {${bad.join(', ')}}`] : []
+  })
+}
+
+if (process.argv[2] === '--check') {
+  let failed = false
+  for (const file of process.argv.slice(3)) {
+    let bad
+    try {
+      bad = unknownSteps(file)
+    } catch (err) {
+      bad = [`unreadable: ${err.message}`]
+    }
+    if (bad.length) {
+      failed = true
+      console.log(`${file}: ${bad.join('; ')}`)
+    }
+  }
+  process.exit(failed ? 1 : 0)
+}
+
 const [profile, stepsFile, shots] = process.argv.slice(2).map((p) => resolve(p))
+{
+  const bad = unknownSteps(stepsFile)
+  if (bad.length) {
+    console.log(`${stepsFile} names steps the drive does not have: ${bad.join('; ')}`)
+    process.exit(1)
+  }
+}
 const APP = resolve(process.env.APP ?? '.')
 mkdirSync(shots, { recursive: true })
 // Two sessions can drive an app at once, each on its own port (DRIVE_PORT).
@@ -147,6 +206,31 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
     else
       for (const dx of [-3, 0])
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] + dx, y: at[1] })
+  }
+  // {press:"text or selector"}: a real click at the element's centre, moved to, pressed and released
+  // through the input pipeline, so hover cards, pointer handlers and focus see what a hand does.
+  // `click` calls the element's click() and skips all of that.
+  if (s.press) {
+    const at = await evaluate(
+      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`
+    )
+    if (!at) console.log(s.press, 'NOT FOUND')
+    else {
+      const [x, y] = at
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        if (type === 'mouseReleased') await sleep(60)
+        await send('Input.dispatchMouseEvent', {
+          type,
+          x,
+          y,
+          button: 'left',
+          buttons: type === 'mousePressed' ? 1 : 0,
+          clickCount: 1
+        })
+      }
+      console.log('pressed', s.press)
+    }
   }
   if (s.type) await send('Input.insertText', { text: s.type })
   // {key:["KeyN", "N", 78, modifiers, text]} modifiers: alt 1, ctrl 2, meta 4, shift 8. With text

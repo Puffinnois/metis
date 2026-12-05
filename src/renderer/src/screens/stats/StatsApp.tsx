@@ -37,7 +37,13 @@ import {
   type LeaderboardOpen
 } from '@/lib/stats/leaderboard'
 import { defaultPlayer, railQuery, type PlayerTab } from '@/lib/stats/player'
-import { defaultScope, seasonOf, seasonScope, type StatsScope } from '@/lib/stats/scope'
+import {
+  defaultScope,
+  seasonOf,
+  seasonScope,
+  type StatsScope,
+  emptyScreenNote
+} from '@/lib/stats/scope'
 import { NAV_ITEMS, type StatsScreen } from '@/lib/stats/screens'
 import {
   createSessionStore,
@@ -69,13 +75,17 @@ import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
 import { StatsPlayer } from '@/screens/stats/StatsPlayer'
 import { StatsStandings } from '@/screens/stats/StatsStandings'
 import { StatsTeam } from '@/screens/stats/StatsTeam'
-import type { BoardMode, LeaderboardBoard, StatsStatus, StatsView } from '@shared/stats/types'
-import type { League, LeagueId } from '@shared/leagues'
+import type { BoardMode, LeaderboardBoard, StatsView } from '@shared/stats/types'
+import type { LeagueId } from '@shared/leagues'
 import type { UpdateState } from '@shared/types'
 import { useAnyRefreshBusy, useReadAhead } from '@/lib/stats/readAhead'
 import { showKeptSize } from '@/lib/stats/kept'
 import { carryInto } from '@/lib/carry'
 import { MotionVisits, PENDING } from '@/lib/motion'
+import { JumpBox, type JumpHandle } from '@/components/stats/JumpBox'
+import { DoorProvider, type DoorActions } from '@/lib/stats/doorway'
+import { boardFor } from '@/lib/stats/answer'
+import { chartAxes, resetChart } from '@/lib/stats/chart'
 
 /**
  * A page to open: Back, Forward, a page from Back's list, or a dev note's "Go there"; a new nonce opens
@@ -105,26 +115,6 @@ interface StatsAppProps {
   onFocused?: () => void
   /** A page of any league, switching to it first: a career strip's row of the other league. */
   onOpenPage?: (location: NavLocation) => void
-}
-
-/**
- * What an empty screen says. A game date appears with the first box score, long before the load is
- * done, so it does not mean the data is in: what is running decides, and a stopped load says so.
- */
-function emptyScreenNote(status: StatsStatus | null, league: League): string {
-  // A league with no data yet (the registry's `hasData`): its reason, never an error.
-  if (status?.noData) return status.noData
-  if (status?.builtAt) return 'This screen is not built yet.'
-  if (status?.noRoom)
-    return `Not enough disk space to load ${league.name} data. See the Data panel.`
-  if (status?.paused) return 'Loading is paused. Resume it in the Data panel.'
-  if (status?.busy) {
-    return `${league.name} data is loading. Screens open once the box scores are in and their tables are built.`
-  }
-  // Files loaded (a load that wrote rows) with no table built from them; the date needs the tables.
-  if (status?.updatedAt)
-    return 'The tables are not built yet. Metis tries again on its next refresh.'
-  return `No stats yet: ${league.name} data has not been loaded.`
 }
 
 // Keys that are held, not pressed: one alone (a held Alt repeating) is no reader's key.
@@ -718,6 +708,55 @@ export function StatsApp({
 
   useNoteScreen(screen)
 
+  // The Glossary opened on a search: its own filters, written where it reads them as it opens.
+  // `arrived`: the entry a statistic's doorway came for, marked and scrolled to on the Glossary.
+  const openGlossary = (
+    search: string,
+    entity?: 'player' | 'team',
+    category = '',
+    arrived = ''
+  ): void => {
+    const put = (name: string, value: unknown): void =>
+      void store.onScreen.set(onScreenKey('glossary', league, name), value)
+    put('search', search)
+    put('category', category)
+    put('family', '')
+    put('level', '')
+    put('arrived', arrived)
+    if (entity) put('entity', entity)
+    startTransition(() => setScreen('glossary'))
+  }
+  // A statistic's board, sorted by it, in the scope on show; per game where it is a count.
+  const openMetricBoard = (metric: string): void => {
+    const info = data.byId.get(metric)
+    if (!info) return
+    if (info.unavailable) return openGlossary(info.label, info.entity, '', metric)
+    openBoard(boardFor(info.entity, metric, 'perGame', data.catalogue, data.byId), null)
+  }
+  // The jump box, opened with a question by the league home's chips (T1910).
+  const jump = useRef<JumpHandle>(null)
+  const doors: DoorActions = {
+    onBoard: openMetricBoard,
+    onChart: (metric) => {
+      const info = data.byId.get(metric)
+      if (!info) return
+      setChart((c) => {
+        const base = c.entity === info.entity ? c : resetChart(c, { entity: info.entity })
+        const axes = chartAxes(base)
+        return { ...base, x: metric, y: axes.y === metric ? axes.x : axes.y }
+      })
+      setExploreTab('chart')
+      setScreen('explore')
+    },
+    onTrend: (subject, metric) => openTrends({ entity: subject.entity, id: subject.id }, metric),
+    onGlossary: (metric) => {
+      const info = data.byId.get(metric)
+      // Its own category too, so its sub-group comes first among the names that hold the words.
+      if (info)
+        openGlossary(info.label, info.entity, info.categories?.[0]?.split('.')[0] ?? '', metric)
+    }
+  }
+
   const openBoard = (board: LeaderboardBoard, selected: string | null): void =>
     startTransition(() => {
       setOpen((o) => ({ board, selected, nonce: (o?.nonce ?? 0) + 1 }))
@@ -854,142 +893,181 @@ export function StatsApp({
               }}
             >
               <TrayProvider value={tray}>
-                <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
-                  {!restoring && history?.from && <Trail from={history.from} />}
-                  {unavailable || error ? (
-                    <div className="py-20 text-center text-[13px] text-bad">
-                      {error ?? 'The stats database could not be opened on this computer.'}
-                    </div>
-                  ) : screen === 'data' ? (
-                    // Every league's data, where a league is turned on: it opens whatever the league holds.
-                    <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
-                  ) : noData !== null ? (
-                    empty
-                  ) : !ready ? (
-                    empty
-                  ) : screen === 'home' ? (
-                    <StatsHome
-                      data={data}
-                      scope={scope}
-                      onScope={setChosen}
-                      views={views}
-                      onOpenBoard={openFromHome}
-                      onOpenView={openView}
-                      onOpenPage={onOpenPage}
-                    />
-                  ) : screen === 'player' ? (
-                    shownPlayer !== null ? (
-                      <StatsPlayer
+                <DoorProvider value={doors}>
+                  <main ref={main} className="flex min-h-0 flex-1 flex-col overflow-auto">
+                    {!restoring && history?.from && <Trail from={history.from} />}
+                    {unavailable || error ? (
+                      <div className="py-20 text-center text-[13px] text-bad">
+                        {error ?? 'The stats database could not be opened on this computer.'}
+                      </div>
+                    ) : screen === 'data' ? (
+                      // Every league's data, where a league is turned on: it opens whatever the league holds.
+                      <StatsData focus={dataLeague} onFocused={() => setDataLeague(null)} />
+                    ) : noData !== null ? (
+                      empty
+                    ) : !ready ? (
+                      empty
+                    ) : screen === 'home' ? (
+                      <StatsHome
                         data={data}
                         scope={scope}
                         onScope={setChosen}
-                        player={shownPlayer}
-                        onPlayer={setPlayer}
-                        tab={playerTab}
-                        onTab={setPlayerTab}
-                        onOpenTeam={openTeam}
-                        onOpenGame={openGame}
-                        onOpenLeaderboard={() => setScreen('players')}
-                        onTrend={(metric) =>
-                          openTrends({ entity: 'player', id: shownPlayer }, metric)
-                        }
-                        onOpenData={openData}
+                        views={views}
+                        onOpenBoard={openFromHome}
+                        onOpenView={openView}
                         onOpenPage={onOpenPage}
+                        onAsk={(text) => jump.current?.ask(text)}
                       />
-                    ) : (
-                      <div className="py-20 text-center text-[13px] text-fg-3">
-                        {leaders.error ??
-                          (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
-                      </div>
-                    )
-                  ) : screen === 'team' ? (
-                    shownTeam !== null ? (
-                      <StatsTeam
+                    ) : screen === 'player' ? (
+                      shownPlayer !== null ? (
+                        <StatsPlayer
+                          data={data}
+                          scope={scope}
+                          onScope={setChosen}
+                          player={shownPlayer}
+                          onPlayer={setPlayer}
+                          tab={playerTab}
+                          onTab={setPlayerTab}
+                          onOpenTeam={openTeam}
+                          onOpenGame={openGame}
+                          onOpenLeaderboard={() => setScreen('players')}
+                          onTrend={(metric) =>
+                            openTrends({ entity: 'player', id: shownPlayer }, metric)
+                          }
+                          onOpenData={openData}
+                          onOpenPage={onOpenPage}
+                        />
+                      ) : (
+                        <div className="py-20 text-center text-[13px] text-fg-3">
+                          {leaders.error ??
+                            (leaders.loading ? 'Loading…' : 'Nobody played in this range.')}
+                        </div>
+                      )
+                    ) : screen === 'team' ? (
+                      shownTeam !== null ? (
+                        <StatsTeam
+                          data={data}
+                          scope={scope}
+                          onScope={setChosen}
+                          team={shownTeam}
+                          onTeam={setTeam}
+                          tab={teamTab}
+                          onTab={setTeamTab}
+                          onOpenLeaderboard={() => setScreen('teams')}
+                          onOpenPlayer={openPlayer}
+                          onOpenGame={openGame}
+                          onTrend={(metric) =>
+                            openTrends({ entity: 'team', id: shownTeam }, metric)
+                          }
+                        />
+                      ) : (
+                        <div className="py-20 text-center text-[13px] text-fg-3">
+                          {bestTeam.error ?? 'Loading…'}
+                        </div>
+                      )
+                    ) : screen === 'games' ? (
+                      <StatsGames
                         data={data}
                         scope={scope}
                         onScope={setChosen}
-                        team={shownTeam}
-                        onTeam={setTeam}
-                        tab={teamTab}
-                        onTab={setTeamTab}
-                        onOpenLeaderboard={() => setScreen('teams')}
+                        state={games}
+                        onState={setGames}
+                        onOpenTeam={openTeam}
                         onOpenPlayer={openPlayer}
-                        onOpenGame={openGame}
-                        onTrend={(metric) => openTrends({ entity: 'team', id: shownTeam }, metric)}
                       />
+                    ) : screen === 'favourites' ? (
+                      <StatsFavourites
+                        league={league}
+                        through={data.status?.through?.date ?? null}
+                        onOpenPage={onOpenPage}
+                        onOpenData={openData}
+                      />
+                    ) : screen === 'standings' ? (
+                      <StatsStandings
+                        data={data}
+                        scope={scope}
+                        onScope={setChosen}
+                        onOpenTeam={openTeam}
+                      />
+                    ) : playerBoard || teamBoard ? (
+                      <StatsLeaderboard
+                        key={playerBoard ? 'player' : 'team'}
+                        entity={playerBoard ? 'player' : 'team'}
+                        data={data}
+                        scope={scope}
+                        onScope={setChosen}
+                        open={open}
+                        views={views}
+                        onSaveView={saveView}
+                        onDeleteView={deleteView}
+                        onOpenView={openView}
+                        onOpenRow={playerBoard ? openPlayer : openTeam}
+                      />
+                    ) : screen === 'explore' ? (
+                      <StatsExplore
+                        data={data}
+                        scope={scope}
+                        onScope={setChosen}
+                        tab={exploreTab}
+                        onTab={setExploreTab}
+                        chart={chart}
+                        onChart={setChart}
+                        compare={compare}
+                        onCompare={setCompare}
+                        trends={trends}
+                        onTrends={setTrends}
+                        trendsFallback={lastShown}
+                        onOpenPlayer={openPlayer}
+                        onOpenTeam={openTeam}
+                      />
+                    ) : screen === 'glossary' ? (
+                      <StatsGlossary catalogue={data.catalogue} />
                     ) : (
-                      <div className="py-20 text-center text-[13px] text-fg-3">
-                        {bestTeam.error ?? 'Loading…'}
-                      </div>
-                    )
-                  ) : screen === 'games' ? (
-                    <StatsGames
-                      data={data}
-                      scope={scope}
-                      onScope={setChosen}
-                      state={games}
-                      onState={setGames}
-                      onOpenTeam={openTeam}
-                      onOpenPlayer={openPlayer}
-                    />
-                  ) : screen === 'favourites' ? (
-                    <StatsFavourites
-                      league={league}
-                      through={data.status?.through?.date ?? null}
-                      onOpenPage={onOpenPage}
-                      onOpenData={openData}
-                    />
-                  ) : screen === 'standings' ? (
-                    <StatsStandings
-                      data={data}
-                      scope={scope}
-                      onScope={setChosen}
-                      onOpenTeam={openTeam}
-                    />
-                  ) : playerBoard || teamBoard ? (
-                    <StatsLeaderboard
-                      key={playerBoard ? 'player' : 'team'}
-                      entity={playerBoard ? 'player' : 'team'}
-                      data={data}
-                      scope={scope}
-                      onScope={setChosen}
-                      open={open}
-                      views={views}
-                      onSaveView={saveView}
-                      onDeleteView={deleteView}
-                      onOpenView={openView}
-                      onOpenRow={playerBoard ? openPlayer : openTeam}
-                    />
-                  ) : screen === 'explore' ? (
-                    <StatsExplore
-                      data={data}
-                      scope={scope}
-                      onScope={setChosen}
-                      tab={exploreTab}
-                      onTab={setExploreTab}
-                      chart={chart}
-                      onChart={setChart}
-                      compare={compare}
-                      onCompare={setCompare}
-                      trends={trends}
-                      onTrends={setTrends}
-                      trendsFallback={lastShown}
-                      onOpenPlayer={openPlayer}
-                      onOpenTeam={openTeam}
-                    />
-                  ) : screen === 'glossary' ? (
-                    <StatsGlossary catalogue={data.catalogue} />
-                  ) : (
-                    empty
-                  )}
-                </main>
-                <TrayBar
-                  tray={tray}
-                  data={data}
-                  shown={!onCompareScreen}
-                  onOpenPlayer={openPlayer}
-                  onOpenTeam={openTeam}
-                />
+                      empty
+                    )}
+                  </main>
+                  <JumpBox
+                    ref={jump}
+                    data={data}
+                    recent={history?.list ?? []}
+                    onGo={(i) => history?.onGo(i)}
+                    onOpenPlayer={(id, season) => {
+                      if (season === scope.season || !onOpenPage) return openPlayer(id)
+                      onOpenPage({
+                        league,
+                        screen: 'player',
+                        team: null,
+                        player: { id, position: null },
+                        season
+                      })
+                    }}
+                    onOpenTeam={openTeam}
+                    onOpenScreen={(to, tab) => {
+                      if (tab) setExploreTab(tab)
+                      if (to !== screen) onNavVia?.()
+                      startTransition(() => setScreen(to))
+                    }}
+                    onOpenMetric={openMetricBoard}
+                    onOpenAnswer={(board) => {
+                      // The answer was read in the league's default scope: the board opens in it, so
+                      // its first five are the five shown. Back returns to the scope before. The
+                      // scope changes in the board's own transition: alone, it would render first on
+                      // the page left, and the history would keep that page in the new scope.
+                      startTransition(() => {
+                        setChosen(null)
+                        openBoard(board, null)
+                      })
+                    }}
+                    onSearchGlossary={(text) => openGlossary(text)}
+                  />
+                  <TrayBar
+                    tray={tray}
+                    data={data}
+                    shown={!onCompareScreen}
+                    onOpenPlayer={openPlayer}
+                    onOpenTeam={openTeam}
+                  />
+                </DoorProvider>
               </TrayProvider>
             </PeekProvider>
           </MotionVisits>

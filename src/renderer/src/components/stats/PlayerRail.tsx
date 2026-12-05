@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { MetricHover } from '@/components/stats/MetricCard'
 import { PickButton } from '@/components/stats/Tray'
 import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
 import type { FilterItem } from '@/lib/stats/filters'
@@ -317,7 +318,20 @@ export function PlayerRail({
         <span className="min-w-0 truncate whitespace-nowrap">
           {railCount(shownRows.length, found.rows.length + otherRows.length, code, range)}
         </span>
-        <span className="shrink-0">{byId.get(metric)?.short ?? ''}</span>
+        {/* The sorted statistic's abbreviation shows its card, as every abbreviation does (T1910). */}
+        {byId.get(metric) ? (
+          <MetricHover info={byId.get(metric)!}>
+            <span
+              tabIndex={0}
+              data-rail-metric={metric}
+              className="shrink-0 cursor-default outline-none focus-visible:rounded-[3px] focus-visible:shadow-[0_0_0_2px_var(--cobalt)]"
+            >
+              {byId.get(metric)!.short}
+            </span>
+          </MetricHover>
+        ) : (
+          <span className="shrink-0" />
+        )}
       </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
         {error && <div className="px-3.5 py-6 text-[12.5px] text-bad">{error}</div>}

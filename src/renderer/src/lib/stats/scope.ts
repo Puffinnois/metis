@@ -283,3 +283,23 @@ export function rangeLabel(scope: StatsScope, entity: Entity = 'player'): string
 export function scopeLabel(scope: StatsScope, entity: Entity = 'player'): string {
   return `${seasonLabel(scope.season)} · ${typeLabel(scope.seasonType)} · ${rangeLabel(scope, entity)}`
 }
+
+/**
+ * What an empty screen says. A game date appears with the first box score, long before the load is
+ * done, so it does not mean the data is in: what is running decides, and a stopped load says so.
+ */
+export function emptyScreenNote(status: StatsStatus | null, league: League): string {
+  // A league with no data yet (the registry's `hasData`): its reason, never an error.
+  if (status?.noData) return status.noData
+  if (status?.builtAt) return 'This screen is not built yet.'
+  if (status?.noRoom)
+    return `Not enough disk space to load ${league.name} data. See the Data panel.`
+  if (status?.paused) return 'Loading is paused. Resume it in the Data panel.'
+  if (status?.busy) {
+    return `${league.name} data is loading. Screens open once the box scores are in and their tables are built.`
+  }
+  // Files loaded (a load that wrote rows) with no table built from them; the date needs the tables.
+  if (status?.updatedAt)
+    return 'The tables are not built yet. Metis tries again on its next refresh.'
+  return `No stats yet: ${league.name} data has not been loaded.`
+}

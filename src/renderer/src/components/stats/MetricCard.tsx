@@ -126,7 +126,15 @@ export function MetricCardBody({
   return (
     <div className={cn('flex flex-col gap-2 text-[12px] leading-[1.4] text-fg-2', className)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[13.5px] font-semibold text-fg">{info.label}</span>
+        {/* The plain name with its abbreviation (T1910): a page that shows one finds the other here. */}
+        <span className="min-w-0">
+          <span className="text-[13.5px] font-semibold text-fg">{info.label}</span>
+          {info.short && info.short !== info.label && (
+            <span className="ml-1.5 font-mono text-[11px] text-fg-3" data-metric-short="">
+              {info.short}
+            </span>
+          )}
+        </span>
         <span className="shrink-0 rounded-[4px] bg-cobalt-soft px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-cobalt">
           {familyLabel(info.family)}
         </span>
@@ -178,8 +186,15 @@ export function MetricHover({
   // A press on the head (a sort) closes the card and keeps it shut until the pointer leaves: the sort
   // runs while the button is down and may move the head under a still pointer, and Chromium sends no
   // boundary events while a button is held, so nothing else would cancel the card's open delay.
+  // Enter or Space on a focused name is the same press by key: on a statistic's doorway (T1910) it
+  // opens the doorway card, and the two cards are never on screen together. The focus given back when
+  // that card closes keeps this one shut until the focus leaves.
   const [open, setOpen] = useState(false)
   const pressed = useRef(false)
+  const press = (): void => {
+    pressed.current = true
+    setOpen(false)
+  }
   return (
     <HoverCard.Root
       openDelay={350}
@@ -189,11 +204,16 @@ export function MetricHover({
     >
       <HoverCard.Trigger
         asChild
-        onPointerDown={() => {
-          pressed.current = true
-          setOpen(false)
+        onPointerDown={press}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') press()
         }}
         onPointerLeave={() => (pressed.current = false)}
+        onBlur={(e) => {
+          // The focus going into the doorway card is not leaving: it comes back on Escape.
+          const to = e.relatedTarget as Element | null
+          if (!to?.closest('[data-door-content]')) pressed.current = false
+        }}
       >
         {children}
       </HoverCard.Trigger>

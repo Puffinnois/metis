@@ -507,6 +507,7 @@ export function StatsPlayer({
                 }
                 lines={glance ? glanceLines(glance.lines) : null}
                 error={overview.error ?? own.error}
+                door={{ entity: 'player', id: player, name: info.name }}
               />
             )}
             <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
@@ -1072,6 +1073,11 @@ function Header({
                   value={t.value}
                   label={t.label}
                   title={t.title}
+                  // A stand-in has no statistic behind it yet: no card, no doorway.
+                  info={tiles.length > 0 ? data.byId.get(t.metric) : undefined}
+                  door={
+                    tiles.length > 0 ? { entity: 'player', id: info.id, name: info.name } : null
+                  }
                   note={
                     <>
                       {t.chip && <ToneChip tone={t.tone}>{t.chip}</ToneChip>}
