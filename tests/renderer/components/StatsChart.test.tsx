@@ -247,7 +247,8 @@ describe('the chart', () => {
       said: { text: '', at: 0, n: 0, live: false },
       mark: vi.fn(),
       setExample: vi.fn(),
-      nameOf: () => null
+      nameOf: () => null,
+      takeRow: () => null
     }
     render(<Harness tray={tray} />)
     await waitFor(() => expect(dots()).toHaveLength(15))

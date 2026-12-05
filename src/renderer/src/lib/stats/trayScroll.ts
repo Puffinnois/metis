@@ -1,22 +1,16 @@
+import { useLayoutEffect, useRef } from 'react'
+
 /**
  * The first pick brings the Compare tray in and the screen above gives up its height (T1916). If that
  * hides the row just picked under the list's new foot, the list scrolls just enough to show it again,
- * by at most the tray's height; otherwise nothing moves (the manager's ruling 13).
+ * by at most the tray's height; otherwise nothing moves (the manager's ruling 13). Only a pick made on
+ * a row brings this: the row is the one the press or C was on (`PickSubject.on`), never looked up, so a
+ * focused container (the rail's list) or another row of the same subject is never measured.
  */
 
-/** The row just picked: the focused name or row when it is that subject's, else the row of its pick. */
-function pickedRow(id: string): HTMLElement | null {
-  const row = (el: Element | null): HTMLElement | null =>
-    (el?.closest<HTMLElement>('tr, [role="row"], [data-index]') ?? el) as HTMLElement | null
-  const active = document.activeElement
-  if (active instanceof HTMLElement && active !== document.body) {
-    const mine =
-      active.querySelector(`[data-pick-id="${CSS.escape(id)}"]`) ??
-      active.closest('[data-index], tr')?.querySelector(`[data-pick-id="${CSS.escape(id)}"]`)
-    if (mine || (active.dataset.link ?? '').includes(`:${id}`)) return row(active)
-  }
-  return row(document.querySelector(`[data-pick-id="${CSS.escape(id)}"]`))
-}
+/** The row an element sits on: a table row, a list's row, a virtual list's row; else the element. */
+const rowOf = (el: HTMLElement): HTMLElement =>
+  el.closest<HTMLElement>('tr, [role="row"], [data-index]') ?? el
 
 /** The nearest ancestor that scrolls up and down. */
 function scroller(el: HTMLElement): HTMLElement | null {
@@ -27,10 +21,10 @@ function scroller(el: HTMLElement): HTMLElement | null {
   return null
 }
 
-/** Scrolls the picked row back into view by at most `room` px; gives how far it moved. */
-export function keepPickInView(id: string, room: number): number {
-  const row = pickedRow(id)
-  if (!row) return 0
+/** Scrolls the row `on` sits on back into view by at most `room` px; gives how far it moved. */
+export function keepPickInView(on: HTMLElement, room: number): number {
+  if (!on.isConnected) return 0
+  const row = rowOf(on)
   const list = scroller(row)
   if (!list) return 0
   const box = row.getBoundingClientRect()
@@ -42,4 +36,24 @@ export function keepPickInView(id: string, room: number): number {
   const by = Math.min(Math.ceil(hidden), room)
   list.scrollTop += by
   return by
+}
+
+/**
+ * Runs `keepPickInView` when the tray comes in: picks going from none to one while it is shown, on
+ * the row the pick was made on (`takeRow`), if any.
+ */
+export function useKeepFirstPickInView(
+  picks: number,
+  shown: boolean,
+  takeRow: () => HTMLElement | null,
+  room: number
+): void {
+  const before = useRef(picks)
+  useLayoutEffect(() => {
+    const came = shown && picks === 1 && before.current === 0
+    before.current = picks
+    // Only a pick made on a row: one brought back by undo, or made off a row, has none.
+    const row = came ? takeRow() : null
+    if (row) keepPickInView(row, room)
+  }, [shown, picks, takeRow, room])
 }

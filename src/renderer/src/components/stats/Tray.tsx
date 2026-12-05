@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import { PlayerHeadshot } from '@/components/pictures/PlayerHeadshot'
 import { TeamLogo } from '@/components/pictures/TeamLogo'
@@ -71,6 +71,8 @@ export function TrayBar({
   }, [tray.said.at])
   const note = tray.said.at > over ? tray.said.text : ''
   const what = state.entity === 'player' ? 'players' : 'teams'
+  const bar = useRef<HTMLElement>(null)
+  const focusProps = useFocusAfterRemoval(state, bar, shown)
   return (
     <>
       {/* Polite, without the status role the undo toast's region has: one line said per pick. Two
@@ -85,6 +87,8 @@ export function TrayBar({
         <section
           aria-label={`Compare tray, ${n} ${n === 1 ? what.slice(0, -1) : what}`}
           data-tray=""
+          ref={bar}
+          {...focusProps}
           style={{ height: TRAY_PX }}
           className="flex flex-none items-center gap-2.5 border-t border-line bg-panel px-4"
         >
@@ -131,6 +135,70 @@ export function TrayBar({
       )}
     </>
   )
+}
+
+/** The element of the bar that held the focus, and the pick it belongs to. */
+interface BarFocus {
+  el: HTMLElement
+  pick: string | null
+}
+
+/**
+ * Keeps the keyboard in place when a pick goes from the tray (its remove, C on its name, Clear): the
+ * focus goes to the next pick's name, else the previous one's, and when the tray empties, to the nav's
+ * button for the page on screen, where a change of page leaves it. Only when the element that held it
+ * went with the pick: picks brought back by Undo, or taken out from elsewhere, move nothing.
+ */
+function useFocusAfterRemoval(
+  state: CompareState,
+  bar: React.RefObject<HTMLElement | null>,
+  shown: boolean
+): Pick<React.HTMLAttributes<HTMLElement>, 'onFocus' | 'onBlur'> {
+  const focused = useRef<BarFocus | null>(null)
+  // A bar taken away with its picks kept (Compare opened) holds no focus to move on.
+  useEffect(() => {
+    if (!shown) focused.current = null
+  }, [shown])
+  const ids = state.slots.filter((x): x is string => x !== null)
+  const key = ids.join(' ')
+  const before = useRef(ids)
+  useLayoutEffect(() => {
+    const prev = before.current
+    const now = key ? key.split(' ') : []
+    before.current = now
+    const was = focused.current
+    if (!was || was.el.isConnected) return
+    focused.current = null
+    const active = document.activeElement
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) return
+    if (!prev.some((id) => !now.includes(id))) return
+    const at = was.pick ? prev.indexOf(was.pick) : -1
+    const next =
+      at < 0
+        ? now[0]
+        : (prev.slice(at + 1).find((id) => now.includes(id)) ??
+          prev
+            .slice(0, at)
+            .reverse()
+            .find((id) => now.includes(id)))
+    const target = next
+      ? [...(bar.current?.querySelectorAll('[data-tray-pick]') ?? [])]
+          .find((li) => li.getAttribute('data-tray-pick') === next)
+          ?.querySelector<HTMLElement>('button[data-name]')
+      : document.querySelector<HTMLElement>('nav button[aria-current="page"]')
+    target?.focus()
+  }, [key, bar])
+  return {
+    onFocus: (e) => {
+      const pick = e.target.closest('[data-tray-pick]')?.getAttribute('data-tray-pick')
+      focused.current = { el: e.target, pick: pick ?? null }
+    },
+    onBlur: (e) => {
+      // Focus moved somewhere else on purpose; a removal blurs with nowhere to go.
+      const to = e.relatedTarget
+      if (to instanceof Node && !e.currentTarget.contains(to)) focused.current = null
+    }
+  }
 }
 
 /** One pick in the tray: its slot's colour ring, picture, name (a link like any other) and a remove. */
@@ -226,7 +294,7 @@ export function PickButton({
       data-pick-id={id}
       onClick={(e) => {
         e.stopPropagation()
-        tray.toggle({ entity, id, name })
+        tray.toggle({ entity, id, name, on: e.currentTarget })
       }}
       className={cn(
         'inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] outline-none',

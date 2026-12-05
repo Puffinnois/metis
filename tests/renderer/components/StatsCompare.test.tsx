@@ -202,6 +202,9 @@ function TrayHarness(): React.JSX.Element {
       </span>
       <output data-toast="">{toast?.text ?? ''}</output>
       <output data-slots="">{state.slots.join(',')}</output>
+      <output data-names="">
+        {['p1', 'p2', 'p3', 'p4'].map((id) => tray.nameOf(id) ?? '-').join(',')}
+      </output>
     </TrayProvider>
   )
 }
@@ -388,6 +391,19 @@ describe('StatsCompare', () => {
       expect(slotsNow()).toBe(',,')
       await waitFor(() => expect(within(slot(1)).getByText('Luka Dončić')).toBeTruthy())
       expect(document.querySelector('[data-compare-example]')).not.toBeNull()
+    })
+
+    it('gives the tray the names of the leaders kept and of a pick from a card’s search', async () => {
+      render(<TrayHarness />)
+      const names = (): string => document.querySelector('[data-names]')?.textContent ?? ''
+      await waitFor(() => expect(within(slot(1)).getByText('Luka Dončić')).toBeTruthy())
+      fireEvent.click(within(slot(1)).getByRole('button', { name: 'Remove Luka Dončić' }))
+      expect(names()).toBe('Shai Gilgeous-Alexander,Luka Dončić,Nikola Jokić,-')
+      const input = within(slot(1)).getByRole('textbox', { name: 'Add the second player' })
+      fireEvent.focus(input)
+      fireEvent.change(input, { target: { value: 'bench' } })
+      fireEvent.mouseDown(within(slot(1)).getByRole('button', { name: /Bench Player/ }))
+      expect(names()).toMatch(/,Bench Player$/)
     })
   })
 })

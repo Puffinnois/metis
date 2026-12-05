@@ -112,8 +112,10 @@ export function FavouriteStar({
           kind: 'lasting',
           ...(words.toast ? { toast: words.toast } : {})
         })
-        // A write that fails puts the star back: the step and its toast go, and the failure is said.
-        favourites.toggle(kind, id, name, () => {
+        // A write that fails puts the star back: this press's step and its toast go, and the
+        // failure is said.
+        void favourites.toggle(kind, id, name).then((ok) => {
+          if (ok) return
           dropUndo(pushed.id)
           noteInToast(words.failed)
         })

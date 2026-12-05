@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CompareToggle, PickButton, TrayBar } from '@/components/stats/Tray'
 import { DEFAULT_COMPARE, type CompareState } from '@/lib/stats/compare'
 import { trayPlace } from '@/lib/stats/tray'
-import { TrayProvider, useTrayState, type Example } from '@/lib/stats/useTray'
+import { TrayProvider, useTrayState, type Example, type Tray } from '@/lib/stats/useTray'
 import type { StatsData } from '@/lib/stats/useStats'
 import { resetUndo, undoLast, undoStep, undoSteps, useUndoToast } from '@/lib/undo'
 import type { StatsSeason } from '@shared/stats/types'
@@ -73,7 +73,8 @@ function Harness({
   onOpen = () => {},
   onOpenPage = () => {},
   example = null,
-  player = false
+  player = false,
+  grab
 }: {
   initial?: CompareState
   shown?: boolean
@@ -83,6 +84,8 @@ function Harness({
   example?: Example | null
   /** A player's pick button too, for a tray of players. */
   player?: boolean
+  /** Hands the tray out, for a test to read what is not on screen. */
+  grab?: (tray: Tray) => void
 }): React.JSX.Element {
   const [compare, setCompare] = useState(initial)
   const tray = useTrayState({
@@ -94,9 +97,15 @@ function Harness({
     onOpen
   })
   const { setExample } = tray
+  grab?.(tray)
   useEffect(() => setExample(example), [setExample, example])
   return (
     <TrayProvider value={tray}>
+      <nav>
+        <button type="button" aria-current="page">
+          Leaderboards
+        </button>
+      </nav>
       <ul>
         {TEAMS.map(([id, name]) => (
           <li key={id} className="group/fav">
@@ -252,7 +261,7 @@ describe('the Compare tray (T1916)', () => {
   })
 
   it('makes the three leaders of Compare’s example the picks on a pick of one of them', () => {
-    const example: Example = { entity: 'team', slots: ['BOS', 'LAL', 'NYK'] }
+    const example: Example = { entity: 'team', slots: ['BOS', 'LAL', 'NYK'], names: {} }
     render(<Harness example={example} />)
     add('Los Angeles Lakers')
     expect(
@@ -270,6 +279,19 @@ describe('the Compare tray (T1916)', () => {
         e.getAttribute('data-tray-pick')
       )
     ).toEqual(['BOS', 'NYK'])
+  })
+
+  it('names the leaders kept from the example by the names Compare showed', () => {
+    const example: Example = {
+      entity: 'player',
+      slots: ['P1', 'P9', 'P3'],
+      names: { P1: 'Pat One', P3: 'Pat Three' }
+    }
+    render(<Harness example={example} player initial={{ ...DEFAULT_COMPARE, entity: 'player' }} />)
+    add('Pat Nine')
+    expect(
+      [...document.querySelectorAll('[data-tray] button[data-name]')].map((e) => e.textContent)
+    ).toEqual(['Pat One', 'Pat Nine', 'Pat Three'])
   })
 
   it('says a line the same as the last again, in the other region', () => {
@@ -316,6 +338,66 @@ describe('the Compare tray (T1916)', () => {
     expect(document.activeElement).toBe(name)
     fireEvent.click(name)
     expect(onOpenPage).toHaveBeenCalledWith('BOS')
+  })
+
+  it('moves the focus to the next pick’s name, else the previous, then to the nav (B2)', async () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    add('New York Knicks')
+    const remove = (name: string): void => {
+      // The bar's own remove, not the row's pick of the same name.
+      const own = [...document.querySelectorAll<HTMLElement>('[data-tray] button')].find(
+        (b) => b.getAttribute('aria-label') === `Remove ${name} from Compare`
+      )!
+      own.focus()
+      fireEvent.click(own)
+    }
+    const name = (): string | null =>
+      (document.activeElement as HTMLElement).getAttribute('data-name')
+    remove('Los Angeles Lakers')
+    expect(name()).toBe('New York Knicks')
+    remove('New York Knicks')
+    expect(name()).toBe('Boston Celtics')
+    remove('Boston Celtics')
+    expect(region()).toBeNull()
+    // Where a change of page leaves it: the nav's button for the page on screen.
+    expect(document.activeElement?.textContent).toBe('Leaderboards')
+    // An Undo bringing the tray back leaves the focus where it is.
+    await act(() => undoLast(trayPlace('nba')))
+    expect(region()).not.toBeNull()
+    expect(document.activeElement?.textContent).toBe('Leaderboards')
+  })
+
+  it('sends the focus to the nav after Clear by keyboard, and nowhere on a removal from elsewhere', () => {
+    render(<Harness />)
+    add('Boston Celtics')
+    add('Los Angeles Lakers')
+    // A pick taken out from its row, the focus elsewhere: nothing moves.
+    const other = screen.getByRole('button', { name: 'Compare' })
+    other.focus()
+    fireEvent.click(document.querySelectorAll<HTMLElement>('[data-pick="true"]')[0])
+    expect(document.activeElement).toBe(other)
+    const clear = screen.getByRole('button', { name: 'Clear' })
+    clear.focus()
+    fireEvent.click(clear)
+    expect(region()).toBeNull()
+    expect(document.activeElement?.textContent).toBe('Leaderboards')
+  })
+
+  it('gives the row a pick was made on once, and none after an undo or from a header', async () => {
+    let tray: Tray | null = null
+    render(<Harness grab={(t) => (tray = t)} />)
+    add('Boston Celtics')
+    const pick = document.querySelectorAll<HTMLElement>('[data-pick="true"]')[0]
+    expect(tray!.takeRow()).toBe(pick)
+    expect(tray!.takeRow()).toBeNull()
+    add('Los Angeles Lakers')
+    await act(() => undoLast(trayPlace('nba')))
+    expect(tray!.takeRow()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    fireEvent.click(document.querySelector<HTMLElement>('[data-compare-toggle]')!)
+    expect(tray!.takeRow()).toBeNull()
   })
 
   it('names a player by the name they were picked with until their record loads', () => {

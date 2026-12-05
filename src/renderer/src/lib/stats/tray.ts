@@ -1,5 +1,7 @@
 import type { Entity } from '@shared/stats/types'
+import { UndoRefused } from '@/lib/undo'
 import { NO_SLOTS, noPicks, type CompareState, type Slots } from './compare'
+import type { Favourites } from './favourites'
 
 /**
  * The Compare tray (T1916): Compare's own picks, shown on every screen of the league. There is no list
@@ -14,6 +16,11 @@ export interface PickSubject {
   entity: Entity
   id: string
   name: string
+  /**
+   * The row (or a name on it) the pick was made on: a row's pick button, C on a focused row or name.
+   * The first pick keeps it in view when the tray takes its room; a pick from elsewhere has none.
+   */
+  on?: HTMLElement | null
 }
 
 /** What a pick did: added, taken out, or refused because the tray holds the other kind or is full. */
@@ -140,6 +147,21 @@ export interface StarStep {
   name: string
   /** Whether it was a favourite before. */
   on: boolean
+}
+
+/**
+ * Puts a star back as it was before its step, through the same toggle a press uses, so the home keeps
+ * its rule for a card (T1912). Nothing to put back (changed since, or a write that failed) is refused,
+ * never "Undone"; a write that fails throws, so undo keeps the step once and drops it on a second
+ * failure (T1915's rule).
+ */
+export async function undoStar(
+  favourites: Pick<Favourites, 'isFavourite' | 'toggle'>,
+  s: StarStep
+): Promise<void> {
+  if (favourites.isFavourite(s.kind, s.id) === s.on)
+    throw new UndoRefused(`${s.name} is already ${s.on ? 'starred' : 'without a star'}`)
+  if (!(await favourites.toggle(s.kind, s.id, s.name))) throw new Error('it was not saved')
 }
 
 /** The words of a star's step, its toast for one taken off, and what is said when the write fails. */

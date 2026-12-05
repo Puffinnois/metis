@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import { FavouriteName } from '@/components/stats/FavouriteStar'
 import { FAV_GUTTER_EDGE, useFavourites } from '@/lib/stats/favourites'
 import { cn } from '@/lib/utils'
@@ -76,7 +75,6 @@ export function MiniTable({
   minWidth?: number
 }): React.JSX.Element {
   const align = (i: number): string => (i === 0 || left.includes(i) ? 'text-left' : 'text-right')
-  const uid = useId()
   return (
     <div
       // An 8 px gutter on the left, taken back by the margin so no cell moves: a favourite's edge is
@@ -120,9 +118,6 @@ export function MiniTable({
             title={r.title}
             {...linkRest(r.link ?? null)}
             data-name={r.link ? r.name : undefined}
-            // The row's pick sits beside its button (a button cannot hold another), owned by the row
-            // so a screen reader finds it in the row.
-            aria-owns={r.pick ? `${uid}-pick-${r.key}` : undefined}
             onClick={r.onOpen}
             className={cn(style, 'w-full cursor-pointer text-left hover:bg-hover')}
             style={{ gridTemplateColumns: columns }}
@@ -141,14 +136,11 @@ export function MiniTable({
           </div>
         )
         return r.pick ? (
+          // The pick is a labelled sibling of the row's button, not in the row: a button's children
+          // are presentational, so no place inside the row would keep it a button (T1916).
           <div key={r.key} className="group/fav relative">
             {row}
-            <span
-              id={`${uid}-pick-${r.key}`}
-              className="absolute top-1/2 left-0 flex -translate-y-1/2"
-            >
-              {r.pick}
-            </span>
+            <span className="absolute top-1/2 left-0 flex -translate-y-1/2">{r.pick}</span>
           </div>
         ) : (
           row

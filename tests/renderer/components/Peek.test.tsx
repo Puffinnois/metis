@@ -108,7 +108,7 @@ function draw(
     players: new Set(),
     teams: new Set(),
     isFavourite: () => false,
-    toggle: vi.fn(),
+    toggle: vi.fn(() => Promise.resolve(true)),
     all: emptyFavourites(),
     ready: true
   }
@@ -474,10 +474,12 @@ describe('C picks for Compare (T1916)', () => {
     const { row } = draw(a)
     row.focus()
     fireEvent.keyDown(row, { key: 'c' })
+    // With the name on the row it was made on, for the first pick to keep in view.
     expect(a.toggleCompare).toHaveBeenCalledWith({
       entity: 'player',
       id: '203999',
-      name: 'Nikola Jokić'
+      name: 'Nikola Jokić',
+      on: row.querySelector('[data-link]')
     })
     expect(card()).toBeNull()
   })

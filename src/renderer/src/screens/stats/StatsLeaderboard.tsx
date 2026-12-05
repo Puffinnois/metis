@@ -306,8 +306,10 @@ export function StatsLeaderboard({
       const named = label ?? boardChange(board, next, words)
       const step: BoardStep = { kind: 'board', board, view: viewId }
       const key = label ? undefined : boardChangeKey(board, next)
+      // The board's steps each hold the whole board: taken back newest first (`ordered`).
       pushUndo(place, named, step, {
         toast: toast ?? removalToast(named),
+        ordered: true,
         ...(key ? { key } : {})
       })
     }
@@ -319,7 +321,10 @@ export function StatsLeaderboard({
     if (JSON.stringify(next) === JSON.stringify(scope)) return
     const step: BoardStep = { kind: 'scope', scope }
     const key = scopeChangeKey(scope, next)
-    pushUndo(place, scopeChange(scope, next, entity), step, key ? { key } : {})
+    pushUndo(place, scopeChange(scope, next, entity), step, {
+      ordered: true,
+      ...(key ? { key } : {})
+    })
     toTop()
     onScope(next)
   }
@@ -373,7 +378,7 @@ export function StatsLeaderboard({
   }
   const openView = (v: StatsView): void => {
     const step: BoardStep = { kind: 'board', board, view: viewId }
-    pushUndo(place, `opening “${v.name}”`, step)
+    pushUndo(place, `opening “${v.name}”`, step, { ordered: true })
     // A view is a question of its own: its answer is read from the top. Its undo, like any board
     // step's, goes back to the top only if the board it puts back asks something else.
     toTop()

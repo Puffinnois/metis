@@ -23,10 +23,11 @@ export interface Favourites {
   teams: ReadonlySet<string>
   isFavourite(kind: FavouriteKind, id: string): boolean
   /**
-   * Stars it, or takes the star away, in the league on screen. `onFailed` is called when the write
-   * fails and the star goes back to what is stored, so a caller can take back what it said.
+   * Stars it, or takes the star away, in the league on screen. Answers false when the write failed
+   * and the star went back to what is stored, so a caller can take back what it said; true once it
+   * is stored, or when a later toggle of the same star was made meanwhile, whose write decides.
    */
-  toggle(kind: FavouriteKind, id: string, name: string, onFailed?: () => void): void
+  toggle(kind: FavouriteKind, id: string, name: string): Promise<boolean>
   /** Every league's favourites, for the Favourites page: one read, each league's in starred order. */
   all: FavouritesByLeague
   /** False until the first read is in. */
@@ -104,7 +105,7 @@ const NO_SETS: FavouriteSets = { players: new Set(), teams: new Set() }
 const INERT: Favourites = {
   ...NO_SETS,
   isFavourite: () => false,
-  toggle: () => undefined,
+  toggle: () => Promise.resolve(true),
   all: emptyFavourites(),
   ready: false
 }
@@ -140,44 +141,60 @@ export function useFavouritesState(
     setAll(next)
   }, [])
 
+  /** Runs a read or a write; answers whether it went through. */
   const settle = useCallback(
-    (ask: () => Promise<FavouritesByLeague>, write: boolean, onFailed?: () => void): void => {
+    (ask: () => Promise<FavouritesByLeague>, write: boolean): Promise<boolean> => {
       const answered = (mine: number) => (answer: FavouritesByLeague) => {
         if (mine !== seq.current) return
         put(answer)
         setReady(true)
       }
       const mine = ++seq.current
-      void ask().then(answered(mine), (err: unknown) => {
-        console.error(`favourites: the ${write ? 'change' : 'read'} failed`, err)
-        if (write) onFailed?.()
-        // A failed change goes back to what is stored, whatever the toggle showed.
-        if (!write || mine !== seq.current) return
-        const again = ++seq.current
-        void source
-          .all()
-          .then(answered(again), (e: unknown) => console.error('favourites: the read failed', e))
-      })
+      return ask().then(
+        (answer) => {
+          answered(mine)(answer)
+          return true
+        },
+        (err: unknown) => {
+          console.error(`favourites: the ${write ? 'change' : 'read'} failed`, err)
+          // A failed change goes back to what is stored, whatever the toggle showed.
+          if (write && mine === seq.current) {
+            const again = ++seq.current
+            void source
+              .all()
+              .then(answered(again), (e: unknown) =>
+                console.error('favourites: the read failed', e)
+              )
+          }
+          return false
+        }
+      )
     },
     [source, put]
   )
 
   useEffect(() => {
-    settle(() => source.all(), false)
+    void settle(() => source.all(), false)
   }, [league, source, settle])
 
   const sets = useMemo(() => setsOf(all[league] ?? []), [all, league])
 
+  // Each star's latest toggle: a write that fails under a later toggle of the same star is not
+  // reported, since the later write decides what is stored (T1916).
+  const latestOf = useRef(new Map<string, number>())
   const toggle = useCallback(
-    (kind: FavouriteKind, id: string, name: string, onFailed?: () => void) => {
+    async (kind: FavouriteKind, id: string, name: string): Promise<boolean> => {
       const current = allRef.current
       const on = !(current[league] ?? []).some((f) => f.kind === kind && f.id === id)
+      const key = `${league}|${kind}|${id}`
+      const mine = (latestOf.current.get(key) ?? 0) + 1
+      latestOf.current.set(key, mine)
       put(toggled(current, league, kind, id, name, on, now()))
-      settle(
+      const ok = await settle(
         () => (on ? source.add(league, kind, id, name) : source.remove(league, kind, id)),
-        true,
-        onFailed
+        true
       )
+      return ok || latestOf.current.get(key) !== mine
     },
     [league, source, now, settle, put]
   )

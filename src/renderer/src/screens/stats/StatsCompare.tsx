@@ -117,10 +117,20 @@ export function StatsCompare({
   // The tray hears which leaders are on screen, so C or the peek on one of them keeps all three
   // (T1916, the manager's ruling 1a).
   const setExample = tray?.setExample
+  // The leaders' names go with them into the tray, which would otherwise show "…" until each
+  // player's record loads.
+  const exampleNames = useMemo(() => {
+    const names: Record<string, string> = {}
+    for (const id of example ?? []) {
+      const name = id ? ranked?.rows.find((r) => r.id === id)?.name : undefined
+      if (id && name) names[id] = name
+    }
+    return names
+  }, [example, ranked])
   useEffect(() => {
-    setExample?.(example ? { entity, slots: example } : null)
+    setExample?.(example ? { entity, slots: example, names: exampleNames } : null)
     return () => setExample?.(null)
-  }, [setExample, example, entity])
+  }, [setExample, example, entity, exampleNames])
 
   // Over several seasons a player's own seasons say which metrics cover them.
   const infos = [
@@ -282,14 +292,19 @@ export function StatsCompare({
             // while the example shows, what is on screen becomes the reader's picks: they chose to
             // compare against the others they were looking at.
             onPick={(v) => {
-              tray?.mark(`the ${ORDINAL[k]} pick in Compare`)
+              const name = candidates.find((c) => c.id === v)?.name
+              tray?.mark(`the ${ORDINAL[k]} pick in Compare`, undefined, {
+                ...exampleNames,
+                ...(name ? { [v]: name } : {})
+              })
               update((s) => setSlot(example ? { ...s, slots: example } : s, k, v))
             }}
             // A removal says so with Undo, as one from the tray does.
             onRemove={() => {
               tray?.mark(
                 `removing ${cardName(k)} from Compare`,
-                `Removed ${cardName(k)} from Compare`
+                `Removed ${cardName(k)} from Compare`,
+                exampleNames
               )
               update((s) => setSlot(example ? { ...s, slots: example } : s, k, null))
             }}

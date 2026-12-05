@@ -39,19 +39,32 @@ export interface Tray {
    * a line said twice in a row is heard twice.
    */
   said: Said
-  /** A step of undo for a change made on Compare itself (a slot filled, replaced or emptied). */
-  mark: (label: string, toast?: string) => void
+  /**
+   * A step of undo for a change made on Compare itself (a slot filled, replaced or emptied), with the
+   * names of the subjects it puts in the tray, for while their records load.
+   */
+  mark: (label: string, toast?: string, names?: Names) => void
   /** The leaders Compare shows as its example, while it shows them; null elsewhere. */
   setExample: (example: Example | null) => void
   /** The name a pick was made with, for while its record loads. */
   nameOf: (id: string) => string | null
+  /**
+   * The row the latest addition was made on, taken once: the first pick keeps it in view. Null after
+   * a removal, a Clear or an undo, and for a pick made off a row.
+   */
+  takeRow: () => HTMLElement | null
 }
 
 /** Compare's example: the leaders it shows while the reader has no picks of their own. */
 export interface Example {
   entity: CompareState['entity']
   slots: Slots
+  /** Each leader's name, as Compare shows it. */
+  names: Names
 }
+
+/** Names by id. */
+export type Names = Readonly<Record<string, string>>
 
 export interface Said {
   text: string
@@ -95,16 +108,19 @@ export function useTrayState({
   const [said, setSaid] = useState<Said>({ text: '', at: 0, n: 0, live: false })
   const say = (text: string, live = true): void =>
     setSaid((s) => ({ text, at: Date.now(), n: s.n + 1, live }))
+  // Each step holds the whole tray as it was, so they are `ordered`: taken back newest first.
   const place = trayPlace(league)
   // The leaders on Compare's screen while they show (Compare sets them), and the names picks were made
   // with: neither is state of the screens, so refs.
   const example = useRef<Example | null>(null)
   const names = useRef(new Map<string, string>())
+  const madeOn = useRef<HTMLElement | null>(null)
 
   useUndoHandler(place, (step) => {
     const next = restorePicks(latest.current, step as PickStep)
     latest.current = next
     setCompare(() => next)
+    madeOn.current = null
     // The note goes with what it said: an undone change leaves none.
     say('', false)
   })
@@ -117,6 +133,7 @@ export function useTrayState({
   const toggle = (s: PickSubject): PickOutcome => {
     const before = latest.current
     names.current.set(s.id, s.name)
+    madeOn.current = null
     // An act on one of Compare's example leaders makes the three on screen the reader's picks, the
     // pressed one among them (the manager's ruling 1a), as the slot cards' own search and remove do.
     const shown = example.current
@@ -127,20 +144,29 @@ export function useTrayState({
       shown.entity === s.entity &&
       shown.slots.includes(s.id)
     ) {
+      remember(shown.names)
       const next: CompareState = {
         ...before,
         entity: shown.entity,
         slots: shown.slots,
         autofill: false
       }
-      pushUndo(place, 'keeping the leaders in Compare', pickStep(before), { kind: 'lasting' })
+      pushUndo(place, 'keeping the leaders in Compare', pickStep(before), {
+        kind: 'lasting',
+        ordered: true
+      })
+      madeOn.current = s.on ?? null
       put(next)
       say(pickWords('added', s.name, next, s.entity))
       return 'added'
     }
     const { state: next, outcome } = togglePick(before, s)
     if (outcome === 'added') {
-      pushUndo(place, `adding ${s.name} to Compare`, pickStep(before), { kind: 'lasting' })
+      pushUndo(place, `adding ${s.name} to Compare`, pickStep(before), {
+        kind: 'lasting',
+        ordered: true
+      })
+      madeOn.current = s.on ?? null
       put(next)
       // Compare over several seasons reads more than the screen's one: the line says which.
       const span = spanSeasons(next.span, scope, data.seasons)
@@ -149,6 +175,7 @@ export function useTrayState({
       const words = pickWords('removed', s.name, next)
       pushUndo(place, `removing ${s.name} from Compare`, pickStep(before), {
         kind: 'lasting',
+        ordered: true,
         toast: words
       })
       put(next)
@@ -159,8 +186,10 @@ export function useTrayState({
   const remove = (id: string, name: string): void => {
     const before = latest.current
     if (!before.slots.includes(id)) return
+    madeOn.current = null
     pushUndo(place, `removing ${name} from Compare`, pickStep(before), {
       kind: 'lasting',
+      ordered: true,
       toast: pickWords('removed', name, before)
     })
     put(removePick(before, id))
@@ -169,16 +198,23 @@ export function useTrayState({
   const clear = (): void => {
     const before = latest.current
     if (pickCount(before) === 0) return
+    madeOn.current = null
     pushUndo(place, 'clearing Compare', pickStep(before), {
       kind: 'lasting',
+      ordered: true,
       toast: pickWords('cleared', '', before)
     })
     put(clearPicks(before))
     say(pickWords('cleared', '', before), false)
   }
-  const mark = (label: string, toast?: string): void => {
+  const remember = (given: Names | undefined): void => {
+    for (const [id, name] of Object.entries(given ?? {})) names.current.set(id, name)
+  }
+  const mark = (label: string, toast?: string, given?: Names): void => {
+    remember(given)
     pushUndo(place, label, pickStep(latest.current), {
       kind: 'lasting',
+      ordered: true,
       ...(toast ? { toast } : {})
     })
   }
@@ -187,6 +223,11 @@ export function useTrayState({
     example.current = shown
   }, [])
   const nameOf = useCallback((id: string): string | null => names.current.get(id) ?? null, [])
+  const takeRow = useCallback((): HTMLElement | null => {
+    const row = madeOn.current
+    madeOn.current = null
+    return row
+  }, [])
   return {
     state: compare,
     league,
@@ -197,7 +238,8 @@ export function useTrayState({
     said,
     mark,
     setExample,
-    nameOf
+    nameOf,
+    takeRow
   }
 }
 

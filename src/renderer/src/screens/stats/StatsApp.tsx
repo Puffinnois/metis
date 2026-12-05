@@ -24,9 +24,9 @@ import type { BoardDef } from '@/lib/stats/boards'
 import type { ChartState } from '@/lib/stats/chart'
 import type { CompareState } from '@/lib/stats/compare'
 import { TrayBar } from '@/components/stats/Tray'
-import { keepPickInView } from '@/lib/stats/trayScroll'
+import { useKeepFirstPickInView } from '@/lib/stats/trayScroll'
 import { TRAY_PX, TrayProvider, useTrayState } from '@/lib/stats/useTray'
-import { pickCount, starsPlace, trayPlace, type StarStep } from '@/lib/stats/tray'
+import { pickCount, starsPlace, trayPlace, undoStar, type StarStep } from '@/lib/stats/tray'
 import { lastSubject, type ExploreSubject, type ExploreTab } from '@/lib/stats/explore'
 import type { GamesState } from '@/lib/stats/games'
 import {
@@ -62,7 +62,7 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
-import { noteInToast, UndoRefused, useUndoHandler } from '@/lib/undo'
+import { useUndoHandler } from '@/lib/undo'
 import { useFavourites } from '@/lib/stats/favourites'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
 import { undoViewStep, viewsPlace, type ViewStep } from '@/lib/stats/viewSteps'
@@ -325,25 +325,21 @@ export function StatsApp({
     data,
     scope,
     // Not a press of the nav: Compare reached from a page keeps the trail back to it, as on main. On
-    // Compare itself there is no change of page, so nothing is marked at all.
+    // Compare itself there is no change of page, so nothing is marked at all. A transition, as every
+    // change of screen is (D58), so the press answers before Compare's reads.
     onOpen: () => {
       if (screen === 'explore' && exploreTab === 'compare') return
-      setExploreTab('compare')
-      setScreen('explore')
+      startTransition(() => {
+        setExploreTab('compare')
+        setScreen('explore')
+      })
     }
   })
   const onCompareScreen = screen === 'explore' && exploreTab === 'compare'
   const trayShown = !onCompareScreen && pickCount(compare) > 0
   // The first pick brings the tray in and the list above gets shorter: the row just picked is kept in
   // view, by at most the tray's height (the manager's ruling 13).
-  const picksBefore = useRef(pickCount(compare))
-  const picks = pickCount(compare)
-  const firstPick = compare.slots.find((s) => s !== null) ?? null
-  useLayoutEffect(() => {
-    const came = trayShown && picks === 1 && picksBefore.current === 0
-    picksBefore.current = picks
-    if (came && firstPick) keepPickInView(firstPick, TRAY_PX)
-  }, [trayShown, picks, firstPick])
+  useKeepFirstPickInView(pickCount(compare), trayShown, tray.takeRow, TRAY_PX)
   // What floats at the foot of the window (the undo toast, the dev note button) stands above the
   // tray, never over it. Set on the document because the dev tools sit outside this screen.
   useEffect(() => {
@@ -351,18 +347,9 @@ export function StatsApp({
     root.setProperty('--tray-h', trayShown ? `${TRAY_PX}px` : '0px')
     return () => void root.removeProperty('--tray-h')
   }, [trayShown])
-  // A star set or taken off anywhere is a step of undo (D59, T1916): its handler puts it back as it
-  // was, through the same toggle a press uses, so the home keeps its rule for a card (T1912).
+  // A star set or taken off anywhere is a step of undo (D59, T1916), put back by `undoStar`.
   const favourites = useFavourites()
-  useUndoHandler(starsPlace(league), (step) => {
-    const s = step as StarStep
-    // Nothing to put back (changed since, or a write that failed): say so, never "Undone".
-    if (favourites.isFavourite(s.kind, s.id) === s.on)
-      throw new UndoRefused(`${s.name} is already ${s.on ? 'starred' : 'without a star'}`)
-    favourites.toggle(s.kind, s.id, s.name, () =>
-      noteInToast(`Could not undo the star of ${s.name}: it was not saved`)
-    )
-  })
+  useUndoHandler(starsPlace(league), (step) => undoStar(favourites, step as StarStep))
   // Explore's entry from other screens: Trends on one player or team, optionally on a metric.
   const openTrends = (subject: ExploreSubject, metric?: string): void => {
     setTrends((t) => trendsFor(t, subject, metric))

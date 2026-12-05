@@ -1,12 +1,30 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { FavouriteMark, FavouriteName, FavouriteStar } from '@/components/stats/FavouriteStar'
 import { MiniTable } from '@/components/stats/parts'
 import { FAV_GUTTER_EDGE } from '@/lib/stats/favourites'
 import { FavouritesContext, type Favourites } from '@/lib/stats/favourites'
 import { emptyFavourites } from '@shared/favourites'
-import { resetUndo, undoSteps, useUndoToast } from '@/lib/undo'
+import {
+  canUndo,
+  pushUndo,
+  resetUndo,
+  undoLast,
+  undoStep,
+  undoSteps,
+  useUndoHandler,
+  useUndoToast
+} from '@/lib/undo'
+import { starsPlace, undoStar, type StarStep } from '@/lib/stats/tray'
 
 /** The star (D49): its states, its label, and a click that stays its own. */
 function provider(players: string[] = [], teams: string[] = []): Favourites {
@@ -16,7 +34,7 @@ function provider(players: string[] = [], teams: string[] = []): Favourites {
     players: p,
     teams: t,
     isFavourite: (kind, id) => (kind === 'player' ? p : t).has(id),
-    toggle: vi.fn(),
+    toggle: vi.fn(() => Promise.resolve(true)),
     all: emptyFavourites(),
     ready: true
   }
@@ -79,7 +97,7 @@ describe('FavouriteStar', () => {
       </table>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Add Someone to favourites' }))
-    expect(f.toggle).toHaveBeenCalledWith('player', '1', 'Someone', expect.any(Function))
+    expect(f.toggle).toHaveBeenCalledWith('player', '1', 'Someone')
     expect(onRow).not.toHaveBeenCalled()
   })
 
@@ -208,9 +226,9 @@ describe('a star is a step of undo (T1916)', () => {
     expect(document.querySelector('[data-toast]')?.textContent).toBe('Took the star off Team Five')
   })
 
-  it('drops its step and toast when the write fails, and says so', () => {
+  it('drops its step and toast when the write fails, and says so', async () => {
     const f = provider([], ['5'])
-    vi.mocked(f.toggle).mockImplementation((_k, _i, _n, onFailed) => onFailed?.())
+    vi.mocked(f.toggle).mockResolvedValue(false)
     renderIn(
       f,
       <>
@@ -219,9 +237,87 @@ describe('a star is a step of undo (T1916)', () => {
       </>
     )
     fireEvent.click(screen.getByRole('button', { name: 'Remove Team Five from favourites' }))
-    expect(undoSteps()).toHaveLength(0)
+    await waitFor(() => expect(undoSteps()).toHaveLength(0))
     expect(document.querySelector('[data-toast]')?.textContent).toBe(
       'Could not take the star off Team Five: it was not saved'
     )
+  })
+
+  /** A provider whose toggle really changes its players' set, answering `stored`. */
+  function live(players: string[], stored = true): Favourites {
+    const f = provider(players)
+    const set = f.players as Set<string>
+    vi.mocked(f.toggle).mockImplementation(async (_kind, id) => {
+      if (!stored) return false
+      if (set.has(id)) set.delete(id)
+      else set.add(id)
+      return true
+    })
+    return f
+  }
+  const undoStars = (f: Favourites): void =>
+    void renderHook(() => useUndoHandler(starsPlace('nba'), (d) => undoStar(f, d as StarStep)))
+
+  it('keeps a star’s toast, and its Undo, after another star (T1916)', async () => {
+    const f = live(['1'])
+    undoStars(f)
+    renderIn(
+      f,
+      <>
+        <FavouriteStar kind="player" id="1" name="One" />
+        <FavouriteStar kind="player" id="2" name="Two" />
+        <Toast />
+      </>
+    )
+    const toast = renderHook(() => useUndoToast())
+    fireEvent.click(screen.getByRole('button', { name: 'Remove One from favourites' }))
+    const taken = toast.result.current?.step
+    fireEvent.click(screen.getByRole('button', { name: 'Add Two to favourites' }))
+    await waitFor(() => expect(f.players.has('2')).toBe(true))
+    // Stars stand alone: the later star leaves the toast, and its Undo puts One back.
+    expect(toast.result.current?.step).toBe(taken)
+    await act(() => undoStep(taken!))
+    expect(f.players.has('1')).toBe(true)
+    expect(f.players.has('2')).toBe(true)
+    expect(toast.result.current?.text).toBe('Undone: taking the star off One')
+  })
+
+  it('refuses a star’s undo when there is nothing to put back', async () => {
+    const f = live(['1'])
+    undoStars(f)
+    const toast = renderHook(() => useUndoToast())
+    // Taken off, then starred again elsewhere: One is a favourite already.
+    pushUndo(
+      starsPlace('nba'),
+      'taking the star off One',
+      { kind: 'player', id: '1', name: 'One', on: true },
+      { kind: 'lasting' }
+    )
+    await act(() => undoLast(starsPlace('nba')))
+    expect(f.toggle).not.toHaveBeenCalled()
+    expect(toast.result.current?.text).toBe('Not undone: One is already starred')
+    expect(canUndo(starsPlace('nba'))).toBe(false)
+  })
+
+  it('keeps a star’s failed undo once, then drops it (T1915’s rule)', async () => {
+    const f = live([], false)
+    undoStars(f)
+    const toast = renderHook(() => useUndoToast())
+    pushUndo(
+      starsPlace('nba'),
+      'taking the star off One',
+      { kind: 'player', id: '1', name: 'One', on: true },
+      { kind: 'lasting' }
+    )
+    await act(() => undoLast(starsPlace('nba')))
+    expect(toast.result.current?.text).toBe(
+      'Could not undo taking the star off One: it was not saved'
+    )
+    expect(canUndo(starsPlace('nba'))).toBe(true)
+    await act(() => undoLast(starsPlace('nba')))
+    expect(toast.result.current?.text).toBe(
+      'Could not undo taking the star off One: it was not saved; left as it is'
+    )
+    expect(canUndo(starsPlace('nba'))).toBe(false)
   })
 })

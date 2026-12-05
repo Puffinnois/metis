@@ -212,7 +212,9 @@ export function PeekProvider({
       actionsRef.current.toggleCompare({
         entity: target.entity,
         id: target.id,
-        name: target.name
+        name: target.name,
+        // A pick made on a row (not on the card): the row the first pick keeps in view.
+        on: element
       })
     }
     document.addEventListener('keydown', onKey)
