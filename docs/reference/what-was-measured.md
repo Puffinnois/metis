@@ -456,6 +456,39 @@ The marks were checked against SQL on the same profile with `scripts/stats-sql.m
 - **After the marks' second review (2026-12-05):** the 2018 WNBA forfeit is no longer a gap, so A'ja Wilson, a 2018 Aces rookie, has no gaps in her 371 games and keeps her later game highs. The NBA's whole careers stay 2,355 of 3,094. In the colleges, with a first season of 2022-23 or later, Division I teams only and no roster row before it, 5,342 of 33,485 men's and 5,247 of 25,503 women's players hold a whole career (8,285 and 7,972 by the freshman class alone).
 - **What the marks' reads cost** (`readPlayerGames`: the lines, the draft, the career's start and the gaps, after one read of the columns), timed through the app's own call on the full NBA file, at a load average under 1: LeBron James's 1,952 games, 54 to 62 ms a read with the four reads one after another (46 to 58 ms run together); six favourites' reads at once, 88 to 98 ms (94 to 105 ms with each one's reads run together). Running them together gained nothing that counts, and one failing would close the connection under the others, so they run one after another. Neither is on the first paint: the marks arrive after the page's figures.
 
+## The jump box and the doorway (Stage 19, T1910)
+
+Measured on 2026-12-05 in the built app on the T1903 copy of the four-league profile (the full NBA database), at 1500 × 950 unless stated.
+
+| What                                                                            | Measured              |
+| ------------------------------------------------------------------------------- | --------------------- |
+| Ctrl+K to the box on screen (the keydown to the next frame)                     | 31, 36, 39, 45, 83 ms |
+| A keystroke to its results (players), index already read                        | 13, 13 ms             |
+| The first keystroke after launch, index read on the way                         | 19 ms                 |
+| A question to its five, read fresh (blocks, fouls drawn, win shares, isolation) | 154, 118, 182, 132 ms |
+| A question to its five, its answer read ahead after a 150 ms rest               | 15, 18, 39 ms         |
+| The same questions, not read ahead                                              | 141, 170, 178 ms      |
+
+**While a question is read,** its name and the scope line show at once. The room of the five rows (5 × 22 px) is held empty, so nothing below moves when they land.
+
+**The same five.** In 5 runs, the board Enter opened showed the five the box had shown, in the same order:
+
+- NBA, "who blocks shots";
+- WNBA, "who rebounds the most" and "best three point shooter";
+- NCAA Men, "who passes best";
+- NCAA Women, "who rebounds the most".
+
+**The doors on a board's column heads.** Driven at 1280 × 900 with 39 columns in NBA Dark, NBA Grey, WNBA Dark and WNBA Grey (all four alike):
+
+- no head changed width with every door shown;
+- no door sat on its label or outside its head;
+- the narrowest heads were the NBA's STL at 50 px and the WNBA's goaltending at 44 px, the door touching the label with a 0 px gap;
+- scrolled 400 px, 5 doors sat under the sticky name columns, and none was drawn over them;
+- the card stayed within the board's frame;
+- End walked to the last head, scrolled 2,501 px (NBA) and 2,004 px (WNBA), with the door kept in view.
+
+**40 columns fail on player tabs.** The board's query adds the tab's qualifier (minutes) to the columns, and the engine takes at most 40 metrics. This has been so since the first leaderboards (#17), and is left to its own fix.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

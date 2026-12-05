@@ -323,3 +323,38 @@ The rules that hold for all of them:
 - **The app comes back where it was left.** The last screen, its scope and its board are kept per league in `metis.db` and restored at the next launch; a first run and a league never opened start as they do today. A page that can no longer be shown (its season no longer held) falls back to the league's home.
 - **A peek never steals.** The card opens when the pointer rests on a name (not on passing over it) or on Space on a focused row, closes on Escape or on leaving, never opens from J, K or the arrows alone, and reads through the query cache, so it adds no wait to the page under it.
 - **One reason, once.** When several figures on a screen are missing for the same reason, the reason is said once for the group with a way round it where there is one (another season, the totals), and stays on each figure's hover.
+
+_As built (T1910), the manager's rulings of 2026-12-05:_
+
+- **The jump box.** Ctrl+K opens a dialog that finds, in the league on show:
+  - a player of its index, everyone with a page, so past the first 1,000 a board holds;
+  - a team, a statistic (by its name or its abbreviation) and a screen.
+
+  It works by keyboard alone. Escape gives the focus back where it was.
+
+- **The questions.** The box answers one of 19 questions in plain words, written in `src/shared/stats/catalogue/questions.ts` with their phrases:
+  - every category a league has holds at least one;
+  - matching folds case, accents and plurals;
+  - a league without a question's first metric reads its next.
+
+  The answer is the board's own first five, ranked by the board's code (a test holds the same five in the same order). Its line names the scope: the mode, the season, the season type and the pool.
+  - Enter opens that board in the league's default scope. That is navigation, with no undo step, and Back restores the scope that was on show.
+  - A question with no match says so and offers the Glossary's search. A question the league cannot answer gives the catalogue's reason.
+  - The highlighted question's answer is read ahead after 150 ms, by T1909's rules.
+
+- **The home.** Its "Ask" row holds the first six questions whose statistic is not one of the home's boards; the empty box keeps its own first six. Each board's title keeps its league style, with a pointer and a focus ring added, and opens the Glossary's card on hover and the doorway on a click.
+- **The doorway.** A statistic's name opens a card on a click or Enter. Its doors are:
+  - L: the board sorted by it;
+  - C: a chart against another statistic;
+  - T: this player's or team's trend;
+  - G: the Glossary, landing on the entry, scrolled into view and marked.
+
+  The arrows move between the doors, and Escape gives the focus back. The analyst's hover card stays: it opens on a rest, and the two cards are never on screen together.
+
+- **On a board's column heads.** The head's press keeps sorting, so the card opens from a small door over the head's right padding, which takes no width.
+  - The head row is one Tab stop, the sorted column's door. The arrows, Home and End walk the heads.
+  - A press on the door never sorts.
+  - L sorts this board by that column, the same act as the head's press.
+  - The card keeps within the board's frame and closes on a scroll of the head or on a sort.
+- **The Glossary's card names the abbreviation** beside the plain name. No plain name was written: the Glossary's labels are already plain.
+- **The heroes' plain names wait** for the player page's fix outside the pool (PR 197).
