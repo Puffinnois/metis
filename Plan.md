@@ -556,7 +556,7 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
 
   _Done 2026-12-03_ (D58's amendment; `league-styles.md`, "Grey"; `src/shared/appearance.ts`, `lib/teamTheme.ts`, `assets/main.css`, migration 6). Grey is `data-theme="grey"` without the `dark` class, set by the preload before the first paint; the canvas's values, fits set per league and intensity, the shine at 0.28 / 0.16. Driven on the built app: the four leagues and styles off at the three intensities in Grey, every pair passing, the least text 4.57:1 (the second accent on paper, the men's colleges in Immersive) and the least graphic 3.11:1 (the gold on paper, styles off in Immersive); the Spurs, the Pacers and the Nuggets through `teamTheme` on grey, 3.07:1 at the least in Subtle and Vivid (Immersive's shortfall under a league tint is in Light and Dark too, left to T1906); the toggle Light, Grey, Dark, Light; a reload in Grey seen frame by frame from the document's first instant with no frame of another theme; an older build on a `metis.db` holding Grey draws Light without a fault. Light and Dark before and after, 42 shots: identical but for the clock's text, the Settings dialog's fourth choice and antialiasing. Not checked: Windows. The review of #181 fixed here: a click on the checked option writes it, the "Not saved" line clears when Settings closes, and a failed save restores what `metis.db` last answered.
 
-- [ ] **T1912 The home starts with yours (M).** Above the league's boards, a row for the reader's favourites of that league: each team's last game and record, each player's last game line, the next game where the schedule holds one, and one true mark from T1908's rules where one applies. No favourite: one line that says how to star a team, and the boards as today. Read with the home, never before the first paint of the boards. Check: the drive with no favourite, one team, a team and four players, in each league; the home's time to first paint against 1.4's on the full database, the favourites' row within the gate's 500 ms or its reason written; a favourite with no game in scope.
+- [x] **T1912 The home starts with yours (M).** Above the league's boards, a row for the reader's favourites of that league: each team's last game and record, each player's last game line, the next game where the schedule holds one, and one true mark from T1908's rules where one applies. No favourite: one line that says how to star a team, and the boards as today. Read with the home, never before the first paint of the boards. Check: the drive with no favourite, one team, a team and four players, in each league; the home's time to first paint against 1.4's on the full database, the favourites' row within the gate's 500 ms or its reason written; a favourite with no game in scope. Done 2026-12-04 by #189 (`315c793`) and its follow-up #190 (`41563ef`: a failed read retried after a refresh, a box score checked per team so "Did not play" is never said for a missing one, "No box score yet"); the box was left unticked by both PRs and is ticked by the Stage 19 gate's closing PR. Measured in `what-was-measured.md` (T1912).
 
 - [x] **T1913 Peek, then go (M).** A card on any player's or team's name, on rest or on Space (D59): the picture, the season line in scope, three percentile bars, the star, Compare and Open. It reads through T1909's cache and read-ahead. Check: the drive from a leaderboard, a box score, the rail and the chart, by pointer and by keyboard, in each league; the card within 100 ms on a page already read ahead; J and K through a list shown to open nothing; a player below the qualifying sample and a team with no picture.
 
@@ -566,13 +566,76 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
 
   _Done 2026-12-03_ (D59; `stats-screens.md`, "Back and Forward" to "Where it was left"; `lib/navHistory.ts`, `lib/places.ts`, `components/stats/HistoryButtons.tsx`, `Trail.tsx`, migration 7). Driven on the full database: the six-page walk, back three by button, Alt+Left and the mouse, forward two, jumps from the list by Shift+F10, right-click and long press; a relaunch on a player's page with a date range in each of the four leagues; kept places with a season not held and a player gone opening the home with no error; a 1.4 profile opening as before. Back now always restores the earlier page's scope. Launch timings in `what-was-measured.md`, "Speed".
 
-- [ ] **T1915 The board reads as one line, and undoes (L).** The full leaderboard's rows of controls become one sentence of parts that open in place (who, what, when, how counted, which filters); a view changed since it was opened says so, with Save, Save as new and Revert; Ctrl+Z and the toast (D59); the board comes back at the next launch. Every control of 1.4 keeps its function and its keyboard path. Check: the drive: each part changed by pointer and by keyboard; every filter of T1701 set through the line; a view edited, reverted, saved as new, deleted and brought back; five changes undone in turn; saved views of 1.4 reopened with the same rows (a count and the first twenty rows compared); the height of the controls before and after at 1280 by 720.
+- [x] **T1915 The board reads as one line, and undoes (L).** The full leaderboard's rows of controls become one sentence of parts that open in place (who, what, when, how counted, which filters); a view changed since it was opened says so, with Save, Save as new and Revert; Ctrl+Z and the toast (D59); the board comes back at the next launch. Every control of 1.4 keeps its function and its keyboard path. Check: the drive: each part changed by pointer and by keyboard; every filter of T1701 set through the line; a view edited, reverted, saved as new, deleted and brought back; five changes undone in turn; saved views of 1.4 reopened with the same rows (a count and the first twenty rows compared); the height of the controls before and after at 1280 by 720. Done 2026-12-04 by #188 (`9f6fa43`): the line of parts, Edited with Save, Save as new and Revert, Ctrl+Z and the toast, the board back at the next launch; the box was left unticked by the PR and is ticked by the Stage 19 gate's closing PR. Measured in `what-was-measured.md` (T1915).
 
 - [x] **T1916 Compare from anywhere (M).** A pick on any row, peek or chart dot goes into a tray that follows the reader across the league's screens and opens Compare; the header's Compare button and the chart's Shift-click become the tray's. The limit on picks is Compare's own. Check: the drive: picks from a leaderboard, a peek, a box score and the chart into one comparison, in each league; the tray kept across screens, each league keeping its own, none crossing; a pick undone; the tray by keyboard alone. Done 2026-12-04: the tray is Compare's own slots (`lib/stats/tray.ts`, `useTray.ts`, `components/stats/Tray.tsx`), a pick never replacing another; C on whatever Space would peek, the peek's Compare, a quiet pick button on the full leaderboards', the rail's and box scores' rows (out of the Tab order), the headers' Compare / In Compare toggle and the chart's Shift-click; a bar at the foot of the league's screens, laid out, absent while empty and on Compare; Compare's leaders shown as an example while the reader has no picks, never written into the slots (the manager's ruling); picks added, removed and cleared, a slot changed on Compare and a star set or taken off anywhere each a step of undo, kept with the league. The chart's own picks are gone, so its axes and filters keep the tray's. Driven on `t1903-main` in the four leagues: a board pick with C, a peek's Compare, a box score row's button (then undone with Ctrl+Z) and a chart Shift-click into one comparison, Compare opening on them with the tray hidden; the tray kept across the screens; a Clear and a star undone; each league starting with an empty tray and the NBA's three picks there on coming back. By keyboard alone in the NBA: C on a board row, a rail row and a box score row; Shift+Tab from the window's first control into the tray; a remove, Ctrl+Z, and Compare opened with Enter. The last row of NCAA Men's 1,000-row board picked, the scroll (30,380 px) and the count unchanged, still picked after scrolling away and back.
 
 - [x] **T1917 One line for what is missing (S).** D59's rule on every screen: a reason shared by several figures said once, with a way round it. T1906 and T1907 build it on their pages; this task sweeps the rest and writes the list of reasons and where each is said. Check: the drive on a player below the qualifying sample, a season before a tracked statistic, a college team with no play-by-play, in each league: no reason printed more than once in a group, every figure's hover still giving its own. Done 2026-12-05: one piece, `groupReasons` beside T1906's `belowSample` in `lib/stats/pageTheme.ts`, says under a section, the hero strip, the peek, a Compare group and a game's teams table the reasons its missing figures carry from the read: one reason alone, several each once with the figures it covers (the manager's ruling), the lines quiet and each keeping its own on hover; the engine's notes restating a line's reason left out there. The list of reasons is in `stats-screens.md`. The leaderboard keeps its greyed head and its notes under the table. Driven in the NBA, the WNBA and NCAA Men, Dark and Grey. No college team lacks play by play in the data, so that case was not driven. A college player outside the 1,000 of their position with the most minutes shows dashes with no reason on their page: its own change.
 
 **The gate,** besides every stage's: the drive through every screen in the four leagues, the three themes, the three intensities, with shine, league styles and pictures each on and off, and motion reduced; T1902's contrast report with no failure left unexplained; pictures on a clean profile from nothing, and the app with the network off; an upgraded 1.4 profile; the owner runs `/design-sync` so the design system artifact matches what was built; no NFL term, no fantasy feature, and none of the leagues' own typefaces in the bundle; the six journeys of the interface review walked by keyboard alone and by pointer, with the count of steps of each against 1.4's written into `what-was-measured.md`. Version `1.5.0`.
+
+**The gate, 2026-12-06, version `1.5.0` by the closing PR, which merges and is tagged `v1.5.0` only after the owner has tried the app and said so.** One worker, on `chore/stage-19-gate` with `main` at `b8671a6` merged in, in the built app on port 9355. The four-league database is `t1902-colours`; the other profiles are throwaway `gate19-*` copies. The record is in `what-was-measured.md`, "The Stage 19 gate".
+
+**Passed:**
+
+- **The checks:** build, typecheck, lint, prettier and tests in WSL (260 files, 5,023 tests passed, 1 skipped).
+- **The drive through every screen:** 1,000 views, 250 a league, in the three themes and the three intensities, with shine, league styles and pictures each off in turn, motion reduced, and T1910's jump box and doorways in each theme. No page error, no step that threw.
+- **T1910's surfaces** in the four leagues, by keyboard and by pointer:
+  - a player past the first 1,000, a team, a statistic, a screen;
+  - a question answered and one the league cannot answer;
+  - L, C, T and G from a home title, a hero's figure, the "At a glance" strip, a column head and the rail;
+  - the Glossary's arrival with its mark.
+- **Pictures on a clean profile, the WNBA alone from nothing:** 8.29 minutes, an 870 MB file, 23 picture requests for the home and one headshot for a player's page, logos from the cache after. With the network off every screen opened on its stand-ins.
+- **An upgraded 1.4 profile** (made by a real 1.4.1 build):
+  - the dark theme, four favourites and two views kept;
+  - the 40-column view opened at 39 with its line;
+  - the first refresh rebuilt the team colours (attributes version 5) in 0.3 to 1.8 s a pass;
+  - no page error.
+- **Agreement:** `check-agreement.mjs` on the four leagues, no problem and nothing wrong.
+- **The self-test** in WSL: `"ok":true`.
+- **Speed held against 1.4.1 on the same files** (NBA −6 %, NCAA Men −6 %). The reads over 500 ms are 1.4.1's own and no slower (the NBA's 40 columns 533 ms against 567; NCAA Men by opponent 552 against 553).
+- **No NFL term, no fantasy feature,** and none of the leagues' own typefaces in the bundle: searched on this build: no such term in `src/`, and the bundle's fonts are Archivo, Barlow Condensed, Geist, Geist Mono and Graduate, open fonts standing in for the leagues' styles.
+- **The six journeys,** counted by keyboard and by pointer and written beside 1.4.1's. J1, J2 and J3a by keyboard (now possible, 123 to 74 steps) take fewer steps. J3a by pointer takes more, 9 to 14, since the board's line opens its parts in place. J3b, J4 and J5 by keyboard take 3 to 6 more Tabs.
+
+**Failed:**
+
+- **Windows:** the Package check on `check/stage-19` (run 47709147644) stopped at `npm test`. `tests/main/images/cache.test.ts`, "stops fetching for the session when the folder cannot be written", makes a folder read-only with `chmod`, which Windows ignores, so the Windows build and its self-test did not run. Not fixed on the gate's branch.
+- **The contrast report** has failures, each explained there and none fixed:
+  - Compare's percentile pills (3.08 to 3.77:1, 1.4's own);
+  - the Settings "WNBA" chip (3.12:1);
+  - the neutral style's band line in Light (4.40:1);
+  - Standings' leader link in the WNBA and with league styles off (3.48 to 4.48:1);
+  - the chart's "USG% · TS%" preset with league styles off (3.98 to 4.42:1);
+  - the WNBA's "Playoffs" tag with league styles off (4.28 to 4.37:1);
+  - one "DREB" head read at 2.63:1, probably a misread.
+
+**Seen again, from the manager's list, not fixed:**
+
+- choosing only the WNBA leaves the app on the NBA;
+- "Data panel" with no hint where it is;
+- the WNBA's qualifying line names the NBA;
+- position letters with no title;
+- the hero's "100th" chips not saying percentile;
+- "Commissioner's Cup final" unexplained;
+- Back on a player's page resets its mode to per game;
+- the focus left on the body after a navigation;
+- `drive.mjs`'s `select` and `eval` steps passing on NOT FOUND;
+- the package shipping `scripts/` (2.82 MB) and `.design-sync/` (0.21 MB), seen on a local unpacked build.
+
+Also seen: after a jump to an old player, the shell's season stays on that season. Not seen: the wait of 9 to 15 s without teams after a league switch (nine switches).
+
+**Not checked:**
+
+- **Windows** (above).
+- **The four-league load from nothing:** not rerun, by the manager's ruling. It is covered by the WNBA's first run and the upgraded profile's first refresh.
+- **The old stages' step files:** not rerun, by the manager's ruling. Three targets would stop a run: `stage10-steps.json`'s `team_deflections` head, and `stage7-lineups-steps.json`'s "Misc" and "Base". The Stage 16, T1601 and rail-filters step files look for "Show N more", which T1909 removed.
+- **The memory peak** of the upgraded profile's refresh.
+- **Two first-run items:** the progress lines on screen, and team codes one by one.
+- **A board pressed while a kept player page is judged:** one try missed the window.
+- **Assistive technology and hardware:** screen readers, a real Alt+Tab, Windows DPI and the GPU.
+
+- [x] The gate run and recorded, 2026-12-06.
+- [ ] The owner runs `/design-sync` so the design system artifact matches what was built.
 
 **Not in this stage:** video; a second kind of player picture beyond ESPN's headshot; the EuroLeague's style (Stage 15); free-form themes; accounts, streaks, badges or notifications (D58); any new statistic, source or engine change.
 
