@@ -84,6 +84,26 @@ const STOP = new Set([
 ])
 
 /**
+ * Words that ask for the bottom of a board ("worst passer", "fewest steals"). The list answers only
+ * for the leaders, so a text holding one matches no question and says so: never the best in its place.
+ */
+const LOWEST = new Set([
+  'worst',
+  'fewest',
+  'fewer',
+  'least',
+  'less',
+  'lowest',
+  'lower',
+  'bottom',
+  'weakest',
+  'poorest'
+])
+
+/** Whether the text asks for the bottom of a board, which no question answers. */
+export const asksForLowest = (text: string): boolean => wordsOf(text).some((w) => LOWEST.has(w))
+
+/**
  * A word as matching reads it: folded, its plural or ending dropped ("blocks", "blocking" and
  * "block" are one), so a reader need not guess the list's own form.
  */
@@ -113,22 +133,30 @@ const contains = (hay: readonly string[], needle: readonly string[]): boolean =>
 }
 
 /**
- * How well a question answers what is typed: a phrase of it held whole ("shot blocker" in "best shot
- * blocker"), the strongest, the longer phrase the better; else every word of substance typed is one of
- * its words ("blocks" for "Who blocks the most shots?"). Zero when neither.
+ * How well a question answers what is typed. It counts at all when a phrase of it is held whole ("shot
+ * blocker" in "best shot blocker"), or, for a text that reads as a question (`asQuestion`), when every
+ * word of substance typed is one of its words ("who blocks" for "Who blocks the most shots?"); a name
+ * typed alone ("Ball", "Long") is not a question. Then the more of the typed words it knows the better,
+ * all of them best, and the longer phrase breaks a tie: so "who scores the most efficiently" is true
+ * shooting, not points, whose phrase it holds but whose words leave "efficiently" over. Zero when it
+ * does not count.
  */
-export function questionScore(question: Question, typed: readonly string[]): number {
+export function questionScore(
+  question: Question,
+  typed: readonly string[],
+  asQuestion = true
+): number {
   const phrases = [question.ask, ...question.words].map(wordsOf)
-  let best = 0
+  let phrase = 0
   for (const p of phrases) {
-    const held = p.filter((w) => !STOP.has(w))
-    if (held.length > 0 && contains(typed, p)) best = Math.max(best, 10 + p.length)
+    if (p.some((w) => !STOP.has(w)) && contains(typed, p)) phrase = Math.max(phrase, p.length)
   }
-  if (best) return best
   const substance = typed.filter((w) => !STOP.has(w))
-  if (substance.length === 0) return 0
   const known = new Set(phrases.flat())
-  return substance.every((w) => known.has(w)) ? 1 + substance.length : 0
+  const covered = substance.filter((w) => known.has(w)).length
+  const all = substance.length > 0 && covered === substance.length
+  if (phrase === 0 && !(all && asQuestion)) return 0
+  return (all ? 100 : 0) + covered * 10 + phrase
 }
 
 /** Whether the text reads as a question, so finding none is worth saying. */
@@ -140,19 +168,33 @@ export function looksLikeQuestion(text: string): boolean {
 }
 
 /**
+ * Words a reader may put before a name ("who is luka", "show me Duke"), taken off before names are
+ * searched when no question matches.
+ */
+const LEADING = /^\s*(?:who\s+is|who['’]?s|where\s+is|where['’]?s|show\s+me|find)\s+/i
+
+/** The name in a text that may lead with "who is" or "find": the text without them. */
+export const nameIn = (text: string): string => {
+  const rest = text.replace(LEADING, '')
+  return rest.trim() ? rest : text
+}
+
+/**
  * The question the text asks, from the written list, among those the league can be asked
- * (`asked`); null when none answers it. A tie goes to the list's order.
+ * (`asked`); null when none answers it, and for a text asking for the worst (`asksForLowest`). A tie
+ * goes to the list's order.
  */
 export function matchQuestion(
   text: string,
   asked: readonly Question[] = QUESTIONS
 ): Question | null {
   const typed = wordsOf(text)
-  if (typed.length === 0) return null
+  if (typed.length === 0 || typed.some((w) => LOWEST.has(w))) return null
+  const asQuestion = looksLikeQuestion(text)
   let best: Question | null = null
   let score = 0
   for (const q of asked) {
-    const s = questionScore(q, typed)
+    const s = questionScore(q, typed, asQuestion)
     if (s > score) {
       best = q
       score = s
@@ -254,6 +296,9 @@ function matchKey(key: string, needle: string): number {
   return needle.length >= INSIDE_MIN && key.includes(needle) ? 2 : -1
 }
 
+/** A folded search, its spaces made one: "karl  anthony" is "karl anthony". */
+const needleOf = (text: string): string => searchKey(text.trim()).replace(/\s+/g, ' ')
+
 const take = <T>(ranked: { hit: T; rank: number; at: number }[], limit: number): Found<T> => {
   ranked.sort((a, b) => a.rank - b.rank || a.at - b.at)
   return {
@@ -264,7 +309,11 @@ const take = <T>(ranked: { hit: T; rank: number; at: number }[], limit: number):
 
 /**
  * The players a search finds in the league's index: those whose name starts with it first, then a
- * word of it, then inside it, each in the index's order (newest season first).
+ * word of it, then inside it, each in the index's order (newest season first). A name is also read
+ * with its hyphens and apostrophes as spaces (`PlayerIndex.spaced`), so "karl anthony" finds
+ * Karl-Anthony Towns and "de aaron" De'Aaron Fox as "karlanthony" and "deaaron" do; the better of the
+ * two places counts, ranked as any other. Only the rows listed are built: a college index holds some
+ * 20,000 names, and a keystroke matching thousands builds six.
  */
 export function findPlayers(
   index: PlayerIndex | null,
@@ -272,27 +321,32 @@ export function findPlayers(
   league: League,
   limit: number = JUMP_ROWS.player
 ): Found<PlayerHit> {
-  const needle = searchKey(text.trim())
+  const needle = needleOf(text)
   if (!index || needle.length < JUMP_MIN || !nameLike(text)) return { rows: [], more: 0 }
-  const ranked: { hit: PlayerHit; rank: number; at: number }[] = []
-  index.players.forEach((p, i) => {
-    const key = index.keys[i]
-    const rank = matchKey(key, needle)
-    if (rank < 0) return
-    const season = league.seasonLabel(p.lastSeason)
-    ranked.push({
-      hit: {
-        kind: 'player',
-        id: p.id,
-        name: p.name,
-        detail: [p.team, season].filter(Boolean).join(' · '),
-        season: p.lastSeason
-      },
-      rank,
-      at: i
-    })
+  // The matches by place (start, word, inside), each already in the index's order.
+  const byRank: number[][] = [[], [], []]
+  const { keys, spaced } = index
+  for (let i = 0; i < keys.length; i++) {
+    let rank = matchKey(keys[i], needle)
+    const other = spaced?.[i]
+    if (other !== undefined && other !== keys[i]) {
+      const r = matchKey(other, needle)
+      if (r >= 0 && (rank < 0 || r < rank)) rank = r
+    }
+    if (rank >= 0) byRank[rank].push(i)
+  }
+  const found = byRank.flat()
+  const rows = found.slice(0, limit).map((i): PlayerHit => {
+    const p = index.players[i]
+    return {
+      kind: 'player',
+      id: p.id,
+      name: p.name,
+      detail: [p.team, league.seasonLabel(p.lastSeason)].filter(Boolean).join(' · '),
+      season: p.lastSeason
+    }
   })
-  return take(ranked, limit)
+  return { rows, more: Math.max(0, found.length - limit) }
 }
 
 /** The teams a search finds among the latest season's, as a team chooser finds them. */
@@ -463,8 +517,16 @@ export function findScreens(text: string, limit: number = JUMP_ROWS.screen): Fou
 export interface JumpFound {
   /** The question it asks, when the written list holds it. */
   question: Question | null
-  /** It reads as a question and the list holds none: the box says so and offers the search. */
+  /**
+   * It reads as a question (or asks for the worst) and the list holds none, and no player or team
+   * answers it: the box says so and offers the search.
+   */
   noMatch: boolean
+  /**
+   * A name is typed, not a question ("Ball", "Miles"), and players or teams match it: they come
+   * before the question's answer, so Enter opens the name.
+   */
+  namesFirst: boolean
   players: Found<PlayerHit>
   teams: Found<TeamHit>
   metrics: Found<MetricHit>
@@ -482,16 +544,22 @@ export interface JumpSources {
 /** What the text finds, every kind at once. */
 export function jumpFind(text: string, from: JumpSources): JumpFound {
   // Every question of the list is heard, those the league cannot be asked too: one of play types in
-  // the WNBA answers with why it has none, rather than with the nearest question it has. A question's
-  // words alone can hold a name ("who is luka"): names are still found beside it.
+  // the WNBA answers with why it has none, rather than with the nearest question it has. When none
+  // matches, words put before a name ("who is luka", "find Duke") are taken off and the name searched.
   const question = text.trim() ? matchQuestion(text) : null
+  const name = question ? text : nameIn(text)
+  const players = findPlayers(from.index, name, from.league)
+  const teams = findTeams(from.teams, name)
+  const named = players.rows.length + teams.rows.length > 0
+  const asked = looksLikeQuestion(text)
   return {
     question,
-    noMatch: question === null && looksLikeQuestion(text),
-    players: findPlayers(from.index, text, from.league),
-    teams: findTeams(from.teams, text),
-    metrics: findMetrics(from.catalogue, text),
-    screens: findScreens(text)
+    noMatch: question === null && (asked || asksForLowest(text)) && !named,
+    namesFirst: question !== null && !asked && named,
+    players,
+    teams,
+    metrics: findMetrics(from.catalogue, name),
+    screens: findScreens(name)
   }
 }
 

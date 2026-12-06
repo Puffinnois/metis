@@ -141,7 +141,7 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'win-shares',
     ask: 'Who adds the most wins?',
-    words: ['win shares', 'most valuable', 'wins for their team', 'best player', 'adds wins'],
+    words: ['win shares', 'most valuable', 'wins for their team', 'adds wins'],
     category: 'impact',
     entity: 'player',
     metrics: ['ws']
@@ -184,7 +184,7 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'wins',
     ask: 'Which team wins the most?',
-    words: ['best team', 'best record', 'win percentage', 'most wins', 'winningest team'],
+    words: ['wins the most', 'best record', 'win percentage', 'most wins', 'winningest team'],
     category: 'results',
     entity: 'team',
     metrics: ['team_win_pct']
@@ -199,8 +199,15 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: 'title',
-    ask: 'Who will win the title?',
-    words: ['title odds', 'championship odds', 'favourite to win', 'favorite to win', 'champion'],
+    ask: 'Who has the best title odds?',
+    words: [
+      'title odds',
+      'championship odds',
+      'win the title',
+      'favourite to win',
+      'favorite to win',
+      'champion'
+    ],
     category: 'predictive',
     entity: 'team',
     metrics: ['team_title_pct']

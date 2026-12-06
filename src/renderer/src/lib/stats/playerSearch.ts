@@ -23,10 +23,21 @@ export const MORE_HEADING = 'Not ranked here'
 export interface PlayerIndex {
   players: readonly StatsIndexedPlayer[]
   keys: readonly string[]
+  /** Each name folded with its hyphens and apostrophes as spaces ("de aaron fox"). */
+  spaced?: readonly string[]
 }
 
 export function playerIndex(players: readonly StatsIndexedPlayer[]): PlayerIndex {
-  return { players, keys: players.map((p) => searchKey(p.name)) }
+  return {
+    players,
+    keys: players.map((p) => searchKey(p.name)),
+    // The name with its hyphens and apostrophes as spaces, for a reader who types them so.
+    spaced: players.map((p) =>
+      searchKey(p.name.replace(/[-‐‑–'’]/g, ' '))
+        .replace(/\s+/g, ' ')
+        .trim()
+    )
+  }
 }
 
 export interface MoreRow {

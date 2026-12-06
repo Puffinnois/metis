@@ -14,12 +14,14 @@ import {
 import {
   askFirst,
   isJumpKey,
+  JUMP_MIN,
   jumpFind,
   jumpRows,
   questionsFor,
   type Found,
   type Hit
 } from '@/lib/stats/jump'
+import { searchKey } from '@/lib/stats/leaderboard'
 import { playerIndex } from '@/lib/stats/playerSearch'
 import { defaultScope, typeLabel, emptyScreenNote } from '@/lib/stats/scope'
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
@@ -72,6 +74,9 @@ const NO_TEAMS: StatsTeam[] = []
 export interface JumpHandle {
   ask: (text: string) => void
 }
+
+/** How long a first option is on show before the highlight on it is kept as the reader's. */
+const HELD_MS = 300
 
 /** Pages of Back's list shown before anything is typed. */
 const RECENT_ROWS = 5
@@ -139,7 +144,9 @@ function JumpBody({
   const league = currentLeague()
   const listId = useId()
   const [text, setText] = useState(first)
-  const [active, setActive] = useState(0)
+  // The option the reader walked to, by its key, so rows arriving above it (the players' index read,
+  // the answer coming or going) never move the highlight onto another; null is the first option.
+  const [chosen, setChosen] = useState<string | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
   const index = usePlayerIndex(true, data.version)
   const players = useMemo(() => (index.value ? playerIndex(index.value) : null), [index.value])
@@ -157,12 +164,15 @@ function JumpBody({
     data.status && (data.status.noData || !data.status.builtAt)
       ? emptyScreenNote(data.status, league)
       : null
+  // No answer is built before the catalogue is read: with no metric known, every question would read
+  // "Not recorded for the …", true of none. The box says it is reading, or why the read failed.
+  const catalogueRead = data.catalogue.length > 0
   const answer = useMemo(
     () =>
-      found.question && !noStats
+      found.question && !noStats && catalogueRead
         ? answerFor(found.question, data.catalogue, data.byId, scope, league)
         : null,
-    [found.question, noStats, data.catalogue, data.byId, scope, league]
+    [found.question, noStats, catalogueRead, data.catalogue, data.byId, scope, league]
   )
   const read = useStatsQuery(answer?.kind === 'board' ? answer.query : null, data.version, {
     keepLast: false
@@ -178,29 +188,33 @@ function JumpBody({
   )
   const mine = recent.filter((r) => r.league === league.id).slice(0, RECENT_ROWS)
 
+  const answerOptions: Option[] = [
+    ...(answer?.kind === 'board' ? [{ kind: 'answer' as const, key: 'answer' }] : []),
+    ...also.map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q })),
+    ...(found.noMatch ? [{ kind: 'glossary' as const, key: 'glossary' }] : [])
+  ]
+  const hitOptions: Option[] = jumpRows(found).map((hit) => ({
+    kind: 'hit' as const,
+    key: `${hit.kind}:${hit.id}`,
+    hit
+  }))
   const options: Option[] = typed
-    ? [
-        ...(answer?.kind === 'board' ? [{ kind: 'answer' as const, key: 'answer' }] : []),
-        ...also.map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q })),
-        ...(found.noMatch ? [{ kind: 'glossary' as const, key: 'glossary' }] : []),
-        ...jumpRows(found).map((hit) => ({
-          kind: 'hit' as const,
-          key: `${hit.kind}:${hit.id}`,
-          hit
-        }))
-      ]
+    ? found.namesFirst
+      ? [...hitOptions, ...answerOptions]
+      : [...answerOptions, ...hitOptions]
     : [
         ...mine.map((item) => ({ kind: 'recent' as const, key: `r:${item.index}`, item })),
         ...offered.map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q }))
       ]
-  const at = Math.min(active, Math.max(0, options.length - 1))
+  const kept = chosen === null ? -1 : options.findIndex((o) => o.key === chosen)
+  const at = kept >= 0 ? kept : 0
   const activeKey = options[at]?.key ?? null
   const highlighted = options[at]?.kind === 'question' ? options[at].question : null
 
   // A question the highlight rests on is read ahead (T1910), so asking it finds its five kept. A walk
   // past it sends nothing: the read waits for the rest.
   useEffect(() => {
-    if (!highlighted) return
+    if (!highlighted || data.catalogue.length === 0) return
     const a = answerFor(highlighted, data.catalogue, data.byId, scope, league)
     if (a.kind !== 'board') return
     const timer = setTimeout(
@@ -209,6 +223,15 @@ function JumpBody({
     )
     return () => clearTimeout(timer)
   }, [highlighted, data.catalogue, data.byId, data.version, scope, league])
+
+  // A first option on show long enough to be read is the reader's too: rows arriving after that (the
+  // players' index, an answer) leave the highlight where it is. Before it, they may still come first,
+  // as a name typed while the index is read does (no reader decides in that time).
+  useEffect(() => {
+    if (chosen !== null || activeKey === null) return
+    const timer = setTimeout(() => setChosen(activeKey), HELD_MS)
+    return () => clearTimeout(timer)
+  }, [chosen, activeKey])
 
   // The option walked to stays in view.
   useEffect(() => {
@@ -221,7 +244,7 @@ function JumpBody({
   // A new text starts the walk at its first option: the answer, when there is one.
   const ask = (next: string): void => {
     setText(next)
-    setActive(0)
+    setChosen(null)
   }
   const take = (o: Option): void => {
     // Asking a listed question answers it here; everything else opens a page and closes the box.
@@ -244,11 +267,13 @@ function JumpBody({
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    // A key that ends or walks an input method's composition is the input method's, not the box's.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (options.length === 0) return
       const by = e.key === 'ArrowDown' ? 1 : -1
-      setActive((at + by + options.length) % options.length)
+      setChosen(options[(at + by + options.length) % options.length].key)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const o = options[at]
@@ -263,28 +288,124 @@ function JumpBody({
     'data-option': o.key,
     'data-active': o.key === activeKey ? '' : undefined,
     onPointerMove: () => {
-      const i = options.findIndex((x) => x.key === o.key)
-      if (i !== at) setActive(i)
+      if (o.key !== chosen) setChosen(o.key)
     },
     onClick: () => take(o)
   })
 
   const seasonWords = seasonLabel(scope.season)
   const typeWords = typeLabel(scope.seasonType)
+  const typedText = text.trim()
   // What is still being read, so a name not found yet is never said to be nothing: the players'
   // index, and the league's teams and statistics, which come with its seasons and catalogue after a
-  // switch (seconds, behind a college league's other reads).
+  // switch.
   const reading = [
     index.loading && found.players.rows.length === 0 && 'players',
-    data.seasons.length === 0 && !data.error && !noStats && 'teams and statistics'
+    (data.seasons.length === 0 || !catalogueRead) &&
+      !data.error &&
+      !noStats &&
+      'teams and statistics'
   ].filter((w): w is string => !!w)
+  const readingWords =
+    reading.length > 0 && typedText.length >= JUMP_MIN
+      ? `Reading the ${reading.length > 1 ? 'players, teams and statistics' : reading[0]}…`
+      : null
+  const dataError = !noStats && data.error ? data.error : null
+  const indexError = !noStats && index.error ? `Players could not be read: ${index.error}` : null
   const nothing =
     typed &&
     !noStats &&
     !found.question &&
     !found.noMatch &&
     jumpRows(found).length === 0 &&
-    !(reading.length > 0 && text.trim().length >= 2)
+    searchKey(typedText).length >= JUMP_MIN &&
+    reading.length === 0 &&
+    !dataError &&
+    !indexError
+  const nothingWords = nothing ? `Nothing in the ${league.name} by that name.` : null
+  const noMatchWords = found.noMatch ? `No question in the list matches “${typedText}”.` : null
+  // What a screen reader hears of the box's state, said once, politely: the options are walked, this
+  // is the state around them.
+  const live =
+    noStats ??
+    dataError ??
+    (typed
+      ? [
+          answer?.kind === 'missing' ? answer.reason : null,
+          indexError,
+          readingWords,
+          noMatchWords,
+          nothingWords,
+          options.length > 0
+            ? `${options.length} ${options.length === 1 ? 'result' : 'results'}.`
+            : null
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : '')
+
+  const answerPart = (
+    <>
+      {answer?.kind === 'board' && (
+        <AnswerBlock
+          answer={answer}
+          result={read.result}
+          error={read.error}
+          seasonWords={seasonWords}
+          typeWords={typeWords}
+          optionProps={optionProps(options.find((x) => x.kind === 'answer')!)}
+        />
+      )}
+      {also.length > 0 && (
+        <div
+          role="group"
+          aria-label="Also"
+          className="flex flex-wrap items-center gap-1.5 border-b border-line-2 px-3.5 pt-1 pb-2.5"
+        >
+          <span
+            aria-hidden="true"
+            className="text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase"
+          >
+            Also
+          </span>
+          {also.map((q) => {
+            const o = options.find((x) => x.key === `q:${q.id}`)!
+            return (
+              <span
+                key={o.key}
+                {...optionProps(o)}
+                className="inline-flex h-[22px] cursor-pointer items-center rounded-[6px] bg-panel-2 px-2 text-[11.5px] data-[active]:shadow-[0_0_0_2px_var(--cobalt)]"
+              >
+                {q.ask}
+              </span>
+            )
+          })}
+        </div>
+      )}
+      {found.noMatch && (
+        <div
+          {...optionProps(options.find((x) => x.kind === 'glossary')!)}
+          className="mx-1.5 my-1 cursor-pointer rounded-[6px] px-2 py-1 text-[12.5px] font-medium data-[active]:bg-sel"
+        >
+          Search the Glossary for “{typedText}” ↵
+        </div>
+      )}
+    </>
+  )
+  const hitsPart = (
+    <>
+      {indexError ? (
+        <Note bad data="data-index-error">
+          {indexError}
+        </Note>
+      ) : (
+        <Hits title="Players" found={found.players} options={options} props={optionProps} />
+      )}
+      <Hits title="Teams" found={found.teams} options={options} props={optionProps} />
+      <Hits title="Statistics" found={found.metrics} options={options} props={optionProps} />
+      <Hits title="Screens" found={found.screens} options={options} props={optionProps} />
+    </>
+  )
 
   return (
     <>
@@ -310,98 +431,55 @@ function JumpBody({
           Ctrl K
         </kbd>
       </div>
-      <div
-        ref={list}
-        id={listId}
-        role="listbox"
-        aria-label="Results"
-        className="min-h-0 flex-1 overflow-y-auto pb-1.5"
-      >
-        {!typed ? (
-          <>
-            {mine.length > 0 && (
-              <Group title="Recent">
-                {mine.map((item) => {
-                  const o = options.find((x) => x.key === `r:${item.index}`)!
-                  return (
-                    <Row key={o.key} {...optionProps(o)} name={item.title} detail={item.season} />
-                  )
-                })}
-              </Group>
-            )}
-            {noStats && <NoStats note={noStats} />}
-            {offered.length > 0 && (
-              <Group title="Ask">
-                {offered.map((q) => {
-                  const o = options.find((x) => x.key === `q:${q.id}`)!
-                  return <Row key={o.key} {...optionProps(o)} name={q.ask} detail="Answer here" />
-                })}
-              </Group>
-            )}
-          </>
-        ) : (
-          <>
-            {noStats && <NoStats note={noStats} />}
-            {answer && (
-              <AnswerBlock
-                answer={answer}
-                result={read.result}
-                error={read.error}
-                seasonWords={seasonWords}
-                typeWords={typeWords}
-                optionProps={
-                  answer.kind === 'board'
-                    ? optionProps(options.find((x) => x.kind === 'answer')!)
-                    : null
-                }
-              />
-            )}
-            {also.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-line-2 px-3.5 pt-1 pb-2.5">
-                <span className="text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase">
-                  Also
-                </span>
-                {also.map((q) => {
-                  const o = options.find((x) => x.key === `q:${q.id}`)!
-                  return (
-                    <span
-                      key={o.key}
-                      {...optionProps(o)}
-                      className="inline-flex h-[22px] cursor-pointer items-center rounded-[6px] bg-panel-2 px-2 text-[11.5px] data-[active]:shadow-[0_0_0_2px_var(--cobalt)]"
-                    >
-                      {q.ask}
-                    </span>
-                  )
-                })}
-              </div>
-            )}
-            {found.noMatch && (
-              <div className="border-b border-line-2 px-3.5 py-2.5 text-[12.5px]" data-no-match="">
-                <p className="m-0 text-fg-2">No question in the list matches “{text.trim()}”.</p>
-                <div
-                  {...optionProps(options.find((x) => x.kind === 'glossary')!)}
-                  className="mt-1.5 -mx-1.5 cursor-pointer rounded-[6px] px-1.5 py-1 font-medium data-[active]:bg-sel"
-                >
-                  Search the Glossary for “{text.trim()}” ↵
-                </div>
-              </div>
-            )}
-            <Hits title="Players" found={found.players} options={options} props={optionProps} />
-            <Hits title="Teams" found={found.teams} options={options} props={optionProps} />
-            <Hits title="Statistics" found={found.metrics} options={options} props={optionProps} />
-            <Hits title="Screens" found={found.screens} options={options} props={optionProps} />
-            {reading.length > 0 && text.trim().length >= 2 && (
-              <p className="m-0 px-3.5 py-2 text-[12px] text-fg-3" data-reading="">
-                Reading the {reading.length > 1 ? 'players, teams and statistics' : reading[0]}…
-              </p>
-            )}
-            {nothing && (
-              <p className="m-0 px-3.5 py-3 text-[12.5px] text-fg-3" data-nothing="">
-                Nothing in the {league.name} by that name.
-              </p>
-            )}
-          </>
+      <p role="status" aria-live="polite" className="sr-only" data-jump-live="">
+        {live}
+      </p>
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto pb-1.5">
+        {/* The box's state stands outside the list, which holds options alone. */}
+        {noStats && <NoStats note={noStats} />}
+        {dataError && (
+          <Note bad data="data-data-error">
+            {dataError}
+          </Note>
         )}
+        {typed && answer?.kind === 'missing' && <MissingAnswer answer={answer} />}
+        {noMatchWords && <Note data="data-no-match">{noMatchWords}</Note>}
+        <div id={listId} role="listbox" aria-label="Results">
+          {!typed ? (
+            <>
+              {mine.length > 0 && (
+                <Group title="Recent">
+                  {mine.map((item) => {
+                    const o = options.find((x) => x.key === `r:${item.index}`)!
+                    return (
+                      <Row key={o.key} {...optionProps(o)} name={item.title} detail={item.season} />
+                    )
+                  })}
+                </Group>
+              )}
+              {offered.length > 0 && (
+                <Group title="Ask">
+                  {offered.map((q) => {
+                    const o = options.find((x) => x.key === `q:${q.id}`)!
+                    return <Row key={o.key} {...optionProps(o)} name={q.ask} detail="Answer here" />
+                  })}
+                </Group>
+              )}
+            </>
+          ) : found.namesFirst ? (
+            <>
+              {hitsPart}
+              {answerPart}
+            </>
+          ) : (
+            <>
+              {answerPart}
+              {hitsPart}
+            </>
+          )}
+        </div>
+        {typed && readingWords && <Note data="data-reading">{readingWords}</Note>}
+        {nothingWords && <Note data="data-nothing">{nothingWords}</Note>}
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-line-2 px-3.5 py-1.5 text-[11px] text-fg-3">
         <span>↑↓ to move</span>
@@ -410,6 +488,26 @@ function JumpBody({
         <span className="ml-auto">In the {league.name}</span>
       </div>
     </>
+  )
+}
+
+/** A line of the box's state, outside the list: reading, nothing found, an error. */
+function Note({
+  data,
+  bad = false,
+  children
+}: {
+  data: string
+  bad?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <p
+      {...{ [data]: '' }}
+      className={cn('m-0 px-3.5 py-2 text-[12.5px]', bad ? 'text-bad' : 'text-fg-3')}
+    >
+      {children}
+    </p>
   )
 }
 
@@ -426,14 +524,20 @@ function NoStats({ note }: { note: string }): React.JSX.Element {
 
 function Group({
   title,
+  label,
   children
 }: {
   title: string
+  /** The group's name for a screen reader, when it says more than the title. */
+  label?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div role="group" aria-label={title} className="pt-2">
-      <div className="px-3.5 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase">
+    <div role="group" aria-label={label ?? title} className="pt-2">
+      <div
+        aria-hidden="true"
+        className="px-3.5 pb-1 text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase"
+      >
         {title}
       </div>
       {children}
@@ -483,7 +587,10 @@ function Hits({
 }): React.JSX.Element | null {
   if (found.rows.length === 0) return null
   return (
-    <Group title={title}>
+    <Group
+      title={title}
+      label={found.more > 0 ? `${title}, ${found.more.toLocaleString('en-US')} more` : title}
+    >
       {found.rows.map((hit) => {
         const o = options.find((x) => x.key === `${hit.kind}:${hit.id}`)!
         return (
@@ -498,11 +605,39 @@ function Hits({
         )
       })}
       {found.more > 0 && (
-        <p className="m-0 px-3.5 pt-0.5 text-[11.5px] text-fg-3">
+        <p aria-hidden="true" className="m-0 px-3.5 pt-0.5 text-[11.5px] text-fg-3">
           {found.more.toLocaleString('en-US')} more. Type more of the name.
         </p>
       )}
     </Group>
+  )
+}
+
+type BoardAnswer = Extract<ReturnType<typeof answerFor>, { kind: 'board' }>
+type MissingAnswerT = Extract<ReturnType<typeof answerFor>, { kind: 'missing' }>
+
+function AnswerHead({ answer }: { answer: ReturnType<typeof answerFor> }): React.JSX.Element {
+  const metric = answer.metric
+  return (
+    <div className="flex items-baseline gap-2 px-3.5 pt-2.5 pb-1">
+      <span className="text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase">
+        Answer
+      </span>
+      <span className="text-[13px] font-semibold">{metric?.label ?? answer.question.ask}</span>
+      {metric && metric.short !== metric.label && (
+        <span className="text-[11px] text-fg-3">{metric.short}</span>
+      )}
+    </div>
+  )
+}
+
+/** A question the league or the season cannot answer: its reason, outside the list. */
+function MissingAnswer({ answer }: { answer: MissingAnswerT }): React.JSX.Element {
+  return (
+    <section aria-label="Answer" data-answer="missing" className="border-b border-line-2 pb-2.5">
+      <AnswerHead answer={answer} />
+      <p className="m-0 px-3.5 text-[12.5px] text-fg-2">{answer.reason}</p>
+    </section>
   )
 }
 
@@ -514,42 +649,34 @@ function AnswerBlock({
   typeWords,
   optionProps
 }: {
-  answer: NonNullable<ReturnType<typeof answerFor>>
+  answer: BoardAnswer
   result: StatsResult | null
   error: string | null
   seasonWords: string
   typeWords: string
-  optionProps: React.HTMLAttributes<HTMLElement> | null
+  optionProps: React.HTMLAttributes<HTMLElement>
 }): React.JSX.Element {
-  const metric = answer.metric
-  const head = (
-    <div className="flex items-baseline gap-2 px-3.5 pt-2.5 pb-1">
-      <span className="text-[10.5px] font-medium tracking-[0.04em] text-fg-3 uppercase">
-        Answer
-      </span>
-      <span className="text-[13px] font-semibold">{metric?.label ?? answer.question.ask}</span>
-      {metric && metric.short !== metric.label && (
-        <span className="text-[11px] text-fg-3">{metric.short}</span>
-      )}
-    </div>
-  )
-  if (answer.kind === 'missing') {
-    return (
-      <section aria-label="Answer" data-answer="missing" className="border-b border-line-2 pb-2.5">
-        {head}
-        <p className="m-0 px-3.5 text-[12.5px] text-fg-2">{answer.reason}</p>
-      </section>
-    )
-  }
   const rows = result ? answerRows(result, answer.board, answer.metric, answer.query) : null
+  // The option's name, what a screen reader hears on it: the statistic and who leads it.
+  const label = [
+    `Answer: ${answer.metric.label}.`,
+    error
+      ? error
+      : rows === null
+        ? 'Reading.'
+        : rows.length === 0
+          ? NO_ROWS
+          : `${rows[0].name} leads with ${rows[0].value}.`,
+    'Enter opens the leaderboard.'
+  ].join(' ')
   return (
     <section
-      aria-label="Answer"
       data-answer="board"
       {...optionProps}
+      aria-label={label}
       className="mx-1.5 mt-1 cursor-pointer rounded-[8px] pb-1 data-[active]:bg-sel"
     >
-      {head}
+      <AnswerHead answer={answer} />
       {error ? (
         <p className="m-0 px-3.5 py-1 text-[12.5px] text-bad">{error}</p>
       ) : rows === null ? (

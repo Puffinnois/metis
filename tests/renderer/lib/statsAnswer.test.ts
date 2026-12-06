@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
 import { answerFor, answerNote, answerRows, boardFor } from '@/lib/stats/answer'
-import { boardRows, leaderboardQuery, rankedForBoard, tabOf } from '@/lib/stats/leaderboard'
+import {
+  boardOnScreen,
+  boardRows,
+  leaderboardQuery,
+  rankedForBoard,
+  tabOf
+} from '@/lib/stats/leaderboard'
 import { setLeague } from '@/lib/stats/league'
 import type { StatsScope } from '@/lib/stats/scope'
 import { LEAGUES } from '@shared/leagues'
@@ -150,6 +156,36 @@ describe('the five shown', () => {
       'Lively',
       'Holmgren'
     ])
+  })
+
+  it('are read as the board screen reads the board Enter opens: the same query and key, trimmed too', () => {
+    for (const [cat, byId, league] of [
+      [NBA, NBA_BY_ID, LEAGUES.nba],
+      [WNBA, WNBA_BY_ID, LEAGUES.wnba]
+    ] as const) {
+      setLeague(league.id)
+      for (const question of QUESTIONS) {
+        const a = answerFor(question, cat, byId, season(2026), league)
+        if (a.kind !== 'board') continue
+        // StatsLeaderboard reads the board it is handed through boardOnScreen, then leaderboardQuery;
+        // the read-ahead and the board share one key, `q|` and the query's JSON, so the text must match.
+        const screen = leaderboardQuery(boardOnScreen(a.board, byId).board, season(2026), byId)
+        expect(JSON.stringify(screen), question.id).toBe(JSON.stringify(a.query))
+      }
+    }
+    // A board past its limit (a view saved with more columns) is trimmed by the screen: the answer's
+    // path and the screen's still send one query.
+    const a = answerFor(q('blocks'), NBA, NBA_BY_ID, season(2026), LEAGUES.nba)
+    if (a.kind !== 'board') throw new Error(a.reason)
+    const extra = NBA.filter((m) => m.entity === 'player' && !a.board.columns.includes(m.id))
+      .slice(0, 45)
+      .map((m) => m.id)
+    const long = { ...a.board, columns: [...a.board.columns, ...extra] }
+    const shown = boardOnScreen(long, NBA_BY_ID)
+    expect(shown.leftOut.length).toBeGreaterThan(0)
+    expect(JSON.stringify(leaderboardQuery(shown.board, season(2026), NBA_BY_ID))).toBe(
+      JSON.stringify(leaderboardQuery(long, season(2026), NBA_BY_ID))
+    )
   })
 
   it('say how they are counted, and in which season and season type', () => {

@@ -55,6 +55,11 @@ describe('the words a question is read by', () => {
     expect(stem('miss')).toBe('miss')
   })
 
+  it('takes a statistic’s word typed alone for no question: the statistic is found instead', () => {
+    expect(matchQuestion('points')).toBeNull()
+    expect(matchQuestion('blocks')).toBeNull()
+  })
+
   it('knows a question by its shape', () => {
     expect(looksLikeQuestion('who blocks shots')).toBe(true)
     expect(looksLikeQuestion('best passer')).toBe(true)
@@ -72,7 +77,10 @@ describe('a question answered from the written list', () => {
     ['best three point shooter', 'three'],
     ['who is the most efficient scorer', 'efficient'],
     ['top scorer', 'scorer'],
-    ['points', 'scorer'],
+    ['most points', 'scorer'],
+    ['who wins the most', 'wins'],
+    ['who scores the most efficiently', 'efficient'],
+    ['who will win the title', 'title'],
     ['who gets to the line', 'fouls-drawn'],
     ['who has the best record', 'wins'],
     ['title odds', 'title'],
@@ -80,6 +88,87 @@ describe('a question answered from the written list', () => {
     ['who crashes the glass', 'rebounds']
   ])('“%s” is %s', (text, id) => {
     expect(matchQuestion(text)?.id).toBe(id)
+  })
+
+  it('hears every phrase of the list as its own question', () => {
+    for (const q of QUESTIONS) {
+      expect(matchQuestion(q.ask)?.id, q.ask).toBe(q.id)
+      for (const w of q.words) expect(matchQuestion(w)?.id, w).toBe(q.id)
+    }
+  })
+
+  it('never answers a question asking for the worst with the best, and says so', () => {
+    for (const text of [
+      'who has the fewest steals',
+      'worst passer',
+      'least efficient scorer',
+      'lowest three point percentage'
+    ]) {
+      expect(matchQuestion(text), text).toBeNull()
+      const found = jumpFind(text, {
+        index: null,
+        teams: [],
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      })
+      expect(found.noMatch, text).toBe(true)
+    }
+  })
+
+  it('takes a name typed alone for a name, never losing Enter to a question', () => {
+    const named = playerIndex([
+      { id: 'b', name: 'LaMelo Ball', lastSeason: 2026, team: 'CHA' },
+      { id: 'm', name: 'Miles Bridges', lastSeason: 2026, team: 'CHA' },
+      { id: 'l', name: 'Jordan Long', lastSeason: 2024, team: 'BKN' },
+      { id: 'i', name: 'Johnny Line', lastSeason: 2023, team: 'UTA' }
+    ])
+    for (const [text, id] of [
+      ['Ball', 'b'],
+      ['Miles', 'm'],
+      ['Long', 'l'],
+      ['Line', 'i']
+    ]) {
+      const found = jumpFind(text, {
+        index: named,
+        teams: [],
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      })
+      expect(found.players.rows[0]?.id, text).toBe(id)
+      // Either no question at all, or the names before it.
+      expect(found.question === null || found.namesFirst, text).toBe(true)
+    }
+    // Asked as a question, the question stands first.
+    const asked = jumpFind('who has the ball the most', {
+      index: named,
+      teams: [],
+      catalogue: NBA,
+      byId: byId(NBA),
+      league: LEAGUES.nba
+    })
+    expect(asked.question?.id).toBe('usage')
+    expect(asked.namesFirst).toBe(false)
+  })
+
+  it('finds the name after “who is”, “show me” and their like when no question matches', () => {
+    const at = (text: string): ReturnType<typeof jumpFind> =>
+      jumpFind(text, {
+        index: playerIndex(INDEX),
+        teams: TEAMS,
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      })
+    for (const text of ['who is luka', 'who’s luka', "who's luka", 'find luka', 'where is luka']) {
+      const found = at(text)
+      expect(found.players.rows[0]?.name, text).toBe('Luka Dončić')
+      expect(found.noMatch, text).toBe(false)
+    }
+    expect(at('show me denver').teams.rows[0]?.name).toBe('Denver Nuggets')
+    // A question that matches keeps its words: nothing is taken off.
+    expect(at('who is the best rebounder').question?.id).toBe('rebounds')
   })
 
   it('answers no name and no question it does not hold', () => {
@@ -216,3 +305,35 @@ describe('names, statistics and screens', () => {
 })
 
 const order = (k: string): number => ['player', 'team', 'metric', 'screen'].indexOf(k)
+
+describe('names with hyphens and apostrophes', () => {
+  const marked = playerIndex([
+    { id: 'k', name: 'Karl-Anthony Towns', lastSeason: 2026, team: 'NYK' },
+    { id: 'd', name: "De'Aaron Fox", lastSeason: 2026, team: 'SAS' },
+    { id: 'a', name: 'Aaron Gordon', lastSeason: 2026, team: 'DEN' }
+  ])
+  it('are found with spaces typed for the marks, ranked as the name itself', () => {
+    expect(findPlayers(marked, 'karl anthony', LEAGUES.nba).rows[0]?.id).toBe('k')
+    expect(findPlayers(marked, 'karlanthony', LEAGUES.nba).rows[0]?.id).toBe('k')
+    expect(findPlayers(marked, 'anthony towns', LEAGUES.nba).rows[0]?.id).toBe('k')
+    expect(findPlayers(marked, 'de aaron', LEAGUES.nba).rows[0]?.id).toBe('d')
+    expect(findPlayers(marked, 'deaaron fox', LEAGUES.nba).rows[0]?.id).toBe('d')
+    // "aaron" starts Aaron Gordon's name and a word of De'Aaron Fox's spaced: the start first.
+    expect(findPlayers(marked, 'aaron', LEAGUES.nba).rows.map((r) => r.id)).toEqual(['a', 'd'])
+  })
+
+  it('builds only the rows listed, counting the rest', () => {
+    const many = playerIndex(
+      Array.from({ length: 20000 }, (_, i) => ({
+        id: `p${i}`,
+        name: `Sam Smith ${i}`,
+        lastSeason: 2026,
+        team: 'DUKE'
+      }))
+    )
+    const found = findPlayers(many, 'smith', LEAGUES.ncaam)
+    expect(found.rows).toHaveLength(6)
+    expect(found.rows[0].id).toBe('p0')
+    expect(found.more).toBe(19994)
+  })
+})
