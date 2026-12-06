@@ -5,7 +5,7 @@ import { api } from '@/lib/api'
 import { setLeague } from '@/lib/stats/league'
 import { forgetMotion, setLastInput } from '@/lib/motion'
 import { INTENSITIES, teamTheme } from '@/lib/teamTheme'
-import { StatsApp } from '@/screens/stats/StatsApp'
+import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
 import { LEAGUES } from '@shared/leagues'
 
 const seasonLabel = (season: number): string => LEAGUES.nba.seasonLabel(season)
@@ -278,6 +278,156 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+/** A statistic's L door on the page (not the rail's), pressed by key: the board it opens. */
+async function boardFromADoor(): Promise<HTMLSelectElement> {
+  const door = await waitFor(() => {
+    const d = document.querySelector<HTMLElement>('main [data-metric-door]:not([data-rail-metric])')
+    expect(d).not.toBeNull()
+    return d!
+  })
+  fireEvent.click(door)
+  fireEvent.keyDown(document.activeElement!, { key: 'l' })
+  return (await screen.findByRole('combobox', { name: 'Totals or rates' })) as HTMLSelectElement
+}
+
+// V3 of the review: the mode on show goes with a statistic's L door, on the home and on a page. Each
+// screen sets it with its own wrapper, so each is checked through the shell.
+describe('the board a statistic opens, in the mode on show (T1910)', () => {
+  it('opens it in Totals from the home in Totals', async () => {
+    render(
+      <StatsApp
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+      />
+    )
+    fireEvent.click(await screen.findByRole('radio', { name: 'Totals' }))
+    expect((await boardFromADoor()).value).toBe('raw')
+  })
+
+  it('opens it per game from the home per game', async () => {
+    render(
+      <StatsApp
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+      />
+    )
+    await screen.findByRole('radio', { name: 'Totals' })
+    expect((await boardFromADoor()).value).toBe('perGame')
+  })
+
+  it('opens it in Totals from a player’s page in Totals', async () => {
+    await openDashboard()
+    fireEvent.click(screen.getByRole('radio', { name: 'Totals' }))
+    expect((await boardFromADoor()).value).toBe('raw')
+  })
+})
+
+// V3 of the review: the shell holds the Glossary's arrival mark and lets it go when the Glossary is
+// opened as a screen, from the nav or by its name in the jump box.
+describe('the Glossary’s arrival, held by the shell (T1910)', () => {
+  const marked = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('[data-glossary-entry][data-arrived]')].map(
+      (e) => e.dataset.glossaryEntry!
+    )
+  async function arrive(): Promise<string> {
+    Element.prototype.scrollIntoView = vi.fn()
+    await openDashboard()
+    const door = await waitFor(() => {
+      const d = document.querySelector<HTMLElement>(
+        'main [data-metric-door]:not([data-rail-metric])'
+      )
+      expect(d).not.toBeNull()
+      return d!
+    })
+    fireEvent.click(door)
+    fireEvent.keyDown(document.activeElement!, { key: 'g' })
+    await screen.findByRole('heading', { name: 'Glossary' })
+    await waitFor(() => expect(marked()).toEqual([door.dataset.metricDoor]))
+    return door.dataset.metricDoor!
+  }
+
+  // V5 of the review: an arrival scrolls to its entry once. Back to the Glossary (a focus from the
+  // history) finds the mark still there and leaves the scroll to the shell's restore.
+  it('scrolls to the entry once: Back to the Glossary keeps the mark, and scrolls to nothing', async () => {
+    const scrolledTo: string[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
+      const id = this.getAttribute('data-glossary-entry')
+      if (id) scrolledTo.push(id)
+    })
+    const app = (focus: StatsFocus | null): React.JSX.Element => (
+      <StatsApp
+        update={{ status: 'idle' }}
+        version="0.1.0"
+        onOpenUpdate={() => {}}
+        onToggleTheme={() => {}}
+        focus={focus}
+        onLocation={() => {}}
+      />
+    )
+    const { rerender } = render(app(null))
+    const nav = (): HTMLElement => screen.getByRole('navigation')
+    fireEvent.click(await within(nav()).findByRole('button', { name: 'Players' }))
+    await screen.findByRole('heading', { level: 1, name: /Dončić/ })
+    const door = await waitFor(() => {
+      const d = document.querySelector<HTMLElement>(
+        'main [data-metric-door]:not([data-rail-metric])'
+      )
+      expect(d).not.toBeNull()
+      return d!
+    })
+    const id = door.dataset.metricDoor!
+    fireEvent.click(door)
+    fireEvent.keyDown(document.activeElement!, { key: 'g' })
+    await screen.findByRole('heading', { name: 'Glossary' })
+    await waitFor(() => expect(scrolledTo).toEqual([id]))
+    expect(marked()).toEqual([id])
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Players' }))
+    await screen.findByRole('heading', { level: 1, name: /Dončić/ })
+    rerender(
+      app({
+        location: { league: 'nba', screen: 'glossary', team: null, player: null },
+        nonce: 1
+      })
+    )
+    await screen.findByRole('heading', { name: 'Glossary' })
+    await waitFor(() => expect(marked()).toEqual([id]))
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    expect(scrolledTo).toEqual([id])
+  }, 30_000)
+
+  it('lets the mark go when the nav’s Glossary is pressed', async () => {
+    await arrive()
+    fireEvent.click(
+      within(screen.getByRole('navigation')).getByRole('button', { name: 'Glossary' })
+    )
+    await waitFor(() => expect(marked()).toEqual([]))
+  }, 30_000)
+
+  it('lets the mark go when the Glossary is opened by its name in the jump box', async () => {
+    await arrive()
+    fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true })
+    const input = await waitFor(() => {
+      const el = document.querySelector<HTMLInputElement>('[data-jump-box] input')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    fireEvent.change(input, { target: { value: 'Glossary' } })
+    await waitFor(() =>
+      expect(document.querySelector('[data-jump-box] [aria-selected="true"]')?.textContent).toMatch(
+        /^Glossary/
+      )
+    )
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(document.querySelector('[data-jump-box]')).toBeNull())
+    expect(screen.getByRole('heading', { name: 'Glossary' })).toBeTruthy()
+    await waitFor(() => expect(marked()).toEqual([]))
+  }, 30_000)
 })
 
 describe('the career strip (T1304.3)', () => {

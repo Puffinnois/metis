@@ -1,18 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Search } from 'lucide-react'
 import { Segmented, StatsSelect } from '@/components/stats/controls'
 import { MetricCardBody } from '@/components/stats/MetricCard'
 import { useScreenState } from '@/lib/stats/session'
 import { familyLabel } from '@/lib/stats/format'
+import { glossaryShown, placementLabel, primaryCategory } from '@/lib/stats/glossary'
 import {
-  categoriesOf,
-  glossarySections,
-  placementLabel,
-  primaryCategory
-} from '@/lib/stats/glossary'
-import { searchKey } from '@/lib/stats/leaderboard'
-import {
-  glossaryOrder,
   STABILITY_LEVELS,
   STABILITY_WORDS,
   type GlossaryOrder,
@@ -51,13 +44,19 @@ const FAMILIES: MetricFamily[] = [
 export function StatsGlossary({
   catalogue,
   arrived = '',
-  onArrive = () => {}
+  fresh = arrived !== '',
+  onArrive = () => {},
+  onScrolled = () => {}
 }: {
   catalogue: MetricInfo[]
   /** The entry a statistic's doorway came for (T1910): marked, and scrolled to on arrival. */
   arrived?: string
+  /** The arrival is not yet scrolled to: false once it was, so Back keeps the reader's scroll. */
+  fresh?: boolean
   /** A new arrival: an entry reached by a link here, or '' when the reader asks something else. */
   onArrive?: (id: string) => void
+  /** The arrival was scrolled to. */
+  onScrolled?: () => void
 }): React.JSX.Element {
   const [entity, setEntity] = useScreenState<'player' | 'team'>('glossary', 'entity', 'player')
   const [category, setCategory] = useScreenState<string>('glossary', 'category', '')
@@ -72,32 +71,33 @@ export function StatsGlossary({
       if (arrived) onArrive('')
       set(v)
     }
+  // An arrival scrolls to its entry once. Back or Forward to the Glossary later finds the mark still
+  // there (it goes only with the reader's own change, above) but leaves the scroll the reader left,
+  // which the shell restores.
+  const scrolled = useRef(onScrolled)
+  useLayoutEffect(() => {
+    scrolled.current = onScrolled
+  })
   useEffect(() => {
-    if (!arrived) return
+    if (!arrived || !fresh) return
     // After the frame: the shell opens a page at its top, and the cards off screen are laid out
     // only when near (content-visibility), so the scroll waits for both.
-    const frame = requestAnimationFrame(() =>
+    const frame = requestAnimationFrame(() => {
       document
         .querySelector(`[data-glossary-entry="${CSS.escape(arrived)}"]`)
         ?.scrollIntoView({ block: 'center' })
-    )
+      scrolled.current()
+    })
     return () => cancelAnimationFrame(frame)
-  }, [arrived])
-  const needle = searchKey(search.trim())
-  const ofEntity = catalogue.filter((m) => m.tier !== 'stored' && m.entity === entity)
-  const categories = categoriesOf(ofEntity)
-  // A category the other kind has and this one lacks (Predictive for players) reads as every one.
-  const chosen = categories.some((c) => c.id === category) ? category : ''
-  const shown = glossaryOrder(
-    ofEntity.filter(
-      (m) =>
-        (!family || m.family === family) &&
-        (!needle || searchKey(`${m.label} ${m.short} ${m.description}`).includes(needle))
-    ),
+  }, [arrived, fresh])
+  const { categories, chosen, sections } = glossaryShown(catalogue, {
+    entity,
+    category,
+    family,
+    search,
     level,
     order
-  )
-  const sections = glossarySections(shown, chosen)
+  })
   const count = new Set(sections.flatMap((s) => [...s.described, ...s.alsoHere])).size
   // A link to an entry described under another category goes there with its name searched: an
   // arrival of its own, marked.

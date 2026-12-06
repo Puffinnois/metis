@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { doorOfKey, doorsFor, possessive, shortName } from '@/lib/stats/doorway'
 import { BOARDS } from '@/lib/stats/boards'
 import { categoryViews } from '@/lib/stats/categoryViews'
-import { categoriesOf, glossarySections } from '@/lib/stats/glossary'
-import { searchKey, tabOf } from '@/lib/stats/leaderboard'
+import { glossaryAskFor, glossaryShown } from '@/lib/stats/glossary'
+import { tabOf } from '@/lib/stats/leaderboard'
 import { OVERVIEW_SECTION, TILES } from '@/lib/stats/player'
 import { RATINGS_SECTION } from '@/lib/stats/team'
 import { trendable } from '@/lib/stats/trends'
@@ -106,26 +106,12 @@ describe('the trend door', () => {
  * Whether the Glossary, opened as the G door opens it (the statistic's name searched, its primary
  * category chosen), describes the statistic: the screen's own filter, from StatsGlossary.
  */
+/** Whether the Glossary, asked what a statistic's G door asks it, describes the statistic. */
 function glossaryLanding(catalogue: readonly MetricInfo[]): (info: MetricInfo) => boolean {
-  const of = (
-    entity: string
-  ): { metrics: MetricInfo[]; keys: string[]; categories: Set<string> } => {
-    const metrics = catalogue.filter((m) => m.tier !== 'stored' && m.entity === entity)
-    return {
-      metrics,
-      keys: metrics.map((m) => searchKey(`${m.label} ${m.short} ${m.description}`)),
-      categories: new Set(categoriesOf(metrics).map((c) => c.id))
-    }
-  }
-  const kinds = { player: of('player'), team: of('team') }
-  return (info) => {
-    const kind = kinds[info.entity]
-    const category = info.categories?.[0]?.split('.')[0] ?? ''
-    const chosen = kind.categories.has(category) ? category : ''
-    const needle = searchKey(info.label.trim())
-    const shown = kind.metrics.filter((_, i) => kind.keys[i].includes(needle))
-    return glossarySections(shown, chosen).some((s) => s.described.some((m) => m.id === info.id))
-  }
+  return (info) =>
+    glossaryShown(catalogue, glossaryAskFor(info)).sections.some((s) =>
+      s.described.some((m) => m.id === info.id)
+    )
 }
 
 // D12 of the review: wherever a statistic's name is a doorway, G lands on its Glossary entry; where

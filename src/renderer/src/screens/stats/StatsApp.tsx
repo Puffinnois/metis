@@ -713,6 +713,8 @@ export function StatsApp({
   // to the arrival: held here, never in the screen's kept state, so it goes with a change of the
   // search or a filter, an opening of the Glossary from the nav, or a relaunch.
   const [glossaryArrival, setGlossaryArrival] = useState('')
+  // An arrival scrolls to its entry once; Back to the Glossary keeps the reader's scroll.
+  const [arrivalFresh, setArrivalFresh] = useState(false)
   // The Glossary opened on a search: its own filters, written where it reads them as it opens.
   const openGlossary = (
     search: string,
@@ -727,6 +729,7 @@ export function StatsApp({
     put('family', '')
     put('level', '')
     setGlossaryArrival(arrived)
+    setArrivalFresh(arrived !== '')
     if (entity) put('entity', entity)
     startTransition(() => setScreen('glossary'))
   }
@@ -1045,7 +1048,12 @@ export function StatsApp({
                       <StatsGlossary
                         catalogue={data.catalogue}
                         arrived={glossaryArrival}
-                        onArrive={setGlossaryArrival}
+                        fresh={arrivalFresh}
+                        onArrive={(id) => {
+                          setGlossaryArrival(id)
+                          setArrivalFresh(id !== '')
+                        }}
+                        onScrolled={() => setArrivalFresh(false)}
                       />
                     ) : (
                       empty

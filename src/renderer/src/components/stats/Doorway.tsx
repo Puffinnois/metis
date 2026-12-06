@@ -173,11 +173,18 @@ export function DoorCard({
     else actions.onGlossary(info.id)
   }
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    // A key pressed in the card is the card's, wherever it hangs. React passes a portal's events up
+    // its component tree, so without this the rail's arrows and J and K would change the player under
+    // an open card. Escape still closes the card: Radix hears it on the document before it reaches
+    // here. Tab is not prevented: it walks the doors, and past the last (or Shift+Tab before the
+    // first) the focus leaves the card, which closes it. Keys with Ctrl, Cmd or Alt stop here too:
+    // Alt+Left (Back) and Ctrl+Z (Undo), heard on the window after the card, wait for it to close, as
+    // Ctrl+K does by the box's own rule (it opens over no other card).
+    e.stopPropagation()
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const door = doorOfKey(doors, e.key)
     if (door) {
       e.preventDefault()
-      e.stopPropagation()
       go(door)
       return
     }
@@ -190,7 +197,7 @@ export function DoorCard({
     }
   }
   return (
-    <div onKeyDown={onKeyDown} data-door-card={info.id}>
+    <div onKeyDown={onKeyDown} onKeyUp={(e) => e.stopPropagation()} data-door-card={info.id}>
       <div className="flex flex-col gap-1 px-3 pt-2.5 pb-2.5">
         <div className="flex items-baseline gap-2">
           <span className="text-[13px] font-semibold">{info.label}</span>

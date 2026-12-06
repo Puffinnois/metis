@@ -10,12 +10,15 @@
 //        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2, "selector"?]}
 // A click or a hover on nothing fails the run too, unless the step says {optional: true}, and then it
 // is said and passed over.
-// A press, a drag or a key that finds nothing to act on fails the run (exit 1), naming the step: a
-// press with no element, or one covered by another at its centre (named); a drag whose start point
-// is off the page, or not on the element named; a key the page did not take. A drive that went on
+// A press or a drag that finds nothing to act on fails the run (exit 1), naming the step: a press with
+// no element, none of it in the window, or covered by another at the point pressed (named); a drag
+// whose start point is off the page, or not on the element named. A key step fails only when it is
+// malformed (no code or key) or the protocol refuses it: whether the page acted on a key is not
+// checked, since a key with nothing focused is legitimate (Ctrl+K on the body). A drive that went on
 // would report steps it never did.
 // check: node drive.mjs --check <steps.json>... reads the files and names every step the drive does
-// not have, without starting the app; it exits 1 if there is one, or if no file is given.
+// not have, and an `optional` beside neither click nor hover, where it would change nothing, without
+// starting the app; it exits 1 if there is one, or if no file is given.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -49,7 +52,11 @@ function unknownSteps(file) {
     if (s === null || typeof s !== 'object' || Array.isArray(s))
       return [`step ${i + 1}: not a step (${JSON.stringify(s)})`]
     const bad = Object.keys(s).filter((k) => !STEPS.has(k))
-    return bad.length ? [`step ${i + 1}: {${bad.join(', ')}}`] : []
+    if (bad.length) return [`step ${i + 1}: {${bad.join(', ')}}`]
+    // An optional press, key or wait would read as a step allowed to miss, which it is not.
+    if ('optional' in s && !s.click && !s.hover)
+      return [`step ${i + 1}: {optional} acts only beside click or hover`]
+    return []
   })
 }
 
@@ -236,15 +243,17 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
   // {press:"text or selector"}: a real click at the element's centre, moved to, pressed and released
   // through the input pipeline, so hover cards, pointer handlers and focus see what a hand does.
   // `click` calls the element's click() and skips all of that.
-  // It is pressed only where it is what the pointer would hit: the element itself or something inside
-  // it at its centre, not a card or a header drawn over it.
+  // It is pressed at the centre of the part of it in the window (an element taller or wider than the
+  // window keeps its own centre off screen), and only where it is what the pointer would hit: the
+  // element itself or something inside it, not a card or a header drawn over it.
   if (s.press) {
     const at = await evaluate(
-      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return { x, y, hit: !!top && (top === el || el.contains(top)), top: (${describeAt})(top) } })()`
+      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const l = Math.max(r.left, 0), t = Math.max(r.top, 0), rr = Math.min(r.right, innerWidth), b = Math.min(r.bottom, innerHeight); if (rr <= l || b <= t) return { off: true }; const x = (l + rr) / 2, y = (t + b) / 2; const top = document.elementFromPoint(x, y); return { x, y, hit: !!top && (top === el || el.contains(top)), top: (${describeAt})(top) } })()`
     )
     if (!at || typeof at !== 'object') await fail(`press ${JSON.stringify(s.press)}: NOT FOUND`)
+    else if (at.off) await fail(`press ${JSON.stringify(s.press)}: none of it is in the window`)
     else if (!at.hit)
-      await fail(`press ${JSON.stringify(s.press)}: covered at its centre by ${at.top}`)
+      await fail(`press ${JSON.stringify(s.press)}: covered at ${at.x}, ${at.y} by ${at.top}`)
     else {
       const { x, y } = at
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
@@ -280,7 +289,7 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
         modifiers,
         ...(text && type === 'keyDown' ? { text } : {})
       })
-      if (r.error) await fail(`key ${key}: the page did not take it (${r.error.message})`)
+      if (r.error) await fail(`key ${key}: the protocol refused it (${r.error.message})`)
     }
   }
   // {drag:[x1,y1,x2,y2, "selector"?]}: from a point on the page, on the element named if one is.

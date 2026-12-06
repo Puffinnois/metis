@@ -5,7 +5,9 @@ import {
   type CategoryGroup,
   type Placement
 } from '@shared/stats/categories'
-import type { MetricInfo } from '@shared/stats/types'
+import { searchKey } from '@/lib/stats/leaderboard'
+import { glossaryOrder, type GlossaryOrder, type StabilityLevel } from '@/lib/stats/stability'
+import type { MetricFamily, MetricInfo } from '@shared/stats/types'
 
 /**
  * Whether the Glossary has an entry for the statistic, the one its doorway's G lands on: a statistic
@@ -86,3 +88,49 @@ export function glossarySections(
     .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
     .map(([, s]) => s)
 }
+
+/** What the Glossary is asked: the kind, a category, a source, the words searched, a stability. */
+export interface GlossaryAsk {
+  entity: 'player' | 'team'
+  category: string
+  family: MetricFamily | ''
+  search: string
+  level: StabilityLevel | ''
+  order: GlossaryOrder
+}
+
+/**
+ * What the Glossary shows for what it is asked: the kind's categories, the category in force, and the
+ * sections. One function for the screen and for the check that every doorway's G lands on an entry,
+ * so the two cannot drift apart.
+ */
+export function glossaryShown(
+  catalogue: readonly MetricInfo[],
+  ask: GlossaryAsk
+): { categories: Category[]; chosen: string; sections: GlossarySection[] } {
+  const needle = searchKey(ask.search.trim())
+  const ofEntity = catalogue.filter((m) => m.tier !== 'stored' && m.entity === ask.entity)
+  const categories = categoriesOf(ofEntity)
+  // A category the other kind has and this one lacks (Predictive for players) reads as every one.
+  const chosen = categories.some((c) => c.id === ask.category) ? ask.category : ''
+  const shown = glossaryOrder(
+    ofEntity.filter(
+      (m) =>
+        (!ask.family || m.family === ask.family) &&
+        (!needle || searchKey(`${m.label} ${m.short} ${m.description}`).includes(needle))
+    ),
+    ask.level,
+    ask.order
+  )
+  return { categories, chosen, sections: glossarySections(shown, chosen) }
+}
+
+/** What a statistic's G door asks the Glossary (StatsApp's `openGlossary` with its name searched). */
+export const glossaryAskFor = (info: MetricInfo): GlossaryAsk => ({
+  entity: info.entity,
+  category: primaryCategory(info)?.split('.')[0] ?? '',
+  family: '',
+  search: info.label,
+  level: '',
+  order: 'name'
+})

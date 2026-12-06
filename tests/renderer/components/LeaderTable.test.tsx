@@ -311,6 +311,35 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
     expect(shell.onBoard).not.toHaveBeenCalled()
   })
 
+  // V1 of the review: the head door's own keys (the arrows, Home and End) walk the heads. Pressed in
+  // its card, which React treats as inside the head, they are the card's: the focus stays in the card
+  // and the row's Tab stop stays where it was.
+  it('keep the keys pressed in a card from the heads: no walk, the focus in the card', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    render(<Doors onSort={() => {}} />)
+    const id = BOARD.columns[1]
+    const door = document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!
+    act(() => door.focus())
+    fireEvent.click(door)
+    const stops = (): (string | undefined)[] =>
+      heads()
+        .filter((d) => d.tabIndex === 0)
+        .map((d) => d.dataset.headDoor)
+    const before = stops()
+    expect(before).toEqual([id])
+    const inCard = (): boolean => !!document.activeElement?.closest('[data-door-card]')
+    expect(inCard()).toBe(true)
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+      fireEvent.keyDown(document.activeElement!, { key })
+      expect(inCard()).toBe(true)
+    }
+    expect(stops()).toEqual(before)
+    expect(document.querySelector('[data-door-card]')).not.toBeNull()
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(document.querySelector('[data-door-card]')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(door))
+  })
+
   it('are not drawn where no doors are given', () => {
     render(<Board />)
     expect(heads()).toEqual([])
