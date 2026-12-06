@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MetricDoor } from '@/components/stats/Doorway'
+import { DoorMode, MetricDoor } from '@/components/stats/Doorway'
 import { MetricHover } from '@/components/stats/MetricCard'
 import { DoorProvider, type DoorActions } from '@/lib/stats/doorway'
 import type { MetricInfo } from '@shared/stats/types'
+import { catalogueFixture } from '../../fixtures/catalogue'
 
 afterEach(() => {
   cleanup()
@@ -12,6 +13,7 @@ afterEach(() => {
 })
 
 const AST = {
+  ...catalogueFixture().find((m) => m.id === 'ast')!,
   id: 'ast',
   short: 'AST',
   label: 'Assists',
@@ -20,7 +22,6 @@ const AST = {
   family: 'traditional',
   kind: 'recorded',
   sources: [],
-  categories: [],
   sampleLabel: 'games',
   qualifyLabel: 'games',
   stability: null,
@@ -84,6 +85,62 @@ describe('a statistic’s doorway (T1910)', () => {
     act(() => vi.advanceTimersByTime(500))
     expect(card()).not.toBeNull()
     expect(document.querySelectorAll('[data-radix-popper-content-wrapper]')).toHaveLength(1)
+  })
+
+  // D2 of the review: the press keeps the hover card shut only until the pointer leaves the name; a
+  // pointer that goes into the doorway card and comes back over the name must not open it over the
+  // doors. Driven by pointer, as a hand does it.
+  it('keeps the hover card shut while the doorway card is open, whatever the pointer does', () => {
+    vi.useFakeTimers()
+    setup()
+    const mouse = { pointerType: 'mouse', button: 0 }
+    fireEvent.pointerEnter(name(), mouse)
+    fireEvent.pointerDown(name(), mouse)
+    fireEvent.click(name())
+    expect(card()).not.toBeNull()
+    // Into the doorway card, and back over the name, resting there past the hover card's delay.
+    fireEvent.pointerLeave(name(), mouse)
+    fireEvent.pointerEnter(card()!, mouse)
+    fireEvent.pointerLeave(card()!, mouse)
+    fireEvent.pointerEnter(name(), mouse)
+    fireEvent.pointerMove(name(), mouse)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(card()).not.toBeNull()
+    expect(document.querySelectorAll('[data-radix-popper-content-wrapper]')).toHaveLength(1)
+    // Closed, the doorway card leaves the name to its hover card again.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(card()).toBeNull()
+    fireEvent.pointerLeave(name(), mouse)
+    fireEvent.pointerEnter(name(), mouse)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(screen.getByText('Passes credited as leading to a made field goal.')).toBeTruthy()
+  })
+
+  // D3 of the review: a door opens the board in the mode on show where there is one.
+  it('opens the board in the mode on show, and leaves it to the shell (per game) outside one', () => {
+    const actions = setup()
+    fireEvent.click(name())
+    fireEvent.keyDown(document.activeElement!, { key: 'l' })
+    expect(actions.onBoard).toHaveBeenLastCalledWith('ast', undefined)
+    cleanup()
+    const shell: DoorActions = {
+      onBoard: vi.fn(),
+      onChart: vi.fn(),
+      onTrend: vi.fn(),
+      onGlossary: vi.fn()
+    }
+    render(
+      <DoorProvider value={shell}>
+        <DoorMode mode="raw">
+          <MetricDoor info={AST} subject={null}>
+            Assists
+          </MetricDoor>
+        </DoorMode>
+      </DoorProvider>
+    )
+    fireEvent.click(name())
+    fireEvent.keyDown(document.activeElement!, { key: 'l' })
+    expect(shell.onBoard).toHaveBeenLastCalledWith('ast', 'raw')
   })
 
   it('is the name alone outside the shell, where no doors are given', () => {

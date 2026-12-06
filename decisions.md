@@ -344,17 +344,18 @@ _As built (T1910), the manager's rulings of 2026-12-05:_
 
 - **The home.** Its "Ask" row holds the first six questions whose statistic is not one of the home's boards; the empty box keeps its own first six. Each board's title keeps its league style, with a pointer and a focus ring added, and opens the Glossary's card on hover and the doorway on a click.
 - **The doorway.** A statistic's name opens a card on a click or Enter. Its doors are:
-  - L: the board sorted by it;
+  - L: the board sorted by it, best first, in the mode on show where the name is (the home's Totals switch, a page's own mode), per game elsewhere; the season and type are the shell's;
   - C: a chart against another statistic;
-  - T: this player's or team's trend;
-  - G: the Glossary, landing on the entry, scrolled into view and marked.
+  - T: this player's or team's trend, offered only for a statistic the trend screen charts (read by season, not one season's state such as a projection);
+  - G: the Glossary, landing on the entry, scrolled into view and marked; offered only where the Glossary has the entry. A statistic with no door to offer is no doorway.
 
   The arrows move between the doors, and Escape gives the focus back. The analyst's hover card stays: it opens on a rest, and the two cards are never on screen together.
 
 - **On a board's column heads.** The head's press keeps sorting, so the card opens from a small door over the head's right padding, which takes no width.
   - The head row is one Tab stop, the sorted column's door. The arrows, Home and End walk the heads.
   - A press on the door never sorts.
-  - L sorts this board by that column, the same act as the head's press.
+  - L sorts this board by that column, best first. It never reverses a sort, as the head's press does: on the column already sorted best first it changes nothing, and the card closes.
+  - The head's name, read as each cell's column header, is the column's alone; the door has its own.
   - The card keeps within the board's frame and closes on a scroll of the head or on a sort.
 - **The Glossary's card names the abbreviation** beside the plain name. No plain name was written: the Glossary's labels are already plain.
 - **The heroes.** A player's four headline figures keep their plain names (the catalogue's labels). Each name shows the statistic's card on a rest and opens its doorway on a press, as on the home. The figure's own title, its percentile and sample, sits on the figure, so it never opens over the card. The "At a glance" strips of both pages carry the doorway on every line's name; the team's door T is the team's trend.
@@ -363,4 +364,5 @@ _As built (T1910), the manager's rulings of 2026-12-05:_
 - **The box never says "nothing" while it reads.** After a league switch, the league's teams and statistics come with its seasons and catalogue; until they do the box says "Reading the teams and statistics…", as it says "Reading the players…" for its index. Twice on 2026-12-05 they came about 15 s after the switch; in 9 runs since, on this branch and on `main`, they came within 0.7 s or by the drive's first look, so that wait is not explained.
 - **A league with no tables yet has nothing to read.** Off, or on its first load, the box says what the league's empty screens say ("WNBA data is loading. Screens open once…", "No NBA stats yet: turn the NBA on…"), answers no question and shows no "Ask" heading. Found on a first run from an empty profile, where it said "Reading…" for ever and "Not recorded for the NBA". The sentence is one function, `emptyScreenNote` in `lib/stats/scope.ts`.
 - **The box's first review (2026-12-05).** No answer is built before the catalogue is read. A name typed alone comes before a question, and the every-word match needs a text that reads as a question. Worst, fewest, least and lowest match no question. "Who is", "show me", "find" and "where is" are taken off before a name. Hyphens and apostrophes may be typed as spaces. The highlight is kept by option, not by place: walked to, or shown for 300 ms. The answer has a name a screen reader can say, and the box's state is said in a live region. "Who will win the title?" became "Who has the best title odds?": the model's odds are a fact, and a prediction is not.
-- **The rail's abbreviation.** The player rail's "PTS" over its values (the short name of its sort) shows the statistic's hover card, as any other abbreviation does, with no door; it follows the rail's sort.
+- **The rail's abbreviation.** The player rail's "PTS" over its values (the short name of its sort) shows the statistic's hover card, as any other abbreviation does, and is its doorway, a button named "PTS, Points"; it follows the rail's sort.
+- **The doorway's review (2026-12-05).** The hover card stays shut while a doorway card is open, wherever the pointer goes. The Glossary's mark belongs to the arrival: the shell holds it, not the screen's kept state, so it goes with a change of the search or a filter, the Glossary opened from the nav, or a relaunch. The home's board titles cut a long name with an ellipsis, and nothing clips the focus ring round them. The heroes' and strips' names carry an underline in the display face, as every doorway does. `scripts/drive.mjs` fails a run on a press, a drag or a key with nothing to act on, and a press or a drag on a point covered by something else, naming it.

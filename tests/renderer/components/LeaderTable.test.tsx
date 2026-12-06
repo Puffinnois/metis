@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LeaderTable } from '@/components/stats/LeaderTable'
-import { PLAYER_TABS, defaultBoard } from '@/lib/stats/leaderboard'
+import { PLAYER_TABS, bestFirst, defaultBoard } from '@/lib/stats/leaderboard'
 import { DoorProvider } from '@/lib/stats/doorway'
 import type { StatsRow } from '@shared/stats/types'
 import { catalogueFixture } from '../../fixtures/catalogue'
@@ -217,6 +217,42 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
     expect(document.querySelector('[data-door-card]')).not.toBeNull()
     rerender(<Doors onSort={onSort} board={{ ...BOARD, sort: { by: id, dir: 'desc' } }} />)
     expect(document.querySelector('[data-door-card]')).toBeNull()
+  })
+
+  // D1 of the review: L means best first by this statistic. A press on the head reverses a sort; the
+  // door never does: on the column already sorted best first it changes nothing, and the card closes.
+  it('leave a board already sorted best first by the column as it is, from the L door', async () => {
+    const onSort = vi.fn()
+    const best = { ...BOARD, sort: { by: sorted, dir: bestFirst(BY_ID.get(sorted)) } }
+    const { rerender } = render(<Doors onSort={onSort} board={best} />)
+    const door = document.querySelector<HTMLElement>(`[data-head-door="${sorted}"]`)!
+    fireEvent.click(door)
+    fireEvent.keyDown(document.querySelector<HTMLElement>('[data-door="L"]')!, { key: 'l' })
+    expect(document.querySelector('[data-door-card]')).toBeNull()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(onSort).not.toHaveBeenCalled()
+    // Sorted worst first, L turns it round to best first: the head's press does that from here.
+    const worst = { ...best, sort: { ...best.sort, dir: best.sort.dir === 'asc' ? 'desc' : 'asc' } }
+    rerender(<Doors onSort={onSort} board={worst as typeof BOARD} />)
+    fireEvent.click(door)
+    fireEvent.keyDown(document.querySelector<HTMLElement>('[data-door="L"]')!, { key: 'l' })
+    await waitFor(() => expect(onSort).toHaveBeenCalledWith(sorted))
+    expect(onSort).toHaveBeenCalledTimes(1)
+  })
+
+  // D7 of the review: a cell's column header is read by the head's name, which is the column's
+  // alone; the doorway inside the head keeps a name of its own.
+  it('leave each head the column’s own name, the door its own', () => {
+    render(<Doors onSort={() => {}} />)
+    for (const id of BOARD.columns) {
+      const info = BY_ID.get(id)!
+      expect(screen.getByRole('columnheader', { name: info.short })).toBe(
+        document.querySelector(`th[data-metric-head="${id}"]`)
+      )
+      expect(screen.getByRole('button', { name: `${info.label}: ways onward` })).toBe(
+        document.querySelector(`[data-head-door="${id}"]`)
+      )
+    }
   })
 
   // The card is portalled out of the head, but React bubbles its events up to the head, whose press

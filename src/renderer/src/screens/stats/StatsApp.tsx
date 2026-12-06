@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState
@@ -708,8 +709,11 @@ export function StatsApp({
 
   useNoteScreen(screen)
 
+  // The entry a statistic's doorway came for, marked and scrolled to on the Glossary. The mark belongs
+  // to the arrival: held here, never in the screen's kept state, so it goes with a change of the
+  // search or a filter, an opening of the Glossary from the nav, or a relaunch.
+  const [glossaryArrival, setGlossaryArrival] = useState('')
   // The Glossary opened on a search: its own filters, written where it reads them as it opens.
-  // `arrived`: the entry a statistic's doorway came for, marked and scrolled to on the Glossary.
   const openGlossary = (
     search: string,
     entity?: 'player' | 'team',
@@ -722,20 +726,24 @@ export function StatsApp({
     put('category', category)
     put('family', '')
     put('level', '')
-    put('arrived', arrived)
+    setGlossaryArrival(arrived)
     if (entity) put('entity', entity)
     startTransition(() => setScreen('glossary'))
   }
-  // A statistic's board, sorted by it, in the scope on show; per game where it is a count.
-  const openMetricBoard = (metric: string): void => {
+  // A statistic's board, sorted by it, in the scope on show (the season and type are the shell's), in
+  // the mode the statistic was shown in where there is one; per game where it is a count.
+  const openMetricBoard = (metric: string, mode: BoardMode = 'perGame'): void => {
     const info = data.byId.get(metric)
     if (!info) return
     if (info.unavailable) return openGlossary(info.label, info.entity, '', metric)
-    openBoard(boardFor(info.entity, metric, 'perGame', data.catalogue, data.byId), null)
+    openBoard(boardFor(info.entity, metric, mode, data.catalogue, data.byId), null)
   }
   // The jump box, opened with a question by the league home's chips (T1910).
   const jump = useRef<JumpHandle>(null)
-  const doors: DoorActions = {
+  // The doors' acts read the last render's state through a ref, so the actions handed down are one
+  // object for the shell's life: a new one each render would re-render every statistic's name under it.
+  const doorActs = useRef<DoorActions | null>(null)
+  const acts: DoorActions = {
     onBoard: openMetricBoard,
     onChart: (metric) => {
       const info = data.byId.get(metric)
@@ -756,6 +764,18 @@ export function StatsApp({
         openGlossary(info.label, info.entity, info.categories?.[0]?.split('.')[0] ?? '', metric)
     }
   }
+  useLayoutEffect(() => {
+    doorActs.current = acts
+  })
+  const doors = useMemo<DoorActions>(
+    () => ({
+      onBoard: (metric, mode) => doorActs.current?.onBoard(metric, mode),
+      onChart: (metric) => doorActs.current?.onChart(metric),
+      onTrend: (subject, metric) => doorActs.current?.onTrend(subject, metric),
+      onGlossary: (metric) => doorActs.current?.onGlossary(metric)
+    }),
+    []
+  )
 
   const openBoard = (board: LeaderboardBoard, selected: string | null): void =>
     startTransition(() => {
@@ -867,6 +887,7 @@ export function StatsApp({
             onNavigate={(to) => {
               // The screen already on show is no new page, so says nothing of how the next is reached.
               if (to !== screen) onNavVia?.()
+              if (to === 'glossary') setGlossaryArrival('')
               startTransition(() => setScreen(to))
             }}
             history={history}
@@ -1021,7 +1042,11 @@ export function StatsApp({
                         onOpenTeam={openTeam}
                       />
                     ) : screen === 'glossary' ? (
-                      <StatsGlossary catalogue={data.catalogue} />
+                      <StatsGlossary
+                        catalogue={data.catalogue}
+                        arrived={glossaryArrival}
+                        onArrive={setGlossaryArrival}
+                      />
                     ) : (
                       empty
                     )}
@@ -1045,6 +1070,8 @@ export function StatsApp({
                     onOpenScreen={(to, tab) => {
                       if (tab) setExploreTab(tab)
                       if (to !== screen) onNavVia?.()
+                      // The Glossary by its name in the box is the nav's Glossary: no arrival.
+                      if (to === 'glossary') setGlossaryArrival('')
                       startTransition(() => setScreen(to))
                     }}
                     onOpenMetric={openMetricBoard}

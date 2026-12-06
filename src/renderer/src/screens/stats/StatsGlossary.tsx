@@ -48,20 +48,28 @@ const FAMILIES: MetricFamily[] = [
  * and source. A metric is described under its primary category; a category it also sits in names it
  * with a link there.
  */
-export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React.JSX.Element {
+export function StatsGlossary({
+  catalogue,
+  arrived = '',
+  onArrive = () => {}
+}: {
+  catalogue: MetricInfo[]
+  /** The entry a statistic's doorway came for (T1910): marked, and scrolled to on arrival. */
+  arrived?: string
+  /** A new arrival: an entry reached by a link here, or '' when the reader asks something else. */
+  onArrive?: (id: string) => void
+}): React.JSX.Element {
   const [entity, setEntity] = useScreenState<'player' | 'team'>('glossary', 'entity', 'player')
   const [category, setCategory] = useScreenState<string>('glossary', 'category', '')
   const [family, setFamily] = useScreenState<MetricFamily | ''>('glossary', 'family', '')
   const [search, setSearch] = useScreenState('glossary', 'search', '')
   const [level, setLevel] = useScreenState<StabilityLevel | ''>('glossary', 'level', '')
   const [order, setOrder] = useScreenState<GlossaryOrder>('glossary', 'order', 'name')
-  // The entry a statistic's doorway came for (T1910): marked, and scrolled to on arrival. Asking
-  // something else (a search, a category, the other kind) leaves it, so the mark never outlives it.
-  const [arrived, setArrived] = useScreenState<string>('glossary', 'arrived', '')
+  // Asking something else (a search, the other kind or any filter) leaves the arrival: the mark goes.
   const leaving =
     <T,>(set: (v: T) => void) =>
     (v: T): void => {
-      setArrived('')
+      if (arrived) onArrive('')
       set(v)
     }
   useEffect(() => {
@@ -91,10 +99,12 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
   )
   const sections = glossarySections(shown, chosen)
   const count = new Set(sections.flatMap((s) => [...s.described, ...s.alsoHere])).size
+  // A link to an entry described under another category goes there with its name searched: an
+  // arrival of its own, marked.
   const open = (m: MetricInfo): void => {
     setCategory(primaryCategory(m) ?? '')
     setSearch(m.label)
-    setArrived(m.id)
+    onArrive(m.id)
   }
   return (
     <div className="flex flex-col gap-5 px-8 pt-[22px] pb-7">
@@ -132,7 +142,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '' as const, label: 'Every source' },
               ...FAMILIES.map((f) => ({ value: f, label: familyLabel(f) }))
             ]}
-            onChange={setFamily}
+            onChange={leaving(setFamily)}
           />
           <StatsSelect
             title="Stability"
@@ -141,7 +151,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '' as const, label: 'Any stability' },
               ...STABILITY_LEVELS.map((l) => ({ value: l, label: STABILITY_WORDS[l] }))
             ]}
-            onChange={setLevel}
+            onChange={leaving(setLevel)}
           />
           <StatsSelect
             title="Order"

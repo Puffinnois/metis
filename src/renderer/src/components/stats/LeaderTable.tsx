@@ -10,6 +10,7 @@ import { RowLogo } from '@/components/stats/RowLogo'
 import { favouriteEdge, useFavourites } from '@/lib/stats/favourites'
 import { amongWords, cellTitle, fmtStat, heatOf, type Heat } from '@/lib/stats/format'
 import {
+  bestFirst,
   columnGroups,
   ownQualifiers,
   qualifies,
@@ -158,17 +159,25 @@ export function LeaderTable({
 
   const nameSorted = board.sort.by === 'name'
   // The statistics' doorways on the heads (T1910). On the board itself the L door sorts this board by
-  // its column, the same act as pressing the head; a metric not on it opens its own board.
+  // its column, best first: unlike a press on the head, it never reverses a sort, so on the column
+  // already sorted best first it changes nothing (the card closes). A metric not on the board opens
+  // its own, in this board's mode.
   const outer = useDoors()
+  const sortedBy = board.sort.by
+  const sortedDir = board.sort.dir
   const doors = useMemo<DoorActions | null>(
     () =>
       outer && {
         ...outer,
         boardWords: 'Sort this board by',
-        onBoard: (m) =>
-          board.columns.includes(m) ? startTransition(() => onSort(m)) : outer.onBoard(m)
+        boardMode: board.mode,
+        onBoard: (m) => {
+          if (!board.columns.includes(m)) return outer.onBoard(m, board.mode)
+          if (sortedBy === m && sortedDir === bestFirst(byId.get(m))) return
+          startTransition(() => onSort(m))
+        }
       },
-    [outer, board.columns, onSort]
+    [outer, board.columns, board.mode, onSort, sortedBy, sortedDir, byId]
   )
   // One Tab stop for the head row, however many columns, so Tab never walks forty doors: while the
   // focus is in the row, the door it is on; else the sorted column's, else the first. The arrows,
@@ -286,6 +295,9 @@ export function LeaderTable({
                 <th
                   key={id}
                   data-metric-head={id}
+                  // The column's own name, so a screen reader reads each cell's header as the column
+                  // (and "shrunk"), not the doorway's name inside the head, which keeps its own.
+                  aria-label={shrunkCol.has(id) ? `${label} shrunk` : label}
                   aria-sort={
                     on ? (board.sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
                   }

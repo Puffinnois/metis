@@ -470,6 +470,15 @@ Measured on 2026-12-05 in the built app on the T1903 copy of the four-league pro
 | A question to its five, its answer read ahead after a 150 ms rest                                        | 15, 18, 39 ms         |
 | The same questions, not read ahead                                                                       | 141, 170, 178 ms      |
 
+**A board's sort at 39 columns** (NBA players, Impact > Team rates on and off, 2019-20; 24 sorts by a head's click, one run each, before and after the shell's doors were made one object for its life):
+
+| What                                                    | Before: median, p90 | After: median, p90 |
+| ------------------------------------------------------- | ------------------- | ------------------ |
+| The click to the frame drawn with the new sorted head   | 82, 102 ms          | 67, 83 ms          |
+| The click to the last change of the rows (within 2.5 s) | 870, 1,186 ms       | 770, 887 ms        |
+
+The first is counted in frames (16.7 ms), so it moved by about one frame; the second waits on the query.
+
 **While a question is read,** its name and the scope line show at once. The room of the five rows (5 × 22 px) is held empty, so nothing below moves when they land.
 
 **The same five.** In 5 runs, the board Enter opened showed the five the box had shown, in the same order:

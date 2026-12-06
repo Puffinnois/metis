@@ -188,7 +188,9 @@ export function MetricHover({
   // boundary events while a button is held, so nothing else would cancel the card's open delay.
   // Enter or Space on a focused name is the same press by key: on a statistic's doorway (T1910) it
   // opens the doorway card, and the two cards are never on screen together. The focus given back when
-  // that card closes keeps this one shut until the focus leaves.
+  // that card closes keeps this one shut until the focus leaves. While a doorway card is open this
+  // one stays shut whatever the pointer does: a pointer that leaves the name for the doorway card and
+  // comes back over the name would otherwise open it over the doors.
   const [open, setOpen] = useState(false)
   const pressed = useRef(false)
   const press = (): void => {
@@ -200,7 +202,9 @@ export function MetricHover({
       openDelay={350}
       closeDelay={80}
       open={open}
-      onOpenChange={(next) => setOpen(next && !pressed.current)}
+      onOpenChange={(next) =>
+        setOpen(next && !pressed.current && !document.querySelector('[data-door-content]'))
+      }
     >
       <HoverCard.Trigger
         asChild

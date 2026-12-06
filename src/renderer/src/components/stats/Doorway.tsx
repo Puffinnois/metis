@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Popover } from 'radix-ui'
 import { BookOpen, ChartLine, ChartScatter, ListOrdered } from 'lucide-react'
 import {
+  DoorProvider,
   doorOfKey,
   doorsFor,
   useDoors,
@@ -11,7 +12,7 @@ import {
   type DoorSubject
 } from '@/lib/stats/doorway'
 import { cn } from '@/lib/utils'
-import type { MetricInfo } from '@shared/stats/types'
+import type { BoardMode, MetricInfo } from '@shared/stats/types'
 
 /*
  * Every statistic is a doorway (T1910, card 5). A statistic's name is a button: a click, or Enter or
@@ -78,6 +79,19 @@ export function MetricDoor({
     return () => document.removeEventListener('scroll', onScroll, { capture: true })
   }, [open, uid])
   if (!actions) return <>{children}</>
+  // A statistic with no door to offer (one the league lacks, with no Glossary entry) is no doorway:
+  // the name as drawn, still the hover card's trigger by pointer.
+  if (doorsFor(info, subject, actions.boardWords).length === 0) {
+    // The trigger's handlers and data, not the button's ref or its place in the Tab order.
+    const plain: Record<string, unknown> = { ...rest }
+    delete plain.ref
+    delete plain.tabIndex
+    return (
+      <span {...(plain as React.HTMLAttributes<HTMLSpanElement>)} className={className}>
+        {children}
+      </span>
+    )
+  }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
@@ -121,6 +135,22 @@ export function MetricDoor({
   )
 }
 
+/**
+ * The mode on show over `children` (the home's Totals switch, a page's own): the board a statistic's
+ * L door opens there reads in it (T1910). Outside one, per game.
+ */
+export function DoorMode({
+  mode,
+  children
+}: {
+  mode: BoardMode
+  children: React.ReactNode
+}): React.JSX.Element {
+  const outer = useDoors()
+  const value = useMemo(() => outer && { ...outer, boardMode: mode }, [outer, mode])
+  return <DoorProvider value={value}>{children}</DoorProvider>
+}
+
 /** The card's body: the statistic in plain words, then its doors. */
 export function DoorCard({
   info,
@@ -137,7 +167,7 @@ export function DoorCard({
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const go = (door: Door): void => {
     onClose()
-    if (door.key === 'L') actions.onBoard(info.id)
+    if (door.key === 'L') actions.onBoard(info.id, actions.boardMode)
     else if (door.key === 'C') actions.onChart(info.id)
     else if (door.key === 'T' && subject) actions.onTrend(subject, info.id)
     else actions.onGlossary(info.id)

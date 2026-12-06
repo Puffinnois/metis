@@ -1,4 +1,5 @@
 import { AssistNetwork } from '@/components/stats/AssistNetwork'
+import { DoorMode } from '@/components/stats/Doorway'
 import { CategoryTabs } from '@/components/stats/CategoryBar'
 import { CategorySections } from '@/components/stats/CategorySections'
 import { CareerStrip } from '@/components/stats/CareerStrip'
@@ -423,179 +424,187 @@ export function StatsPlayer({
     data: { id: player, name: info?.name ?? null, position, tab }
   })
 
+  // The page's mode goes with a statistic's L door: its board opens in it (T1910).
   return (
-    <TeamPage pair={colours} className="flex min-h-0 flex-1">
-      <PlayerRail
-        position={railPosition}
-        onPosition={setRailPosition}
-        metric={metric}
-        onMetric={setMetric}
-        rows={(search) =>
-          railResult
-            ? railRows(
-                railResult,
-                metric,
-                data.byId,
-                mode,
-                search,
-                player,
-                frq ? rail.result : undefined
-              )
-            : []
-        }
-        teams={teams}
-        team={shownTeam}
-        onTeam={setRailTeam}
-        loading={rail.loading || (frq !== null && railFiltered.loading)}
-        error={rail.error ?? (frq ? railFiltered.error : null)}
-        filters={{
-          items: filterItems,
-          value: railFilters,
-          mode,
-          seasons: railSeasons,
-          active: frq !== null,
-          note: frq
-            ? filterNote(railFiltered.result, engineFilters(railFilters, itemOf), itemOf, 'player')
-            : null,
-          onChange: setRailFilters
-        }}
-        range={rangeLabel(scope)}
-        byId={data.byId}
-        selected={player}
-        onSelect={onPlayer}
-        more={more}
-        elsewhere={elsewhere}
-      />
-      {/* The page scrolls here, beside the rail: marked, so Back comes back to where it was left. */}
-      <div
-        data-keep-scroll="player"
-        className="min-w-0 flex-1 overflow-auto [scrollbar-width:thin]"
-      >
-        {infoError || self.error ? (
-          <Loading error={infoError ?? self.error} />
-        ) : !info && !infoLoading ? (
-          <div className="py-20 text-center text-[13px] text-fg-3">
-            This player is not in the data.
-          </div>
-        ) : !info || !self.result ? (
-          <Loading />
-        ) : (
-          <div className="flex flex-col">
-            <Header
-              data={data}
-              scope={scope}
-              onScope={onScope}
-              info={info}
-              row={row}
-              onOpenTeam={onOpenTeam}
-              hint={hint}
-              onHint={showStrip}
-              colours={colours}
-              tiles={tiles}
-              marks={marks.figures}
-              mode={mode}
-              tilesPending={shown && !own.result && !overview.error && !own.error}
-            />
-            {shown && (
-              <GlanceStrip
-                title="At a glance"
-                // Their own row ranks nowhere: no bar or rank to explain.
-                note={
-                  own.outside
-                    ? undefined
-                    : `Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`
-                }
-                lines={glance ? glanceLines(glance.lines) : null}
-                error={overview.error ?? own.error}
-                door={{ entity: 'player', id: player, name: info.name }}
-              />
-            )}
-            <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
-              <TabRow label="Player dashboard" tabs={tabs} value={tab} onChange={onTab}>
-                <div className="mb-2 flex shrink-0 items-center gap-4">
-                  {onTrend && (
-                    <button
-                      type="button"
-                      onClick={() => onTrend()}
-                      className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
-                    >
-                      Trends →
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onOpenLeaderboard}
-                    className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
-                  >
-                    Player leaderboards →
-                  </button>
-                </div>
-              </TabRow>
-              <div className="-mt-3 border-b border-line">
-                <CategoryTabs
-                  categories={categories}
-                  value={category ?? ''}
-                  withOverview={false}
-                  label="Stats by category"
-                  onChange={(id) => onTab(categoryTab(id))}
-                />
-              </div>
-              {!shown && tab !== 'profile' && (
-                <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
-                  {info.name} played no games in {scopeLabel(scope)}.
-                </div>
-              )}
-              {tab !== 'log' &&
-                tab !== 'profile' &&
-                tab !== 'highs' &&
-                (shown || tab === 'overview') &&
-                rescalesOn(data, tab) && (
-                  <div className="self-start">
-                    <Segmented
-                      label="Totals or rates"
-                      value={mode}
-                      options={dashboardModes()}
-                      onChange={setMode}
-                    />
-                  </div>
-                )}
-              <TabBody
-                key={`${player}:${tab}`}
-                tab={tab}
-                played={shown}
+    <DoorMode mode={mode}>
+      <TeamPage pair={colours} className="flex min-h-0 flex-1">
+        <PlayerRail
+          position={railPosition}
+          onPosition={setRailPosition}
+          metric={metric}
+          onMetric={setMetric}
+          rows={(search) =>
+            railResult
+              ? railRows(
+                  railResult,
+                  metric,
+                  data.byId,
+                  mode,
+                  search,
+                  player,
+                  frq ? rail.result : undefined
+                )
+              : []
+          }
+          teams={teams}
+          team={shownTeam}
+          onTeam={setRailTeam}
+          loading={rail.loading || (frq !== null && railFiltered.loading)}
+          error={rail.error ?? (frq ? railFiltered.error : null)}
+          filters={{
+            items: filterItems,
+            value: railFilters,
+            mode,
+            seasons: railSeasons,
+            active: frq !== null,
+            note: frq
+              ? filterNote(
+                  railFiltered.result,
+                  engineFilters(railFilters, itemOf),
+                  itemOf,
+                  'player'
+                )
+              : null,
+            onChange: setRailFilters
+          }}
+          range={rangeLabel(scope)}
+          byId={data.byId}
+          selected={player}
+          onSelect={onPlayer}
+          more={more}
+          elsewhere={elsewhere}
+        />
+        {/* The page scrolls here, beside the rail: marked, so Back comes back to where it was left. */}
+        <div
+          data-keep-scroll="player"
+          className="min-w-0 flex-1 overflow-auto [scrollbar-width:thin]"
+        >
+          {infoError || self.error ? (
+            <Loading error={infoError ?? self.error} />
+          ) : !info && !infoLoading ? (
+            <div className="py-20 text-center text-[13px] text-fg-3">
+              This player is not in the data.
+            </div>
+          ) : !info || !self.result ? (
+            <Loading />
+          ) : (
+            <div className="flex flex-col">
+              <Header
                 data={data}
                 scope={scope}
-                player={player}
-                position={position}
-                ownRead={ownRead}
+                onScope={onScope}
                 info={info}
+                row={row}
+                onOpenTeam={onOpenTeam}
+                hint={hint}
+                onHint={showStrip}
+                colours={colours}
+                tiles={tiles}
+                marks={marks.figures}
                 mode={mode}
-                onOpenGame={onOpenGame}
-                onOpenPlayer={onPlayer}
-                onOpenData={onOpenData}
-                onOpenPage={onOpenPage}
-                career={career}
-                seekStrip={seekStrip}
-                onSettled={settle}
-                onTab={onTab}
-                notes={overview.result?.notes ?? []}
-                rankings={
-                  glance
-                    ? own.outside
-                      ? // Their own row has no percentile: its figures, not rankings.
-                        { ...glance, title: 'Key figures' }
-                      : {
-                          ...glance,
-                          note: `Among ${count(pool)} qualified ${amongWords(position)}`
-                        }
-                    : null
-                }
+                tilesPending={shown && !own.result && !overview.error && !own.error}
               />
+              {shown && (
+                <GlanceStrip
+                  title="At a glance"
+                  // Their own row ranks nowhere: no bar or rank to explain.
+                  note={
+                    own.outside
+                      ? undefined
+                      : `Bar: percentile among ${count(pool)} qualified ${amongWords(position)}, better to the right. Right: rank.`
+                  }
+                  lines={glance ? glanceLines(glance.lines) : null}
+                  error={overview.error ?? own.error}
+                  door={{ entity: 'player', id: player, name: info.name }}
+                />
+              )}
+              <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
+                <TabRow label="Player dashboard" tabs={tabs} value={tab} onChange={onTab}>
+                  <div className="mb-2 flex shrink-0 items-center gap-4">
+                    {onTrend && (
+                      <button
+                        type="button"
+                        onClick={() => onTrend()}
+                        className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
+                      >
+                        Trends →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onOpenLeaderboard}
+                      className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
+                    >
+                      Player leaderboards →
+                    </button>
+                  </div>
+                </TabRow>
+                <div className="-mt-3 border-b border-line">
+                  <CategoryTabs
+                    categories={categories}
+                    value={category ?? ''}
+                    withOverview={false}
+                    label="Stats by category"
+                    onChange={(id) => onTab(categoryTab(id))}
+                  />
+                </div>
+                {!shown && tab !== 'profile' && (
+                  <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
+                    {info.name} played no games in {scopeLabel(scope)}.
+                  </div>
+                )}
+                {tab !== 'log' &&
+                  tab !== 'profile' &&
+                  tab !== 'highs' &&
+                  (shown || tab === 'overview') &&
+                  rescalesOn(data, tab) && (
+                    <div className="self-start">
+                      <Segmented
+                        label="Totals or rates"
+                        value={mode}
+                        options={dashboardModes()}
+                        onChange={setMode}
+                      />
+                    </div>
+                  )}
+                <TabBody
+                  key={`${player}:${tab}`}
+                  tab={tab}
+                  played={shown}
+                  data={data}
+                  scope={scope}
+                  player={player}
+                  position={position}
+                  ownRead={ownRead}
+                  info={info}
+                  mode={mode}
+                  onOpenGame={onOpenGame}
+                  onOpenPlayer={onPlayer}
+                  onOpenData={onOpenData}
+                  onOpenPage={onOpenPage}
+                  career={career}
+                  seekStrip={seekStrip}
+                  onSettled={settle}
+                  onTab={onTab}
+                  notes={overview.result?.notes ?? []}
+                  rankings={
+                    glance
+                      ? own.outside
+                        ? // Their own row has no percentile: its figures, not rankings.
+                          { ...glance, title: 'Key figures' }
+                        : {
+                            ...glance,
+                            note: `Among ${count(pool)} qualified ${amongWords(position)}`
+                          }
+                      : null
+                  }
+                />
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </TeamPage>
+          )}
+        </div>
+      </TeamPage>
+    </DoorMode>
   )
 }
 

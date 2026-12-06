@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { MetricDoor } from '@/components/stats/Doorway'
 import { MetricHover } from '@/components/stats/MetricCard'
 import { PickButton } from '@/components/stats/Tray'
 import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
@@ -318,16 +319,19 @@ export function PlayerRail({
         <span className="min-w-0 truncate whitespace-nowrap">
           {railCount(shownRows.length, found.rows.length + otherRows.length, code, range)}
         </span>
-        {/* The sorted statistic's abbreviation shows its card, as every abbreviation does (T1910). */}
+        {/* The sorted statistic's abbreviation shows its card on hover and is its doorway, as every
+            statistic's name is (T1910): a button named by the statistic, not a bare "PTS". */}
         {byId.get(metric) ? (
           <MetricHover info={byId.get(metric)!}>
-            <span
-              tabIndex={0}
+            <MetricDoor
+              info={byId.get(metric)!}
+              subject={null}
               data-rail-metric={metric}
-              className="shrink-0 cursor-default outline-none focus-visible:rounded-[3px] focus-visible:shadow-[0_0_0_2px_var(--cobalt)]"
+              aria-label={`${byId.get(metric)!.short}, ${byId.get(metric)!.label}`}
+              className="shrink-0"
             >
               {byId.get(metric)!.short}
-            </span>
+            </MetricDoor>
           </MetricHover>
         ) : (
           <span className="shrink-0" />

@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
-import type { Entity, MetricInfo } from '@shared/stats/types'
+import { glossaryEntry } from './glossary'
+import { trendable } from './trends'
+import type { BoardMode, Entity, MetricInfo } from '@shared/stats/types'
 
 /*
  * Every statistic is a doorway (T1910, card 5 of "Interface: proposals"): a statistic's name opens a
@@ -40,24 +42,27 @@ export const possessive = (name: string): string => (/s$/i.test(name) ? `${name}
 
 /**
  * The doors a statistic opens, in the card's order. The trend is offered only from a page of the
- * statistic's own kind (a player's statistic on a player's page). A statistic the league does not have
- * opens its Glossary entry alone, where its reason is written.
+ * statistic's own kind (a player's statistic on a player's page), and only for a statistic the trend
+ * screen charts: one read by season, not one season's state (a projection), which it would replace by
+ * its default without a word. The Glossary only where it has the statistic's entry for the door to
+ * land on. A statistic the league does not have opens its Glossary entry alone, where its reason is
+ * written; with no entry it opens nothing, and its name is no doorway.
  */
 export function doorsFor(
   info: MetricInfo,
   subject: DoorSubject | null,
   boardWords = 'Leaderboard by'
 ): Door[] {
-  if (info.unavailable) return [{ key: 'G', label: 'In the Glossary' }]
+  const glossary: Door[] = glossaryEntry(info) ? [{ key: 'G', label: 'In the Glossary' }] : []
+  if (info.unavailable) return glossary
   const doors: Door[] = [
     { key: 'L', label: `${boardWords} ${info.short}` },
     { key: 'C', label: `Chart ${info.short} against…` }
   ]
-  if (subject && subject.entity === info.entity) {
+  if (subject && trendable(info, subject.entity)) {
     doors.push({ key: 'T', label: `${possessive(shortName(subject))} ${info.short} by season` })
   }
-  doors.push({ key: 'G', label: 'In the Glossary' })
-  return doors
+  return [...doors, ...glossary]
 }
 
 /** The door a key opens in the card, case aside; null for a key that opens none. */
@@ -67,7 +72,8 @@ export function doorOfKey(doors: readonly Door[], key: string): Door | null {
 }
 
 export interface DoorActions {
-  onBoard: (metric: string) => void
+  /** The board sorted by the statistic, best first, in the mode given (per game where none is). */
+  onBoard: (metric: string, mode?: BoardMode) => void
   onChart: (metric: string) => void
   onTrend: (subject: DoorSubject, metric: string) => void
   onGlossary: (metric: string) => void
@@ -76,6 +82,11 @@ export interface DoorActions {
    * by"): on a board's own column heads (T1910). Absent: "Leaderboard by".
    */
   boardWords?: string
+  /**
+   * The mode on show where the statistic is (the home's Totals switch, a page's own): the board the L
+   * door opens reads in it. Absent: per game.
+   */
+  boardMode?: BoardMode
 }
 
 const DoorContext = createContext<DoorActions | null>(null)

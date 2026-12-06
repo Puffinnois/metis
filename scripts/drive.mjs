@@ -7,9 +7,15 @@
 //        {select:["select or team chooser title", "value"]} {eval:"js"} {shot:"name"}
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 //        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
-//        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2]}
+//        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2, "selector"?]}
+// A click or a hover on nothing fails the run too, unless the step says {optional: true}, and then it
+// is said and passed over.
+// A press, a drag or a key that finds nothing to act on fails the run (exit 1), naming the step: a
+// press with no element, or one covered by another at its centre (named); a drag whose start point
+// is off the page, or not on the element named; a key the page did not take. A drive that went on
+// would report steps it never did.
 // check: node drive.mjs --check <steps.json>... reads the files and names every step the drive does
-// not have, without starting the app; it exits 1 if there is one.
+// not have, without starting the app; it exits 1 if there is one, or if no file is given.
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -30,7 +36,9 @@ const STEPS = new Set([
   'drag',
   'select',
   'eval',
-  'shot'
+  'shot',
+  // Beside click or hover: a target that may be missing, said and passed over.
+  'optional'
 ])
 
 /** The steps of a file the drive does not have, as "step 3: {press}"; empty when it can run. */
@@ -46,7 +54,9 @@ function unknownSteps(file) {
 }
 
 if (process.argv[2] === '--check') {
-  let failed = false
+  // No file is no check: it must not read as one passed.
+  let failed = process.argv.length < 4
+  if (failed) console.log('--check reads the step files given after it: none was given')
   for (const file of process.argv.slice(3)) {
     let bad
     try {
@@ -158,6 +168,20 @@ const evaluate = async (expression) => {
   if (thrown) return `THREW: ${thrown.exception?.description ?? thrown.text}`
   return r.result?.result?.value
 }
+let stepNo = 0
+/** Stops the run: the step it failed on and why, the app's log kept, exit 1. */
+const fail = async (why) => {
+  finished = true
+  console.log(`FAILED at step ${stepNo}: ${why}`)
+  writeFileSync(join(shots, 'app.log'), log)
+  ws.close()
+  child.kill('SIGTERM')
+  await sleep(1500)
+  child.kill('SIGKILL')
+  process.exit(1)
+}
+/** What is drawn at a point, as a short name: its tag, id or test data, and its first words. */
+const describeAt = `(el) => !el ? 'nothing (the point is off the page)' : el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + [...el.attributes].filter((a) => a.name.startsWith('data-') || a.name === 'role' || a.name === 'aria-label').slice(0, 3).map((a) => '[' + a.name + '="' + a.value.slice(0, 30) + '"]').join('') + ' "' + (el.textContent ?? '').trim().slice(0, 40) + '"'`
 const find = (what) => `(() => {
   const want = ${JSON.stringify(what)}
   let el = null
@@ -168,6 +192,7 @@ const find = (what) => `(() => {
 })()`
 
 for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
+  stepNo++
   if (s.size)
     await send('Emulation.setDeviceMetricsOverride', {
       width: s.size[0],
@@ -191,18 +216,19 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
       JSON.stringify(await send('Page.reload', { ignoreCache: false })).slice(0, 200)
     )
   if (s.wait) await sleep(s.wait)
-  if (s.click)
-    console.log(
-      s.click,
-      await evaluate(
-        `(() => { const el = ${find(s.click)}; if (!el) return 'NOT FOUND'; el.click(); return 'clicked' })()`
-      )
+  if (s.click) {
+    const done = await evaluate(
+      `(() => { const el = ${find(s.click)}; if (!el) return 'NOT FOUND'; el.click(); return 'clicked' })()`
     )
+    if (done !== 'clicked' && !s.optional) await fail(`click ${JSON.stringify(s.click)}: NOT FOUND`)
+    console.log(s.click, done)
+  }
   if (s.hover) {
     const at = await evaluate(
       `(() => { const el = ${find(s.hover)}; if (!el) return null; const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`
     )
-    if (!at) console.log(s.hover, 'NOT FOUND')
+    if (!at && !s.optional) await fail(`hover ${JSON.stringify(s.hover)}: NOT FOUND`)
+    else if (!at) console.log(s.hover, 'NOT FOUND (optional)')
     else
       for (const dx of [-3, 0])
         await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] + dx, y: at[1] })
@@ -210,13 +236,17 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
   // {press:"text or selector"}: a real click at the element's centre, moved to, pressed and released
   // through the input pipeline, so hover cards, pointer handlers and focus see what a hand does.
   // `click` calls the element's click() and skips all of that.
+  // It is pressed only where it is what the pointer would hit: the element itself or something inside
+  // it at its centre, not a card or a header drawn over it.
   if (s.press) {
     const at = await evaluate(
-      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`
+      `(() => { const el = ${find(s.press)}; if (!el) return null; el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y); return { x, y, hit: !!top && (top === el || el.contains(top)), top: (${describeAt})(top) } })()`
     )
-    if (!at) console.log(s.press, 'NOT FOUND')
+    if (!at || typeof at !== 'object') await fail(`press ${JSON.stringify(s.press)}: NOT FOUND`)
+    else if (!at.hit)
+      await fail(`press ${JSON.stringify(s.press)}: covered at its centre by ${at.top}`)
     else {
-      const [x, y] = at
+      const { x, y } = at
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
       for (const type of ['mousePressed', 'mouseReleased']) {
         if (type === 'mouseReleased') await sleep(60)
@@ -237,10 +267,12 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
   // ("\r" for Enter) the key types it, which is what activates a focused button.
   if (s.key) {
     const [code, key, vk, modifiers, text] = s.key
+    if (typeof code !== 'string' || typeof key !== 'string')
+      await fail(`key ${JSON.stringify(s.key)}: not a key ([code, key, keyCode, modifiers, text])`)
     // Held 40 ms, as a hand does: a radio group (Radix) chooses an option only while its arrow is down.
     for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp']) {
       if (type === 'keyUp') await sleep(40)
-      await send('Input.dispatchKeyEvent', {
+      const r = await send('Input.dispatchKeyEvent', {
         type,
         code,
         key,
@@ -248,11 +280,21 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
         modifiers,
         ...(text && type === 'keyDown' ? { text } : {})
       })
+      if (r.error) await fail(`key ${key}: the page did not take it (${r.error.message})`)
     }
   }
-  // {drag:[x1,y1,x2,y2]}
+  // {drag:[x1,y1,x2,y2, "selector"?]}: from a point on the page, on the element named if one is.
   if (s.drag) {
-    const [x1, y1, x2, y2] = s.drag
+    const [x1, y1, x2, y2, on] = s.drag
+    const start = await evaluate(
+      `(() => { const top = document.elementFromPoint(${Number(x1)}, ${Number(y1)}); const want = ${JSON.stringify(on ?? null)}; const el = want === null ? top : ${on ? find(on) : 'null'}; return { hit: !!top && !!el && (top === el || el.contains(top)), found: want === null || !!el, top: (${describeAt})(top) } })()`
+    )
+    if (!start || typeof start !== 'object' || !start.found)
+      await fail(`drag from ${on ? JSON.stringify(on) : `${x1}, ${y1}`}: NOT FOUND`)
+    else if (!start.hit)
+      await fail(
+        `drag from ${x1}, ${y1}: ${on ? `not on ${JSON.stringify(on)}, but on ` : 'on '}${start.top}`
+      )
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x1, y: y1 })
     await send('Input.dispatchMouseEvent', {
       type: 'mousePressed',

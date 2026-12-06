@@ -8,6 +8,17 @@ import {
 import type { MetricInfo } from '@shared/stats/types'
 
 /**
+ * Whether the Glossary has an entry for the statistic, the one its doorway's G lands on: a statistic
+ * the screens show (not a stored part), described under its primary category. The Glossary describes
+ * every such statistic there and nowhere else (`glossarySections`), and the door opens it on that
+ * category with the statistic's name searched.
+ */
+export function glossaryEntry(info: MetricInfo): boolean {
+  const primary = info.categories?.[0]
+  return info.tier !== 'stored' && !!primary && placementParts(primary) !== null
+}
+
+/**
  * One sub-group of the Glossary (D52): the metrics described there, whose primary category it is, and
  * those it also holds, described under their primary category and named here with a link.
  */

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { HeroNumber, PageHero } from '@/components/stats/PageHero'
 import { DoorProvider } from '@/lib/stats/doorway'
 import type { MetricInfo } from '@shared/stats/types'
+import { catalogueFixture } from '../../fixtures/catalogue'
 import { forgetMotion, setCarried, setLastInput, VisitProvider, type Visit } from '@/lib/motion'
 
 /** Frames run by hand, so a cancelled one is seen not to run. */
@@ -150,6 +151,7 @@ describe('a headline figure and its stand-in', () => {
 
 describe('a headline figure’s name (T1910)', () => {
   const PTS = {
+    ...catalogueFixture().find((m) => m.id === 'pts')!,
     id: 'pts',
     short: 'PTS',
     label: 'Points',
