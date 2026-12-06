@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api } from '@/lib/api'
 import { StatsApp } from '@/screens/stats/StatsApp'
 import { setLeague, TURN_ON, useLeague } from '@/lib/stats/league'
@@ -8,7 +8,7 @@ import { LEAGUES } from '@shared/leagues'
 import type { LeagueDownload, LeagueDownloads, StatsSeason } from '@shared/stats/types'
 import { createSessionStore, SessionContext, type SessionStore } from '@/lib/stats/session'
 import { sessionFromPlace, type KeptPlace } from '@/lib/places'
-import type { StatsFocus } from '@/screens/stats/StatsApp'
+import type { FocusApplier, StatsFocus } from '@/screens/stats/StatsApp'
 import type { NavLocation } from '@/lib/navHistory'
 import { useState } from 'react'
 
@@ -686,5 +686,230 @@ describe('keeping where the league was left (D59)', () => {
     await waitFor(() => expect(api.stats.seasons).toHaveBeenCalled())
     await pause(100)
     expect(screen.getByRole('heading', { name: 'Glossary' })).toBeTruthy()
+  })
+
+  // The fall back to the home (T1910): the box opened a player in another season, a history focus,
+  // in the very render where the league's seasons first arrived. The restore was judged with the
+  // focus's own changes not yet applied, the place did not hold, and the home took the player's
+  // page, in the player's season. A move of the reader's now ends the restore before any judgement.
+  describe('a move while the restore is pending', () => {
+    const later = (): { seasons: Promise<StatsSeason[]>; land: () => void } => {
+      let land = (): void => {}
+      const seasons = new Promise<StatsSeason[]>(
+        (r) => (land = () => r([season(2025), season(2026)]))
+      )
+      return { seasons, land }
+    }
+    function Shell({
+      store,
+      focus,
+      onLocation,
+      applier
+    }: {
+      store: SessionStore
+      focus: StatsFocus | null
+      onLocation: (l: NavLocation, replace?: boolean) => void
+      applier?: { current: FocusApplier | null }
+    }): React.JSX.Element {
+      return (
+        <SessionContext.Provider value={store}>
+          <StatsApp
+            update={{ status: 'idle' }}
+            version="0.1.0"
+            onOpenUpdate={() => {}}
+            onToggleTheme={() => {}}
+            focus={focus}
+            onApplier={
+              applier
+                ? (a: FocusApplier) => {
+                    applier.current = a
+                    return () => {
+                      if (applier.current === a) applier.current = null
+                    }
+                  }
+                : undefined
+            }
+            onLocation={onLocation}
+          />
+        </SessionContext.Provider>
+      )
+    }
+    const screens = (onLocation: ReturnType<typeof vi.fn>): string[] =>
+      onLocation.mock.calls.map(([l]) => (l as NavLocation).screen)
+
+    it('leaves the player opened from the box up when the seasons land in the same render', async () => {
+      built([])
+      const { seasons, land } = later()
+      ;(api.stats as unknown as Record<string, unknown>).seasons = vi.fn(() => seasons)
+      vi.mocked(api.stats.status).mockResolvedValue(BUILT)
+      const onLocation = vi.fn()
+      const store = inSeason(restoredStore('nba', 'standings'), 2019)
+      const { rerender } = render(<Shell store={store} focus={null} onLocation={onLocation} />)
+      expect(await screen.findByRole('heading', { name: 'Standings' })).toBeTruthy()
+      await waitFor(() => expect(api.stats.seasons).toHaveBeenCalled())
+      onLocation.mockClear()
+      const focus: StatsFocus = {
+        location: {
+          league: 'nba',
+          screen: 'player',
+          team: null,
+          player: { id: '203999', position: null },
+          season: 2025
+        },
+        nonce: 1
+      }
+      // The seasons settle inside the scope, their render still to come, and the focus joins them:
+      // one render sees both, as when the box's Enter met the seasons on the app.
+      await act(async () => {
+        land()
+        await new Promise((r) => setTimeout(r, 0))
+        rerender(<Shell store={store} focus={focus} onLocation={onLocation} />)
+      })
+      await pause(50)
+      expect(screens(onLocation)).not.toContain('home')
+      expect(screens(onLocation).at(-1)).toBe('player')
+    })
+
+    it('leaves a page opened in a transition up when the seasons land with it', async () => {
+      built([])
+      const { seasons, land } = later()
+      ;(api.stats as unknown as Record<string, unknown>).seasons = vi.fn(() => seasons)
+      vi.mocked(api.stats.status).mockResolvedValue(BUILT)
+      const onLocation = vi.fn()
+      const store = inSeason(restoredStore('nba', 'standings'), 2019)
+      render(<Shell store={store} focus={null} onLocation={onLocation} />)
+      expect(await screen.findByRole('heading', { name: 'Standings' })).toBeTruthy()
+      await waitFor(() => expect(api.stats.seasons).toHaveBeenCalled())
+      onLocation.mockClear()
+      await act(async () => {
+        land()
+        await new Promise((r) => setTimeout(r, 0))
+        fireEvent.click(screen.getByRole('button', { name: 'Glossary' }))
+      })
+      await pause(50)
+      expect(screens(onLocation)).not.toContain('home')
+      expect(screen.getByRole('heading', { name: 'Glossary' })).toBeTruthy()
+    })
+
+    it('still sends a place that does not hold to the home when the reader has not moved', async () => {
+      built([season(2025), season(2026)])
+      vi.mocked(api.stats.status).mockResolvedValue(BUILT)
+      const onLocation = vi.fn()
+      render(
+        <Shell
+          store={inSeason(restoredStore('nba', 'standings'), 2019)}
+          focus={null}
+          onLocation={onLocation}
+        />
+      )
+      await waitFor(() => expect(screens(onLocation).at(-1)).toBe('home'))
+      expect(screen.queryByRole('heading', { name: 'Standings' })).toBeNull()
+    })
+
+    it('keeps a restored place that holds', async () => {
+      built([season(2025), season(2026)])
+      vi.mocked(api.stats.status).mockResolvedValue(BUILT)
+      const onLocation = vi.fn()
+      render(
+        <Shell
+          store={inSeason(restoredStore('nba', 'standings'), 2026)}
+          focus={null}
+          onLocation={onLocation}
+        />
+      )
+      await waitFor(() => expect(api.stats.seasons).toHaveBeenCalled())
+      await pause(100)
+      expect(screen.getByRole('heading', { name: 'Standings' })).toBeTruthy()
+      expect(screens(onLocation)).not.toContain('home')
+    })
+
+    // Suspect 2 of the fall back (T1910): a press asks for a screen in a transition; the box then opens
+    // a page in another season, as App does, in the event. A press for the screen already shown left
+    // its update waiting, never rendered; the next render rebuilt the screen from it and dropped the
+    // page opened since, so the home was pushed over the player in the player's season. App now
+    // opens a page of the league on screen through the shell's own `arrive`, in the event; here as
+    // there, with the prop when the shell has none.
+    const PLAYER: StatsFocus['location'] = {
+      league: 'nba',
+      screen: 'player',
+      team: null,
+      player: { id: '203999', position: null },
+      season: 2025
+    }
+    let nonce = 0
+    const openFrom = (
+      applier: { current: FocusApplier | null },
+      rerender: (ui: React.JSX.Element) => void,
+      shell: (focus: StatsFocus) => React.JSX.Element,
+      location: StatsFocus['location']
+    ): void => {
+      const focus = { location, nonce: ++nonce }
+      if (applier.current?.league === location.league) applier.current.arrive(focus)
+      else rerender(shell(focus))
+    }
+    const readyShell = async (): Promise<{
+      onLocation: ReturnType<typeof vi.fn>
+      applier: { current: FocusApplier | null }
+      rerender: (ui: React.JSX.Element) => void
+      shell: (focus: StatsFocus | null) => React.JSX.Element
+    }> => {
+      built([season(2025), season(2026)])
+      vi.mocked(api.stats.status).mockResolvedValue(BUILT)
+      const onLocation = vi.fn()
+      const applier: { current: FocusApplier | null } = { current: null }
+      const store = createSessionStore()
+      const shell = (focus: StatsFocus | null): React.JSX.Element => (
+        <Shell store={store} focus={focus} onLocation={onLocation} applier={applier} />
+      )
+      const { rerender } = render(shell(null))
+      await waitFor(() => expect(api.stats.seasons).toHaveBeenCalled())
+      await pause(100)
+      onLocation.mockClear()
+      return { onLocation, applier, rerender, shell }
+    }
+
+    it('leaves the player opened from the box up after a press for the screen already shown', async () => {
+      const { onLocation, applier, rerender, shell } = await readyShell()
+      expect(screens(onLocation)).toEqual([])
+      // The nav's Leaderboards on the home, then the box's Enter a moment later.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Leaderboards' }))
+      })
+      await pause(50)
+      await act(async () => openFrom(applier, rerender, shell, PLAYER))
+      await pause(100)
+      expect(screens(onLocation)).toEqual(['player'])
+      const last = onLocation.mock.calls.at(-1)![0] as NavLocation
+      expect(last.player?.id).toBe('203999')
+      // In the season asked, set in the same event (not by the render phase).
+      expect(last.scope?.season).toBe(2025)
+    })
+
+    it('ends on the player opened from the box while a press to another screen is pending', async () => {
+      const { onLocation, applier, rerender, shell } = await readyShell()
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Teams' }))
+        openFrom(applier, rerender, shell, PLAYER)
+      })
+      await pause(100)
+      expect(screens(onLocation).at(-1)).toBe('player')
+    })
+
+    it('opens two pages asked in one task in the order asked', async () => {
+      const { onLocation, applier, rerender, shell } = await readyShell()
+      const GLOSSARY: StatsFocus['location'] = {
+        league: 'nba',
+        screen: 'glossary',
+        team: null,
+        player: null
+      }
+      await act(async () => {
+        openFrom(applier, rerender, shell, PLAYER)
+        openFrom(applier, rerender, shell, GLOSSARY)
+      })
+      await pause(100)
+      expect(screens(onLocation).at(-1)).toBe('glossary')
+      expect(screen.getByRole('heading', { name: 'Glossary' })).toBeTruthy()
+    })
   })
 })

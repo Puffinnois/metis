@@ -1,17 +1,11 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Search } from 'lucide-react'
 import { Segmented, StatsSelect } from '@/components/stats/controls'
 import { MetricCardBody } from '@/components/stats/MetricCard'
 import { useScreenState } from '@/lib/stats/session'
 import { familyLabel } from '@/lib/stats/format'
+import { glossaryShown, placementLabel, primaryCategory } from '@/lib/stats/glossary'
 import {
-  categoriesOf,
-  glossarySections,
-  placementLabel,
-  primaryCategory
-} from '@/lib/stats/glossary'
-import { searchKey } from '@/lib/stats/leaderboard'
-import {
-  glossaryOrder,
   STABILITY_LEVELS,
   STABILITY_WORDS,
   type GlossaryOrder,
@@ -47,32 +41,72 @@ const FAMILIES: MetricFamily[] = [
  * and source. A metric is described under its primary category; a category it also sits in names it
  * with a link there.
  */
-export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React.JSX.Element {
+export function StatsGlossary({
+  catalogue,
+  arrived = '',
+  fresh = arrived !== '',
+  onArrive = () => {},
+  onScrolled = () => {}
+}: {
+  catalogue: MetricInfo[]
+  /** The entry a statistic's doorway came for (T1910): marked, and scrolled to on arrival. */
+  arrived?: string
+  /** The arrival is not yet scrolled to: false once it was, so Back keeps the reader's scroll. */
+  fresh?: boolean
+  /** A new arrival: an entry reached by a link here, or '' when the reader asks something else. */
+  onArrive?: (id: string) => void
+  /** The arrival was scrolled to. */
+  onScrolled?: () => void
+}): React.JSX.Element {
   const [entity, setEntity] = useScreenState<'player' | 'team'>('glossary', 'entity', 'player')
   const [category, setCategory] = useScreenState<string>('glossary', 'category', '')
   const [family, setFamily] = useScreenState<MetricFamily | ''>('glossary', 'family', '')
   const [search, setSearch] = useScreenState('glossary', 'search', '')
   const [level, setLevel] = useScreenState<StabilityLevel | ''>('glossary', 'level', '')
   const [order, setOrder] = useScreenState<GlossaryOrder>('glossary', 'order', 'name')
-  const needle = searchKey(search.trim())
-  const ofEntity = catalogue.filter((m) => m.tier !== 'stored' && m.entity === entity)
-  const categories = categoriesOf(ofEntity)
-  // A category the other kind has and this one lacks (Predictive for players) reads as every one.
-  const chosen = categories.some((c) => c.id === category) ? category : ''
-  const shown = glossaryOrder(
-    ofEntity.filter(
-      (m) =>
-        (!family || m.family === family) &&
-        (!needle || searchKey(`${m.label} ${m.short} ${m.description}`).includes(needle))
-    ),
+  // Asking something else (a search, the other kind or any filter) leaves the arrival: the mark goes.
+  const leaving =
+    <T,>(set: (v: T) => void) =>
+    (v: T): void => {
+      if (arrived) onArrive('')
+      set(v)
+    }
+  // An arrival scrolls to its entry once. Back or Forward to the Glossary later finds the mark still
+  // there (it goes only with the reader's own change, above) but leaves the scroll the reader left,
+  // which the shell restores.
+  const scrolled = useRef(onScrolled)
+  useLayoutEffect(() => {
+    scrolled.current = onScrolled
+  })
+  const { categories, chosen, sections } = glossaryShown(catalogue, {
+    entity,
+    category,
+    family,
+    search,
     level,
     order
-  )
-  const sections = glossarySections(shown, chosen)
+  })
   const count = new Set(sections.flatMap((s) => [...s.described, ...s.alsoHere])).size
+  useEffect(() => {
+    if (!arrived || !fresh) return
+    // After the frame: the shell opens a page at its top, and the cards off screen are laid out
+    // only when near (content-visibility), so the scroll waits for both. An entry not drawn yet (the
+    // catalogue still read, a filter about to change) leaves the arrival unused: the next render
+    // tries again, and only a scroll to the entry uses it up.
+    const frame = requestAnimationFrame(() => {
+      const entry = document.querySelector(`[data-glossary-entry="${CSS.escape(arrived)}"]`)
+      if (!entry) return
+      entry.scrollIntoView({ block: 'center' })
+      scrolled.current()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [arrived, fresh, count])
+  // A link to an entry described under another category goes there with its name searched: an
+  // arrival of its own, marked.
   const open = (m: MetricInfo): void => {
     setCategory(primaryCategory(m) ?? '')
     setSearch(m.label)
+    onArrive(m.id)
   }
   return (
     <div className="flex flex-col gap-5 px-8 pt-[22px] pb-7">
@@ -92,7 +126,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: 'player', label: 'Players' },
               { value: 'team', label: 'Teams' }
             ]}
-            onChange={setEntity}
+            onChange={leaving(setEntity)}
           />
           <StatsSelect
             title="Category"
@@ -101,7 +135,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '', label: 'Every category' },
               ...categories.map((c) => ({ value: c.id, label: c.label }))
             ]}
-            onChange={setCategory}
+            onChange={leaving(setCategory)}
           />
           <StatsSelect
             title="Source"
@@ -110,7 +144,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '' as const, label: 'Every source' },
               ...FAMILIES.map((f) => ({ value: f, label: familyLabel(f) }))
             ]}
-            onChange={setFamily}
+            onChange={leaving(setFamily)}
           />
           <StatsSelect
             title="Stability"
@@ -119,7 +153,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               { value: '' as const, label: 'Any stability' },
               ...STABILITY_LEVELS.map((l) => ({ value: l, label: STABILITY_WORDS[l] }))
             ]}
-            onChange={setLevel}
+            onChange={leaving(setLevel)}
           />
           <StatsSelect
             title="Order"
@@ -134,7 +168,7 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
             <Search className="size-3.5 shrink-0" />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => leaving(setSearch)(e.target.value)}
               placeholder="Search metrics"
               aria-label="Search metrics"
               className="min-w-0 flex-1 bg-transparent text-[12.5px] text-fg outline-none"
@@ -159,9 +193,12 @@ export function StatsGlossary({ catalogue }: { catalogue: MetricInfo[] }): React
               {s.described.map((m) => (
                 <article
                   key={m.id}
+                  data-glossary-entry={m.id}
+                  data-arrived={m.id === arrived ? '' : undefined}
+                  aria-current={m.id === arrived ? 'true' : undefined}
                   // Over 800 cards: the ones off screen are laid out and painted only when scrolled to,
                   // which took the first open from 500 ms to under it (Stage 10 gate).
-                  className="rounded-[var(--lg-radius)] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto]"
+                  className="rounded-[var(--lg-radius)] bg-panel p-3.5 shadow-[0_0_0_1px_var(--line)] [contain-intrinsic-size:auto_300px] [content-visibility:auto] data-[arrived]:shadow-[0_0_0_2px_var(--cobalt)]"
                 >
                   <MetricCardBody info={m} className="w-full" />
                 </article>

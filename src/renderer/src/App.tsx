@@ -14,10 +14,11 @@ import { SessionContext } from '@/lib/stats/session'
 import { toggledTheme, useAppearance } from '@/lib/appearance'
 import { useUpdateState } from '@/lib/useUpdateState'
 import { FavouritesProvider } from '@/screens/stats/FavouritesProvider'
-import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
+import { StatsApp, type FocusApplier, type StatsFocus } from '@/screens/stats/StatsApp'
 import type { ShellHistory } from '@/components/stats/StatsNav'
 import { leagueOf } from '@shared/leagues'
 import { noteReturn } from '@/lib/motion'
+import { noteNav, setNavLog } from '@/lib/navCause'
 import type { NoteContext } from '@shared/devNotes'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
@@ -44,10 +45,33 @@ export default function App(): React.JSX.Element {
   // each league starts where it was left (D59, T1914), read before the first render.
   const [sessions] = useState(() => storeAtLaunch(api.places.initial(), currentLeague().id))
   const [focus, setFocus] = useState<StatsFocus | null>(null)
+  // Dev mode logs why each page changed (navCause.ts).
+  useEffect(() => {
+    void api.dev
+      ?.mode?.()
+      .then(setNavLog)
+      .catch(() => undefined)
+    return api.dev?.onModeChanged?.(setNavLog)
+  }, [])
   const nonce = useRef(0)
+  // The shell on screen, which opens a page of its own league in the event that asks (T1910): its
+  // updates are then queued in order with any a transition still holds, where a focus handed down
+  // as a prop is applied by the render phase and can be lost when React rebuilds the screen. With
+  // no shell for the page's league yet (a switch, the shell not mounted), the prop, as before: a new
+  // shell has nothing pending. Two pages asked in one task are applied in the order asked.
+  const shellOnScreen = useRef<FocusApplier | null>(null)
+  const registerShell = useCallback((applier: FocusApplier) => {
+    shellOnScreen.current = applier
+    return () => {
+      if (shellOnScreen.current === applier) shellOnScreen.current = null
+    }
+  }, [])
   const open = useCallback((location: NavLocation) => {
     nonce.current += 1
-    setFocus({ location, nonce: nonce.current })
+    const focus = { location, nonce: nonce.current }
+    const on = shellOnScreen.current
+    if (on && on.league === location.league) on.arrive(focus)
+    else setFocus(focus)
   }, [])
   const focused = useCallback(() => setFocus(null), [])
 
@@ -101,6 +125,7 @@ export default function App(): React.JSX.Element {
   const returnTo = useCallback(
     (to: NavLocation | null) => {
       if (!to) return
+      noteNav(`history ${to.screen}`)
       noteReturn()
       openPage(to)
     },
@@ -165,6 +190,7 @@ export default function App(): React.JSX.Element {
             <StatsApp
               key={league.id}
               focus={focus}
+              onApplier={registerShell}
               onFocused={focused}
               update={update}
               version={version}

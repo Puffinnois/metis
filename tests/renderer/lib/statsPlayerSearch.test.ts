@@ -53,6 +53,20 @@ describe('the search beyond the ranked rows (T1304.5)', () => {
     expect(moreRows(index, 'SAMANIC', none, LEAGUES.ncaam).rows[0].id).toBe('78')
   })
 
+  // B8: the rail's "Not ranked here" rows find the spaced form too, and keep every other match.
+  it('finds a name typed with its hyphen as a space, the rest as before', () => {
+    const index = playerIndex([
+      { id: 'k', name: 'Karl-Anthony Towns', lastSeason: 2026, team: 'NYK' },
+      { id: 'a', name: 'Anthony Edwards', lastSeason: 2026, team: 'MIN' },
+      { id: 'c', name: 'Carmelo Anthony', lastSeason: 2022, team: 'LAL' }
+    ])
+    const ids = (search: string): string[] =>
+      moreRows(index, search, none, LEAGUES.nba).rows.map((r) => r.id)
+    expect(ids('karl anthony')).toEqual(['k'])
+    expect(ids('anthony')).toEqual(['k', 'a', 'c'])
+    expect(ids('karlanthony')).toEqual(['k'])
+  })
+
   it('waits for two letters and for the index', () => {
     expect(moreRows(playerIndex(NCAAM), 'f', none, LEAGUES.ncaam).rows).toEqual([])
     expect(moreRows(null, 'flagg', none, LEAGUES.ncaam).rows).toEqual([])

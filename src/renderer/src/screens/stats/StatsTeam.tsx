@@ -1,4 +1,5 @@
 import { AssistNetwork } from '@/components/stats/AssistNetwork'
+import { DoorMode } from '@/components/stats/Doorway'
 import { CategoryTabs } from '@/components/stats/CategoryBar'
 import { CategorySections } from '@/components/stats/CategorySections'
 import { FavouriteName, FavouriteStar } from '@/components/stats/FavouriteStar'
@@ -203,115 +204,119 @@ export function StatsTeam({
     onOpenPlayer,
     onOpenGame
   }
+  // The page's mode goes with a statistic's L door: its board opens in it (T1910).
   return (
-    <TeamPage pair={colours} className="flex shrink-0 grow flex-col">
-      <Header
-        data={data}
-        scope={scope}
-        onScope={onScope}
-        team={team}
-        code={code}
-        name={name}
-        onTeam={onTeam}
-        games={games}
-        // The place reads the standings, which count the league's default games: every game in college.
-        place={scope.seasonType === defaultType() ? teamPlace(standings, team) : null}
-        colours={colours}
-      />
-      {/* Held at its height while the games or the ratings are read, so the tabs stay put; a
-          failed read of the games ends the wait and says so. */}
-      {(anyPlayed || !games) && (
-        <GlanceStrip
-          title="At a glance"
-          note={[
-            views?.[0]?.note,
-            `Bar: percentile among the ${ratings.result?.rows.length ?? 0} teams, better to the right. Right: rank.`
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-          lines={views?.[0]?.lines ?? null}
-          error={ratings.error ?? gamesError}
+    <DoorMode mode={mode}>
+      <TeamPage pair={colours} className="flex shrink-0 grow flex-col">
+        <Header
+          data={data}
+          scope={scope}
+          onScope={onScope}
+          team={team}
+          code={code}
+          name={name}
+          onTeam={onTeam}
+          games={games}
+          // The place reads the standings, which count the league's default games: every game in college.
+          place={scope.seasonType === defaultType() ? teamPlace(standings, team) : null}
+          colours={colours}
         />
-      )}
-      <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />
-      <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
-        <TabRow label="Team dashboard" tabs={TEAM_DASH_TABS} value={tab} onChange={onTab}>
-          <div className="mb-2 flex shrink-0 items-center gap-4">
-            {onTrend && (
+        {/* Held at its height while the games or the ratings are read, so the tabs stay put; a
+          failed read of the games ends the wait and says so. */}
+        {(anyPlayed || !games) && (
+          <GlanceStrip
+            title="At a glance"
+            note={[
+              views?.[0]?.note,
+              `Bar: percentile among the ${ratings.result?.rows.length ?? 0} teams, better to the right. Right: rank.`
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            lines={views?.[0]?.lines ?? null}
+            error={ratings.error ?? gamesError}
+            door={{ entity: 'team', id: team, name }}
+          />
+        )}
+        <ResultsStrip cards={resultCards(inScope)} onOpenGame={onOpenGame} />
+        <div className="flex flex-col gap-5 px-8 pt-5 pb-8">
+          <TabRow label="Team dashboard" tabs={TEAM_DASH_TABS} value={tab} onChange={onTab}>
+            <div className="mb-2 flex shrink-0 items-center gap-4">
+              {onTrend && (
+                <button
+                  type="button"
+                  onClick={() => onTrend()}
+                  className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
+                >
+                  Trends →
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => onTrend()}
+                onClick={onOpenLeaderboard}
                 className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
               >
-                Trends →
+                Team leaderboards →
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onOpenLeaderboard}
-              className="cursor-pointer text-[12.5px] font-medium whitespace-nowrap text-fg-2 hover:text-cobalt"
-            >
-              Team leaderboards →
-            </button>
+            </div>
+          </TabRow>
+          <div className="-mt-3 border-b border-line">
+            <CategoryTabs
+              categories={categories}
+              value={category ?? ''}
+              withOverview={false}
+              label="Stats by category"
+              onChange={(id) => onTab(categoryTab(id))}
+            />
           </div>
-        </TabRow>
-        <div className="-mt-3 border-b border-line">
-          <CategoryTabs
-            categories={categories}
-            value={category ?? ''}
-            withOverview={false}
-            label="Stats by category"
-            onChange={(id) => onTab(categoryTab(id))}
-          />
-        </div>
-        {gamesError && <div className="text-[12.5px] text-bad">{gamesError}</div>}
-        {games && !anyPlayed && (
-          <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
-            {noGamesNote(name, exists, scope)}
-          </div>
-        )}
-        {(tab === 'overview' ||
-          category !== null ||
-          tab === 'players' ||
-          tab === 'on_off' ||
-          tab === 'lineups' ||
-          tab === 'splits') &&
-          (anyPlayed || !games) && (
-            <div className="self-start">
-              <Segmented
-                label="Totals or rates"
-                value={mode}
-                options={dashboardModes()}
-                onChange={setMode}
-              />
+          {gamesError && <div className="text-[12.5px] text-bad">{gamesError}</div>}
+          {games && !anyPlayed && (
+            <div className="rounded-[8px] bg-panel-2 px-4 py-3 text-[13px] text-fg-2">
+              {noGamesNote(name, exists, scope)}
             </div>
           )}
-        {tab === 'overview' && (
-          <Overview
-            {...props}
-            anyPlayed={anyPlayed}
-            views={views ? views.slice(1) : null}
-            viewsError={ratings.error}
-          />
-        )}
-        {category && anyPlayed && <CategoryTab key={category} {...props} category={category} />}
-        {tab === 'players' && anyPlayed && <Players {...props} />}
-        {tab === 'on_off' && anyPlayed && (
-          <TeamOnOff data={data} scope={scope} team={team} onOpenPlayer={onOpenPlayer} />
-        )}
-        {tab === 'lineups' && (anyPlayed || !games) && (
-          <LineupsTab
-            data={data}
-            scope={scope}
-            team={team}
-            mode={mode}
-            onOpenPlayer={onOpenPlayer}
-          />
-        )}
-        {tab === 'splits' && anyPlayed && <TeamSplits {...props} />}
-        {tab === 'schedule' && <Schedule {...props} />}
-      </div>
-    </TeamPage>
+          {(tab === 'overview' ||
+            category !== null ||
+            tab === 'players' ||
+            tab === 'on_off' ||
+            tab === 'lineups' ||
+            tab === 'splits') &&
+            (anyPlayed || !games) && (
+              <div className="self-start">
+                <Segmented
+                  label="Totals or rates"
+                  value={mode}
+                  options={dashboardModes()}
+                  onChange={setMode}
+                />
+              </div>
+            )}
+          {tab === 'overview' && (
+            <Overview
+              {...props}
+              anyPlayed={anyPlayed}
+              views={views ? views.slice(1) : null}
+              viewsError={ratings.error}
+            />
+          )}
+          {category && anyPlayed && <CategoryTab key={category} {...props} category={category} />}
+          {tab === 'players' && anyPlayed && <Players {...props} />}
+          {tab === 'on_off' && anyPlayed && (
+            <TeamOnOff data={data} scope={scope} team={team} onOpenPlayer={onOpenPlayer} />
+          )}
+          {tab === 'lineups' && (anyPlayed || !games) && (
+            <LineupsTab
+              data={data}
+              scope={scope}
+              team={team}
+              mode={mode}
+              onOpenPlayer={onOpenPlayer}
+            />
+          )}
+          {tab === 'splits' && anyPlayed && <TeamSplits {...props} />}
+          {tab === 'schedule' && <Schedule {...props} />}
+        </div>
+      </TeamPage>
+    </DoorMode>
   )
 }
 

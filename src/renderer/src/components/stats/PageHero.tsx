@@ -15,6 +15,9 @@ import { pictureAddress, pictureSizeFor } from '@shared/pictures'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { heroArrival, takeCarried, useReveal, useVisit, type Carried } from '@/lib/motion'
 import { RollingFigure } from '@/components/stats/RollingFigure'
+import { MetricDoor } from '@/components/stats/Doorway'
+import type { DoorSubject } from '@/lib/stats/doorway'
+import type { MetricInfo } from '@shared/stats/types'
 
 /**
  * A team's or a player's page in the team's colours (D56): the root that carries the team's tokens,
@@ -244,7 +247,9 @@ export function HeroNumber({
   note,
   title,
   size = 'lg',
-  scope
+  scope,
+  info,
+  door = null
 }: {
   value: string
   label: string
@@ -253,11 +258,31 @@ export function HeroNumber({
   size?: 'lg' | 'xl'
   /** The scope it is read in: given, the figure rolls with the page's first reveal, once (T1908). */
   scope?: string
+  /** The statistic: its label then shows its card on hover (the abbreviation and the formula). */
+  info?: MetricInfo
+  /** Whose page it is: the label is then the statistic's doorway (T1910), as on the strip below. */
+  door?: DoorSubject | null
 }): React.JSX.Element {
+  const look = 'lg-display text-[13px] leading-none text-fg-2'
+  const name =
+    info && door ? (
+      <MetricDoor info={info} subject={door} className={look}>
+        {label}
+      </MetricDoor>
+    ) : info ? (
+      <span tabIndex={0} className={cn(look, 'cursor-default outline-none')}>
+        {label}
+      </span>
+    ) : (
+      <span className={look}>{label}</span>
+    )
   return (
-    <div className="flex flex-col items-start gap-[3px]" title={title || undefined}>
+    <div className="flex flex-col items-start gap-[3px]">
+      {/* The figure's own title (its percentile, sample) stays on the figure: on the label it would
+          open over the statistic's card. */}
       <span
         data-hero-figure={size}
+        title={title || undefined}
         className={cn(
           'lg-display leading-[0.9] tabular-nums',
           size === 'xl' ? 'text-[84px] max-[1199px]:text-[64px]' : 'text-[50px]'
@@ -265,7 +290,7 @@ export function HeroNumber({
       >
         {scope === undefined ? value : <RollingFigure value={value} />}
       </span>
-      <span className="lg-display text-[13px] leading-none text-fg-2">{label}</span>
+      {info ? <MetricHover info={info}>{name}</MetricHover> : name}
       {note}
     </div>
   )
@@ -322,7 +347,8 @@ export function GlanceStrip({
   note,
   lines,
   error,
-  slots = 6
+  slots = 6,
+  door = null
 }: {
   title: string
   note?: string
@@ -331,6 +357,11 @@ export function GlanceStrip({
   error?: string | null
   /** How many lines the strip holds: their room is kept from the first paint. */
   slots?: number
+  /**
+   * Whose page it is, where each line's name is a doorway to its board, chart, trend and Glossary
+   * entry (T1910); null leaves the names as they were.
+   */
+  door?: DoorSubject | null
 }): React.JSX.Element {
   // The height the strip last had with its lines, watched rather than read during render.
   const box = useRef<HTMLElement | null>(null)
@@ -364,7 +395,7 @@ export function GlanceStrip({
         <>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(250px,100%),1fr))] gap-x-[30px] gap-y-3.5">
             {lines.map((l) => (
-              <GlanceLine key={l.metric} line={l} quiet={quiet} />
+              <GlanceLine key={l.metric} line={l} door={door} quiet={quiet} />
             ))}
           </div>
           <GroupNotes lines={lines} className="mt-3" />
@@ -389,21 +420,37 @@ const SLOT = { metric: 'slot', label: 'Slot', value: '0', percentile: 50, rank: 
 
 function GlanceLine({
   line,
+  door = null,
   quiet = false
 }: {
   line: StatLine
+  door?: DoorSubject | null
   /** The strip says its reasons once below: this line keeps its own on hover only. */
   quiet?: boolean
 }): React.JSX.Element {
-  const label = (
-    <span
-      tabIndex={0}
-      className="flex min-w-0 cursor-default items-center gap-1.5 text-fg-2 outline-none"
-    >
+  const inner = (
+    <>
       <span className="truncate">{line.label}</span>
       {line.info && <StabilityMark info={line.info} className="text-fg-3" />}
-    </span>
+    </>
   )
+  const label =
+    door && line.info ? (
+      <MetricDoor
+        info={line.info}
+        subject={door}
+        className="flex min-w-0 items-center gap-1.5 text-fg-2"
+      >
+        {inner}
+      </MetricDoor>
+    ) : (
+      <span
+        tabIndex={0}
+        className="flex min-w-0 cursor-default items-center gap-1.5 text-fg-2 outline-none"
+      >
+        {inner}
+      </span>
+    )
   const neutral = line.neutral ?? line.info?.direction === 'neutral'
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-metric={line.metric}>

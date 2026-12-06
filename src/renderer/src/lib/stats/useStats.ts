@@ -553,7 +553,9 @@ export function usePlayerIndex(
   if (done === null || done.league !== league) {
     return { value: null, error: null, loading: key !== null }
   }
-  return { value: done.value, error: done.error, loading: done.key !== key && key !== null }
+  const loading = done.key !== key && key !== null
+  // Read again (a refresh), the last error is no news: while reading, the reading alone (B5).
+  return { value: done.value, error: loading ? null : done.error, loading }
 }
 
 /**

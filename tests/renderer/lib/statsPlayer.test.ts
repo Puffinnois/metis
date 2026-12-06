@@ -306,6 +306,25 @@ describe('the rail', () => {
     expect(railRows(passed, 'pts', byId, 'perGame', 'player 1', null, whole)).toEqual([])
   })
 
+  // B8 of the box's verifier: the rail finds a name typed with its hyphen or apostrophe as a space,
+  // and every match it made before stays, in its place.
+  it('finds “karl anthony” and “de aaron”, and leaves every other match as it was', () => {
+    const names = result([
+      row('1', { pts: value(30), min: value(2000) }, { name: 'Karl-Anthony Towns' }),
+      row('2', { pts: value(28), min: value(2000) }, { name: 'Anthony Edwards' }),
+      row('3', { pts: value(26), min: value(2000) }, { name: 'De’Aaron Fox' }),
+      row('4', { pts: value(24), min: value(2000) }, { name: 'Carmelo Anthony' })
+    ])
+    const found = (search: string): string[] =>
+      railRows(names, 'pts', byId, 'perGame', search, null).map((r) => r.id)
+    expect(found('karl anthony')).toEqual(['1'])
+    expect(found('de aaron')).toEqual(['3'])
+    // As written still finds as before, in the rail's order.
+    expect(found('anthony')).toEqual(['1', '2', '4'])
+    expect(found('karl-anthony')).toEqual(['1'])
+    expect(found('deaaron')).toEqual(['3'])
+  })
+
   it('keeps the player on screen, marked below the sample', () => {
     const rows = railRows(rail, 'pts', byId, 'perGame', '', '3')
     expect(rows.find((r) => r.id === '3')?.rank).toBeNull()

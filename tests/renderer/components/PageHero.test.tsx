@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StrictMode } from 'react'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { HeroNumber, PageHero } from '@/components/stats/PageHero'
+import { DoorProvider } from '@/lib/stats/doorway'
+import type { MetricInfo } from '@shared/stats/types'
+import { catalogueFixture } from '../../fixtures/catalogue'
 import { forgetMotion, setCarried, setLastInput, VisitProvider, type Visit } from '@/lib/motion'
 
 /** Frames run by hand, so a cancelled one is seen not to run. */
@@ -143,5 +146,59 @@ describe('a headline figure and its stand-in', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('a headline figure’s name (T1910)', () => {
+  const PTS = {
+    ...catalogueFixture().find((m) => m.id === 'pts')!,
+    id: 'pts',
+    short: 'PTS',
+    label: 'Points',
+    entity: 'player',
+    description: 'Points scored.'
+  } as MetricInfo
+  const edey = { entity: 'player' as const, id: '4600663', name: 'Zach Edey' }
+  const shell = { onBoard: vi.fn(), onChart: vi.fn(), onTrend: vi.fn(), onGlossary: vi.fn() }
+
+  it('is the statistic’s doorway, and the figure keeps its own title', () => {
+    render(
+      <DoorProvider value={shell}>
+        <HeroNumber value="25.2" label="Points" title="91st percentile" info={PTS} door={edey} />
+      </DoorProvider>
+    )
+    const name = document.querySelector<HTMLElement>('[data-metric-door="pts"]')!
+    expect(name.textContent).toBe('Points')
+    expect(name.closest('[title]')).toBeNull()
+    expect(document.querySelector('[data-hero-figure]')!.getAttribute('title')).toBe(
+      '91st percentile'
+    )
+    fireEvent.click(name)
+    const card = document.querySelector<HTMLElement>('[data-door-card="pts"]')!
+    expect(
+      [...card.querySelectorAll<HTMLElement>('[data-door]')].map((d) => d.dataset.door)
+    ).toEqual(['L', 'C', 'T', 'G'])
+    fireEvent.click(card.querySelector<HTMLElement>('[data-door="T"]')!)
+    expect(shell.onTrend).toHaveBeenCalledWith(edey, 'pts')
+  })
+
+  it('offers no rank or place: a player outside the pool, unranked on the page, is not given one', () => {
+    render(
+      <DoorProvider value={shell}>
+        <HeroNumber value="25.2" label="Points" info={PTS} door={edey} />
+      </DoorProvider>
+    )
+    fireEvent.click(document.querySelector<HTMLElement>('[data-metric-door="pts"]')!)
+    const card = document.querySelector<HTMLElement>('[data-door-card="pts"]')!
+    expect(card.textContent).not.toMatch(/rank|percentile|place|\d+(st|nd|rd|th)\b/i)
+  })
+
+  it('is plain text with no statistic, as a stand-in while the page reads', () => {
+    render(
+      <DoorProvider value={shell}>
+        <HeroNumber value="—" label="Points" door={edey} />
+      </DoorProvider>
+    )
+    expect(document.querySelector('[data-metric-door]')).toBeNull()
   })
 })

@@ -456,6 +456,56 @@ The marks were checked against SQL on the same profile with `scripts/stats-sql.m
 - **After the marks' second review (2026-12-05):** the 2018 WNBA forfeit is no longer a gap, so A'ja Wilson, a 2018 Aces rookie, has no gaps in her 371 games and keeps her later game highs. The NBA's whole careers stay 2,355 of 3,094. In the colleges, with a first season of 2022-23 or later, Division I teams only and no roster row before it, 5,342 of 33,485 men's and 5,247 of 25,503 women's players hold a whole career (8,285 and 7,972 by the freshman class alone).
 - **What the marks' reads cost** (`readPlayerGames`: the lines, the draft, the career's start and the gaps, after one read of the columns), timed through the app's own call on the full NBA file, at a load average under 1: LeBron James's 1,952 games, 54 to 62 ms a read with the four reads one after another (46 to 58 ms run together); six favourites' reads at once, 88 to 98 ms (94 to 105 ms with each one's reads run together). Running them together gained nothing that counts, and one failing would close the connection under the others, so they run one after another. Neither is on the first paint: the marks arrive after the page's figures.
 
+## The jump box and the doorway (Stage 19, T1910)
+
+Measured on 2026-12-05 in the built app on the T1903 copy of the four-league profile (the full NBA database), at 1500 × 950 unless stated.
+
+| What                                                                                                     | Measured              |
+| -------------------------------------------------------------------------------------------------------- | --------------------- |
+| Ctrl+K to the box on screen (the keydown to the next frame)                                              | 31, 36, 39, 45, 83 ms |
+| A keystroke to its results (players), index already read                                                 | 13, 13 ms             |
+| The first keystroke after launch, index read on the way                                                  | 19 ms                 |
+| The first keystroke 100 ms after a league switch, index read on the way: NCAA Men, NCAA Women, NBA, WNBA | 161, 2, 3, 2 ms       |
+| A question to its five, read fresh (blocks, fouls drawn, win shares, isolation)                          | 154, 118, 182, 132 ms |
+| A question to its five, its answer read ahead after a 150 ms rest                                        | 15, 18, 39 ms         |
+| The same questions, not read ahead                                                                       | 141, 170, 178 ms      |
+
+**A board's sort at 39 columns** (NBA players, Impact > Team rates on and off, 2019-20; 24 sorts by a head's click, one run each, before and after the shell's doors were made one object for its life):
+
+| What                                                    | Before: median, p90 | After: median, p90 |
+| ------------------------------------------------------- | ------------------- | ------------------ |
+| The click to the frame drawn with the new sorted head   | 82, 102 ms          | 67, 83 ms          |
+| The click to the last change of the rows (within 2.5 s) | 870, 1,186 ms       | 770, 887 ms        |
+
+The first is counted in frames (16.7 ms), so it moved by about one frame; the second waits on the query.
+
+**While a question is read,** its name and the scope line show at once. The room of the five rows (5 × 22 px) is held empty, so nothing below moves when they land.
+
+**The same five.** In 5 runs, the board Enter opened showed the five the box had shown, in the same order:
+
+- NBA, "who blocks shots";
+- WNBA, "who rebounds the most" and "best three point shooter";
+- NCAA Men, "who passes best";
+- NCAA Women, "who rebounds the most".
+
+**The doors on a board's column heads.** Driven at 1280 × 900 with 39 columns in NBA Dark, NBA Grey, WNBA Dark and WNBA Grey, then NCAA Men and NCAA Women, each Dark and Grey (all eight alike):
+
+- no head changed width with every door shown;
+- no door sat on its label or outside its head;
+- the narrowest heads were the NBA's STL at 50 px, the WNBA's goaltending at 44 px and the colleges' PF at 44 px, the door touching the label with a 0 px gap;
+- scrolled 400 px, 5 doors sat under the sticky name columns, and none was drawn over them;
+- the card stayed within the board's frame;
+- End walked to the last head, scrolled 2,501 px (NBA), 2,004 px (WNBA) and 2,202 px (both college leagues), with the door kept in view;
+- a click on a door in the card goes where the door says: before the fix of 2026-12-05 the click also reached the head under the card, which sorted the board and kept G from leaving it (by key it worked).
+
+**The heroes' doors.** Driven by keyboard alone, each league in one theme: from a player's headline figure, L opened the board sorted by it, C Explore's chart, G the Glossary on the entry, marked and in view, and T the player's trend; from the team's "At a glance" strip, T the team's trend. The players: Nikola Jokić (NBA), A'ja Wilson (WNBA), Ali Diouf (NCAA Men, outside the pool: "Not ranked here" on 20 lines, the strip's 5 quiet lines keeping their title and screen-reader text) and Jemima Yowa (NCAA Women, the 1,181st forward by minutes, outside the pool: every line below the qualifying sample, said once). No card named a rank, a percentile or a place, in any league. The teams: Denver, Las Vegas, Duke and South Carolina.
+
+**A league's teams and statistics after a switch.** In two runs of 2026-12-05 (NBA, a team's trend, then NCAA Women), the box had no teams 8.8 and 9.4 s after the drive's look began, which was 6.4 s after the switch: about 15 s in all. In 9 runs since, it never came back. The same drive, run twice, found the teams at its first look. Seven runs timed from the click had them within 0.7 s: the switch clicked after the trend, about 5 s after launch (twice), at once after a launch that reopened the trend (twice), and `main` (`bccf86f`) from the NBA home (twice). In those runs, reads sent with the switch (NCAA Women's status, catalogue and seasons) returned in 0.13 to 0.33 s, and the players' index in 0.30 to 0.52 s, on `main` and the branch alike. The app's own reads cannot be timed from the page, since the bridge is frozen, and its log names only a worker's opening, so the cause of the two slow runs is not established. The box says it is reading meanwhile.
+
+**A first run from an empty profile** (WNBA alone, `~/.cache/metis-dev/t1910-first-run`). The question lists the four leagues with their sizes (WNBA about 294 MB to download, 666 MB on disk). After Download, the app stays on the NBA: "No NBA stats yet: turn the NBA on in the Data panel to download it." The WNBA, chosen from the league menu, shows "Loading the stats · 141 of 1,069 files"; its screens opened by 148 of 1,069 files, the rest loading behind them. The jump box meanwhile says "WNBA data is loading. Screens open once the box scores are in and their tables are built."; with the tables built, "Wilson" lists A'ja Wilson first. From the home's leader card to A'ja Wilson's page, every statistic's name has its card. (The first launch was cut at two minutes by the drive; the load went on after the relaunch.)
+
+**With a view trimmed to its limit** (a 40-column view without Minutes, opened at 39 with its line since #198), in NBA Dark and NCAA Women Light: a head's L sorts the board by its column, the line stays and the view reads edited; the picker still reads 39 of 39 with its reason; G opens the Glossary on the statistic, and Back returns the board with its line and its sort.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".

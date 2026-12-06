@@ -23,10 +23,30 @@ export const MORE_HEADING = 'Not ranked here'
 export interface PlayerIndex {
   players: readonly StatsIndexedPlayer[]
   keys: readonly string[]
+  /** Each name folded with its hyphens and apostrophes as spaces ("de aaron fox"). */
+  spaced?: readonly string[]
 }
 
+/** A name folded with its hyphens and apostrophes as spaces, for a reader who types them so. */
+export const spacedKey = (name: string): string =>
+  searchKey(name.replace(/[-‐‑–'’]/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/**
+ * Whether a name answers a search (`needle`, already folded): as written, or with its hyphens and
+ * apostrophes as spaces ("karl anthony" for Karl-Anthony Towns). Only adds matches: a name found as
+ * written is found as before.
+ */
+export const nameMatches = (key: string, spaced: string, needle: string): boolean =>
+  key.includes(needle) || spaced.includes(needle)
+
 export function playerIndex(players: readonly StatsIndexedPlayer[]): PlayerIndex {
-  return { players, keys: players.map((p) => searchKey(p.name)) }
+  return {
+    players,
+    keys: players.map((p) => searchKey(p.name)),
+    spaced: players.map((p) => spacedKey(p.name))
+  }
 }
 
 export interface MoreRow {
@@ -63,7 +83,7 @@ export function moreRows(
   const rows: MoreRow[] = []
   let hidden = 0
   index.players.forEach((p, i) => {
-    if (!index.keys[i].includes(needle) || listed.has(p.id)) return
+    if (!nameMatches(index.keys[i], index.spaced?.[i] ?? '', needle) || listed.has(p.id)) return
     if (rows.length >= INDEX_ROWS) {
       hidden++
       return
