@@ -36,6 +36,8 @@ export const JUMP_ROWS = { player: 6, team: 4, metric: 6, screen: 4 } as const
 const STOP = new Set([
   'who',
   'whos',
+  // The "s" of "who's" once the apostrophe is read as a space.
+  's',
   'what',
   'which',
   'whose',
@@ -159,6 +161,16 @@ export function questionScore(
   return (all ? 100 : 0) + covered * 10 + phrase
 }
 
+/**
+ * Whether the question knows every word of substance typed: "who blocks shots" is all its question's,
+ * "Miles Bridges" is not all the running question's, whose phrase "miles" it holds.
+ */
+export function questionCovers(question: Question, typed: readonly string[]): boolean {
+  const known = new Set([question.ask, ...question.words].flatMap(wordsOf))
+  const substance = typed.filter((w) => !STOP.has(w))
+  return substance.length > 0 && substance.every((w) => known.has(w))
+}
+
 /** Whether the text reads as a question, so finding none is worth saying. */
 export function looksLikeQuestion(text: string): boolean {
   const t = text.trim()
@@ -173,9 +185,12 @@ export function looksLikeQuestion(text: string): boolean {
  */
 const LEADING = /^\s*(?:who\s+is|who['’]?s|where\s+is|where['’]?s|show\s+me|find)\s+/i
 
-/** The name in a text that may lead with "who is" or "find": the text without them. */
+/**
+ * The name in a text that may lead with "who is" or "find" and end with a question mark: the text
+ * without them.
+ */
 export const nameIn = (text: string): string => {
-  const rest = text.replace(LEADING, '')
+  const rest = text.replace(LEADING, '').replace(/[\s?!.]+$/u, '')
   return rest.trim() ? rest : text
 }
 
@@ -544,10 +559,19 @@ export interface JumpSources {
 /** What the text finds, every kind at once. */
 export function jumpFind(text: string, from: JumpSources): JumpFound {
   // Every question of the list is heard, those the league cannot be asked too: one of play types in
-  // the WNBA answers with why it has none, rather than with the nearest question it has. When none
-  // matches, words put before a name ("who is luka", "find Duke") are taken off and the name searched.
-  const question = text.trim() ? matchQuestion(text) : null
-  const name = question ? text : nameIn(text)
+  // the WNBA answers with why it has none, rather than with the nearest question it has. Words put
+  // before a question or a name ("show me who blocks", "who is luka", "find Duke") are taken off when
+  // the whole text matches no question.
+  const bare = nameIn(text)
+  const question = text.trim()
+    ? (matchQuestion(text) ?? (bare !== text ? matchQuestion(bare) : null))
+    : null
+  // A name never loses Enter to a question (the manager's ruling on R3). A question that leaves a word
+  // of substance over ("Miles Bridges" holds the running question's "miles") is no reading of the
+  // whole text: the name is searched without the leading words and the question mark, and a player or
+  // team it finds comes first. A question that knows every word ("who blocks shots") searches as typed.
+  const covers = question !== null && questionCovers(question, wordsOf(bare))
+  const name = covers ? text : bare
   const players = findPlayers(from.index, name, from.league)
   const teams = findTeams(from.teams, name)
   const named = players.rows.length + teams.rows.length > 0
@@ -555,7 +579,7 @@ export function jumpFind(text: string, from: JumpSources): JumpFound {
   return {
     question,
     noMatch: question === null && (asked || asksForLowest(text)) && !named,
-    namesFirst: question !== null && !asked && named,
+    namesFirst: question !== null && named && (!asked || !covers),
     players,
     teams,
     metrics: findMetrics(from.catalogue, name),

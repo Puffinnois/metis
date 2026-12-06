@@ -75,8 +75,17 @@ export interface JumpHandle {
   ask: (text: string) => void
 }
 
-/** How long a first option is on show before the highlight on it is kept as the reader's. */
-const HELD_MS = 300
+/**
+ * How long the text rests before the live region speaks: one message for what was typed, never one
+ * for each keystroke on the way ("w", "wh", "who b" to "who blocks").
+ */
+export const LIVE_REST_MS = 500
+
+/** The element holding the focus, unless it is in the box: Ctrl+K inside the open box opens nothing new. */
+function focusOutsideBox(): HTMLElement | null {
+  const at = document.activeElement
+  return at instanceof HTMLElement && !at.closest('[data-jump-box]') ? at : null
+}
 
 /** Pages of Back's list shown before anything is typed. */
 const RECENT_ROWS = 5
@@ -91,12 +100,19 @@ export function JumpBox({
   ...props
 }: JumpBoxProps & { ref?: React.Ref<JumpHandle> }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  // The box closed because it opened something, not dismissed: the focus is not given back.
+  const went = useRef(false)
+  // What held the focus when the box opened, given back when it is dismissed. Radix's dialog gives the
+  // focus to its trigger, and the box has none (Ctrl+K and the home's chips open it), so on its own the
+  // focus fell to the page on every close.
+  const from = useRef<HTMLElement | null>(null)
   // The text the box opens with: empty from Ctrl+K, a question from a home chip.
   const [first, setFirst] = useState('')
   useImperativeHandle(
     ref,
     () => ({
       ask: (text) => {
+        from.current = focusOutsideBox() ?? from.current
         setFirst(text)
         setOpen(true)
       }
@@ -110,6 +126,7 @@ export function JumpBox({
       if (other && !other.closest('[data-jump-box]')) return
       e.preventDefault()
       e.stopPropagation()
+      from.current = focusOutsideBox() ?? from.current
       setFirst('')
       setOpen(true)
     }
@@ -123,11 +140,30 @@ export function JumpBox({
         <Dialog.Content
           data-jump-box=""
           aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            // Dismissed (Escape, a click outside), the focus goes back where it was. Closed by what it
+            // opened (a page, a board, a screen), it is left where any other navigation leaves it (the
+            // page), never on the control it came from, where a key still going would act.
+            e.preventDefault()
+            const back = from.current
+            from.current = null
+            if (!went.current && back?.isConnected) back.focus({ preventScroll: true })
+            went.current = false
+          }}
           className="fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[600px] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-[12px] bg-panel text-fg shadow-[0_0_0_1px_var(--line),0_16px_40px_var(--shadow-c)] outline-none"
         >
           <Dialog.Title className="sr-only">Jump to</Dialog.Title>
           {/* Built while open only, so each opening starts empty. */}
-          {open && <JumpBody {...props} first={first} onClose={() => setOpen(false)} />}
+          {open && (
+            <JumpBody
+              {...props}
+              first={first}
+              onClose={() => {
+                went.current = true
+                setOpen(false)
+              }}
+            />
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -144,8 +180,10 @@ function JumpBody({
   const league = currentLeague()
   const listId = useId()
   const [text, setText] = useState(first)
-  // The option the reader walked to, by its key, so rows arriving above it (the players' index read,
-  // the answer coming or going) never move the highlight onto another; null is the first option.
+  // The option the reader walked to (an arrow key or the pointer), by its key, so rows arriving above
+  // it (the players' index read, the answer coming or going) never move the highlight onto another.
+  // Null is the first option, whatever comes first: until the reader moves, rows arriving may take
+  // the first place, as the players do over a question's answer for a name (B2).
   const [chosen, setChosen] = useState<string | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
   const index = usePlayerIndex(true, data.version)
@@ -207,6 +245,9 @@ function JumpBody({
         ...offered.map((q) => ({ kind: 'question' as const, key: `q:${q.id}`, question: q }))
       ]
   const kept = chosen === null ? -1 : options.findIndex((o) => o.key === chosen)
+  // The option walked to gone (a new text, the rows read again): the highlight is the first option
+  // again, and forgets it, so the option coming back later does not pull the highlight to it.
+  if (chosen !== null && kept < 0) setChosen(null)
   const at = kept >= 0 ? kept : 0
   const activeKey = options[at]?.key ?? null
   const highlighted = options[at]?.kind === 'question' ? options[at].question : null
@@ -223,15 +264,6 @@ function JumpBody({
     )
     return () => clearTimeout(timer)
   }, [highlighted, data.catalogue, data.byId, data.version, scope, league])
-
-  // A first option on show long enough to be read is the reader's too: rows arriving after that (the
-  // players' index, an answer) leave the highlight where it is. Before it, they may still come first,
-  // as a name typed while the index is read does (no reader decides in that time).
-  useEffect(() => {
-    if (chosen !== null || activeKey === null) return
-    const timer = setTimeout(() => setChosen(activeKey), HELD_MS)
-    return () => clearTimeout(timer)
-  }, [chosen, activeKey])
 
   // The option walked to stays in view.
   useEffect(() => {
@@ -310,6 +342,9 @@ function JumpBody({
     reading.length > 0 && typedText.length >= JUMP_MIN
       ? `Reading the ${reading.length > 1 ? 'players, teams and statistics' : reading[0]}…`
       : null
+  // A name typed comes before a question's answer (B4): a real answer goes after the names, and one the
+  // league cannot give is not shown at all, since the reader asked for a name.
+  const missing = typed && answer?.kind === 'missing' && !found.namesFirst ? answer : null
   const dataError = !noStats && data.error ? data.error : null
   const indexError = !noStats && index.error ? `Players could not be read: ${index.error}` : null
   const nothing =
@@ -324,14 +359,27 @@ function JumpBody({
     !indexError
   const nothingWords = nothing ? `Nothing in the ${league.name} by that name.` : null
   const noMatchWords = found.noMatch ? `No question in the list matches “${typedText}”.` : null
-  // What a screen reader hears of the box's state, said once, politely: the options are walked, this
-  // is the state around them.
-  const live =
+  // The answer's statistic and its leader, once read: the highlighted option's name changing from
+  // "Reading." is not read again, so the live region says it (B6).
+  const answerRead =
+    answer?.kind === 'board' && read.result
+      ? answerRows(read.result, answer.board, answer.metric, answer.query)
+      : null
+  const answerWords =
+    answer?.kind === 'board' && answerRead
+      ? `Answer: ${answer.metric.label}. ${
+          answerRead.length ? `${answerRead[0].name} leads with ${answerRead[0].value}.` : NO_ROWS
+        }`
+      : null
+  // What a screen reader hears of the box's state, politely, once the text has rested: the options are
+  // walked, this is the state around them.
+  const liveNow =
     noStats ??
     dataError ??
     (typed
       ? [
-          answer?.kind === 'missing' ? answer.reason : null,
+          missing ? missing.reason : null,
+          answerWords,
           indexError,
           readingWords,
           noMatchWords,
@@ -343,6 +391,13 @@ function JumpBody({
           .filter(Boolean)
           .join(' ')
       : '')
+  const [live, setLive] = useState('')
+  // The timer is the effect's: cleared on each change, when the box closes, and with a league switch,
+  // which builds the shell (and the box) again.
+  useEffect(() => {
+    const timer = setTimeout(() => setLive(liveNow), LIVE_REST_MS)
+    return () => clearTimeout(timer)
+  }, [liveNow, league.id])
 
   const answerPart = (
     <>
@@ -442,7 +497,7 @@ function JumpBody({
             {dataError}
           </Note>
         )}
-        {typed && answer?.kind === 'missing' && <MissingAnswer answer={answer} />}
+        {missing && <MissingAnswer answer={missing} />}
         {noMatchWords && <Note data="data-no-match">{noMatchWords}</Note>}
         <div id={listId} role="listbox" aria-label="Results">
           {!typed ? (

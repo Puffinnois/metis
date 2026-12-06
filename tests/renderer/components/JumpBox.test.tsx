@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
-import { JumpBox, type JumpHandle } from '@/components/stats/JumpBox'
+import { JumpBox, LIVE_REST_MS, type JumpHandle } from '@/components/stats/JumpBox'
 import { usePlayerIndex, useStatsQuery, type StatsData } from '@/lib/stats/useStats'
 import { answerFor } from '@/lib/stats/answer'
 import { defaultScope } from '@/lib/stats/scope'
@@ -306,30 +306,97 @@ describe('the jump box (T1910)', () => {
     expect(actions.onOpenPlayer).not.toHaveBeenCalled()
   })
 
-  it('keeps a first option once it has been on show, and lets rows come first before that', async () => {
+  // B2 of the box's verifier: no hold. The highlight is the first option until the reader moves it,
+  // so rows arriving first (the players once the index is read) take it; walked to, it stays.
+  it('keeps the highlight on the first option until the reader moves it, then on theirs', async () => {
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: null, loading: true, error: null })
+    const { rerender } = await open()
+    fireEvent.change(input()!, { target: { value: 'den' } })
+    const active = (): string | undefined =>
+      document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option
+    expect(active()).toBe('team:1610612743')
+    // Long after: no time makes the first option the reader's.
+    await new Promise((r) => setTimeout(r, 450))
+    const denzel = [{ id: 'dv', name: 'Denzel Valentine', lastSeason: 2022, team: 'CHI' }]
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: denzel, loading: false, error: null })
+    rerender(<JumpBox data={{ ...data }} recent={[]} {...actions} />)
+    expect(active()).toBe('player:dv')
+    fireEvent.keyDown(input()!, { key: 'Enter' })
+    expect(actions.onOpenPlayer).toHaveBeenCalledWith('dv', 2022)
+  })
+
+  it('keeps an option walked to over rows arriving above it', async () => {
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: null, loading: true, error: null })
+    const { rerender } = await open()
+    fireEvent.change(input()!, { target: { value: 'den' } })
+    // Walked to (down and back up lands on it again, by the reader's own keys).
+    fireEvent.keyDown(input()!, { key: 'ArrowDown' })
+    fireEvent.keyDown(input()!, { key: 'ArrowUp' })
+    const denzel = [{ id: 'dv', name: 'Denzel Valentine', lastSeason: 2022, team: 'CHI' }]
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: denzel, loading: false, error: null })
+    rerender(<JumpBox data={{ ...data }} recent={[]} {...actions} />)
+    fireEvent.keyDown(input()!, { key: 'Enter' })
+    expect(actions.onOpenTeam).toHaveBeenCalledWith('1610612743')
+  })
+
+  // B2: an option walked to that goes is forgotten; coming back, it does not pull the highlight.
+  it('forgets an option walked to once it goes, so its return moves nothing', async () => {
+    const both = [
+      { id: 'dv', name: 'Denzel Valentine', lastSeason: 2022, team: 'CHI' },
+      { id: 'dw', name: 'Dennis Smith', lastSeason: 2024, team: 'BKN' }
+    ]
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: both, loading: false, error: null })
+    const { rerender } = await open()
+    fireEvent.change(input()!, { target: { value: 'den' } })
+    const active = (): string | undefined =>
+      document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option
+    fireEvent.keyDown(input()!, { key: 'ArrowDown' })
+    expect(active()).toBe('player:dw')
+    // Read again without Dennis: the highlight is the first option.
+    vi.mocked(usePlayerIndex).mockReturnValue({
+      value: both.slice(0, 1),
+      loading: false,
+      error: null
+    })
+    rerender(<JumpBox data={{ ...data }} recent={[]} {...actions} />)
+    expect(active()).toBe('player:dv')
+    // Back again: the highlight stays on the first option.
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: both, loading: false, error: null })
+    rerender(<JumpBox data={{ ...data, version: 'b2' }} recent={[]} {...actions} />)
+    expect(active()).toBe('player:dv')
+  })
+
+  // B4: a name typed before a question the league cannot answer: no "missing" answer at all.
+  it('shows no missing answer over a name, and says none', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
-      vi.mocked(usePlayerIndex).mockReturnValue({ value: null, loading: true, error: null })
-      const { rerender } = await open()
-      fireEvent.change(input()!, { target: { value: 'den' } })
-      expect(
-        document.querySelector<HTMLElement>('[data-option="team:1610612743"]')!.dataset.active
-      ).toBe('')
-      act(() => vi.advanceTimersByTime(400))
+      const without = catalogue.filter((m) => m.id !== 'dist_miles')
       vi.mocked(usePlayerIndex).mockReturnValue({
-        value: [{ id: 'dv', name: 'Denzel Valentine', lastSeason: 2022, team: 'CHI' }],
+        value: [{ id: 'mb', name: 'Miles Bridges', lastSeason: 2026, team: 'CHA' }],
         loading: false,
         error: null
       })
-      rerender(<JumpBox data={{ ...data }} recent={[]} {...actions} />)
-      fireEvent.keyDown(input()!, { key: 'Enter' })
-      expect(actions.onOpenTeam).toHaveBeenCalledWith('1610612743')
+      await open({ ...data, catalogue: without, byId: new Map(without.map((m) => [m.id, m])) })
+      fireEvent.change(input()!, { target: { value: 'Miles' } })
+      expect(document.querySelector('[data-answer]')).toBeNull()
+      act(() => vi.advanceTimersByTime(600))
+      const live = document.querySelector('[data-jump-live]')!.textContent
+      expect(live).not.toContain('Not recorded')
+      expect(
+        document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option
+      ).toBe('player:mb')
     } finally {
       vi.useRealTimers()
     }
   })
 
   it('names the answer for a screen reader, says its state once, and lists options alone', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const rest = (): void => {
+      act(() => {
+        vi.advanceTimersByTime(LIVE_REST_MS + 50)
+      })
+    }
     await open()
     fireEvent.change(input()!, { target: { value: 'who blocks shots' } })
     const answer = document.querySelector('[data-answer="board"]')!
@@ -339,17 +406,67 @@ describe('the jump box (T1910)', () => {
     )
     const live = (): string | null | undefined =>
       document.querySelector('[role=status][data-jump-live]')?.textContent
-    expect(live()).toMatch(/^\d+ results\.$/)
+    rest()
+    // B6: the statistic and its leader, said once the text rests.
+    expect(live()).toMatch(/^Answer: Blocks\. Wembanyama leads with 3\.8\. \d+ results\.$/)
     fireEvent.change(input()!, { target: { value: 'zq' } })
+    rest()
     expect(live()).toContain('Nothing in the NBA by that name.')
     fireEvent.change(input()!, { target: { value: 'who is the tallest' } })
+    rest()
     expect(live()).toContain('No question in the list matches')
+    vi.useRealTimers()
     // Inside the list, any text stands in an option or is hidden from the reading.
     const listbox = document.querySelector('[role=listbox]')!
     for (const p of listbox.querySelectorAll('p, section')) {
       const inOption = p.closest('[role=option]') !== null
       const hidden = p.closest('[aria-hidden="true"]') !== null
       expect(inOption || hidden, p.outerHTML.slice(0, 80)).toBe(true)
+    }
+  })
+
+  // B6: the live region speaks once the text has rested, one message, never one per keystroke; its
+  // timer goes with the box.
+  it('speaks once the text rests, not on each keystroke, and leaves no timer behind', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: false })
+    // The live region's own timers, by their delay: each set is cleared by the time the box goes.
+    const set = new Set<unknown>()
+    const realSet = globalThis.setTimeout
+    const realClear = globalThis.clearTimeout
+    const spySet = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms?: number
+    ) => {
+      const id = realSet(fn, ms)
+      if (ms === LIVE_REST_MS) set.add(id)
+      return id
+    }) as typeof setTimeout)
+    const spyClear = vi.spyOn(globalThis, 'clearTimeout').mockImplementation(((id: unknown) => {
+      set.delete(id)
+      return realClear(id as Parameters<typeof clearTimeout>[0])
+    }) as typeof clearTimeout)
+    try {
+      const { unmount } = render(<JumpBox data={data} recent={[]} {...actions} />)
+      act(ctrlK)
+      const live = (): string | null | undefined =>
+        document.querySelector('[data-jump-live]')?.textContent
+      const said: string[] = []
+      for (const t of ['?', 'w', 'who', 'who b', 'who blocks']) {
+        fireEvent.change(input()!, { target: { value: t } })
+        act(() => vi.advanceTimersByTime(120))
+        said.push(live() ?? '')
+      }
+      expect(said.every((x) => x === '')).toBe(true)
+      act(() => vi.advanceTimersByTime(LIVE_REST_MS))
+      expect(live()).toMatch(/^Answer: Blocks\./)
+      fireEvent.change(input()!, { target: { value: 'who blocks s' } })
+      expect(set.size).toBe(1)
+      unmount()
+      expect(set.size).toBe(0)
+    } finally {
+      spySet.mockRestore()
+      spyClear.mockRestore()
+      vi.useRealTimers()
     }
   })
 

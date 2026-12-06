@@ -173,19 +173,32 @@ describe('the five shown', () => {
         expect(JSON.stringify(screen), question.id).toBe(JSON.stringify(a.query))
       }
     }
-    // A board past its limit (a view saved with more columns) is trimmed by the screen: the answer's
-    // path and the screen's still send one query.
-    const a = answerFor(q('blocks'), NBA, NBA_BY_ID, season(2026), LEAGUES.nba)
-    if (a.kind !== 'board') throw new Error(a.reason)
-    const extra = NBA.filter((m) => m.entity === 'player' && !a.board.columns.includes(m.id))
-      .slice(0, 45)
-      .map((m) => m.id)
-    const long = { ...a.board, columns: [...a.board.columns, ...extra] }
-    const shown = boardOnScreen(long, NBA_BY_ID)
-    expect(shown.leftOut.length).toBeGreaterThan(0)
-    expect(JSON.stringify(leaderboardQuery(shown.board, season(2026), NBA_BY_ID))).toBe(
-      JSON.stringify(leaderboardQuery(long, season(2026), NBA_BY_ID))
-    )
+    // B7 of the box's verifier: a board past its limit is trimmed by the screen, and the answer's own
+    // path (answerFor, the query the box reads) must still send the screen's query. Each question's
+    // sub-group is given 45 more statistics in turn, so a board opened on that sub-group runs past the
+    // limit; those opened on the curated Key stats do not, and at least one must.
+    setLeague('nba')
+    let trimmed = 0
+    for (const question of QUESTIONS) {
+      const metric = NBA_BY_ID.get(question.metrics[0])
+      if (!metric?.categories?.length) continue
+      const more = NBA.filter(
+        (m) => m.entity === metric.entity && m.tier !== 'stored' && m.id !== metric.id
+      )
+        .slice(0, 45)
+        .map((m) => ({ ...m, id: `${m.id}_x`, categories: metric.categories }) as MetricInfo)
+      const big = [...NBA, ...more]
+      const bigById = new Map(big.map((m) => [m.id, m]))
+      const a = answerFor(question, big, bigById, season(2026), LEAGUES.nba)
+      if (a.kind !== 'board') continue
+      const shown = boardOnScreen(a.board, bigById)
+      if (shown.leftOut.length > 0) trimmed++
+      expect(
+        JSON.stringify(leaderboardQuery(shown.board, season(2026), bigById)),
+        question.id
+      ).toBe(JSON.stringify(a.query))
+    }
+    expect(trimmed).toBeGreaterThan(0)
   })
 
   it('say how they are counted, and in which season and season type', () => {

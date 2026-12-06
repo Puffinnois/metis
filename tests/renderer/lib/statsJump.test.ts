@@ -171,6 +171,57 @@ describe('a question answered from the written list', () => {
     expect(at('who is the best rebounder').question?.id).toBe('rebounds')
   })
 
+  // B1 of the box's verifier: "miles" is a phrase of the running question, so these read as Distance
+  // and Enter opened its board. A name never loses Enter to a question, whatever is around it.
+  it('puts a name before a question that leaves its other words over, with leading words or a “?”', () => {
+    const named = playerIndex([
+      { id: 'm', name: 'Miles Bridges', lastSeason: 2026, team: 'CHA' },
+      { id: 'mc', name: 'Miles McBride', lastSeason: 2026, team: 'NYK' }
+    ])
+    const at = (text: string): ReturnType<typeof jumpFind> =>
+      jumpFind(text, {
+        index: named,
+        teams: [],
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      })
+    for (const [text, id] of [
+      ['who is Miles Bridges', 'm'],
+      ['find Miles McBride', 'mc'],
+      ['show me Miles Bridges', 'm'],
+      ['Miles Bridges?', 'm']
+    ]) {
+      const found = at(text)
+      expect([text, found.players.rows[0]?.id]).toEqual([text, id])
+      expect([text, found.question === null || found.namesFirst]).toEqual([text, true])
+      expect([text, jumpRows(found)[0]?.id]).toEqual([text, id])
+    }
+    // Questions that know every word they hold stay questions, first.
+    for (const [text, id] of [
+      ['who is the best scorer', 'scorer'],
+      ['who blocks shots', 'blocks']
+    ]) {
+      const found = at(text)
+      expect([text, found.question?.id, found.namesFirst]).toEqual([text, id, false])
+    }
+  })
+
+  // B3: words before a question, and the "s" of "who's", stopped it matching.
+  it('hears a question after leading words, and “who’s” as “who is”', () => {
+    expect(
+      jumpFind('show me who blocks the most', {
+        index: null,
+        teams: [],
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      }).question?.id
+    ).toBe('blocks')
+    expect(matchQuestion('who’s scoring the most')?.id).toBe('scorer')
+    expect(matchQuestion("who's scoring the most")?.id).toBe('scorer')
+  })
+
   it('answers no name and no question it does not hold', () => {
     expect(matchQuestion('jokic')).toBeNull()
     expect(matchQuestion('lu')).toBeNull()
