@@ -4,6 +4,7 @@
 //   stage19-matrix-<league>-steps.json   one drive a league (nba, wnba, ncaam, ncaaw), on a loaded profile
 //                                         with every league's refresh paused, so each view reads fixed data
 //   stage19-matrix-dry-steps.json        the NBA's first theme only: proves the helpers before the long run
+//   stage19-t1910-<league>-steps.json    T1910's jump box and doorway by keyboard and by pointer
 //
 // What is driven, a league at a time (motion Reduced throughout, set once; Full and Off were T1908's):
 //   themes      every screen in Light, Grey and Dark, at Vivid with shine, league styles and pictures on
@@ -58,7 +59,7 @@ window.nav = async (name) => { const b = [...document.querySelectorAll('nav butt
 window.trigger = () => document.querySelector('button[aria-label^="League: "]');
 window.league = () => trigger()?.getAttribute('aria-label')?.replace('League: ', '') ?? null;
 window.items = () => [...document.querySelectorAll('[role=menuitemradio]')];
-window.pick = async (name) => { if (league() === name) return name; const t = trigger(); if (!t) throw new Error('NO LEAGUE MENU'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await until(() => items().length > 0, 5000); const item = items().find((x) => x.textContent.startsWith(name)); if (!item) throw new Error('NO LEAGUE ' + name); item.click(); await until(() => league() === name, 15000); await settle(); return league() };
+window.pick = async (name) => { if (league() === name) return name; await closeDialogs(); const t = trigger(); if (!t) throw new Error('NO LEAGUE MENU'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await until(() => items().length > 0, 5000); const item = items().find((x) => x.textContent.startsWith(name) || [...x.querySelectorAll('*')].some((e) => e.children.length === 0 && e.textContent.trim() === name)); if (!item) throw new Error('NO LEAGUE ' + name + ' (have ' + items().map((x) => x.textContent.trim().slice(0, 20)).join(', ') + ')'); item.click(); await until(() => league() === name, 15000); await settle(); return league() };
 window.tabs = () => [...document.querySelectorAll('main [role=tab]')];
 window.tab = async (name) => { const t = tabs().find((x) => x.textContent.trim() === name); if (!t) throw new Error('NO TAB ' + name + ' (have ' + tabs().map((x) => x.textContent.trim()).join(', ') + ')'); t.click(); await settle() };
 window.firstTab = async () => { const t = tabs()[0]; if (t) { t.click(); await settle() } };
@@ -83,6 +84,16 @@ window.where = (el) => { const parts = []; for (let e = el; e && e !== document.
 window.sweep = () => { const texts = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.textContent.trim().length > 0 && n.parentElement) texts.push(n.parentElement) } const seen = new Set(); let read = 0, pictured = 0; const fails = []; for (const el of texts) { if (seen.has(el)) continue; seen.add(el); const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue; const s = getComputedStyle(el); if (s.visibility !== 'visible' || +s.opacity === 0) continue; if (el.closest('[aria-hidden="true"],.sr-only,.invisible,[disabled],[aria-disabled="true"]')) continue; let hidden = false, image = false; const grounds = []; let alpha = 1; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (+cs.opacity < 1) alpha *= +cs.opacity; if (cs.visibility === 'hidden' || +cs.opacity === 0) hidden = true } if (hidden) continue; const cx = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1); const stack = document.elementsFromPoint(cx, cy); const at = stack.indexOf(el); const under = at >= 0 ? stack.slice(at) : [el, ...stack.filter((x) => x.contains(el))]; for (const e of under.reverse()) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') image = true; if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') grounds.push(cs.backgroundColor) } if (image) { pictured++; continue } read++; const bg = paint(grounds); const fg = paint([...grounds, s.color]); const size = parseFloat(s.fontSize), bold = +s.fontWeight >= 700; const large = size >= 24 || (bold && size >= 18.66); const min = large ? 3 : 4.5; const k = ratio(fg, bg) * 1; if (k < min - 0.005) fails.push({ text: el.textContent.trim().slice(0, 40), ratio: +k.toFixed(2), min, fg: hex(fg), bg: hex(bg), opacity: alpha < 1 ? +alpha.toFixed(2) : undefined, at: where(el) }) } return { read, pictured, fails: fails.slice(0, 12), failed: fails.length } };
 window.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));
 window.view = async (name, reach) => { await closeDialogs(); const t0 = performance.now(); try { await reach() } catch (e) { return { name, error: String(e.message ?? e) } } const sw = sweep(); return { name, league: league(), ms: Math.round(performance.now() - t0), h1: document.querySelector('main h1')?.textContent.trim().slice(0, 50) ?? null, ...sw } };
+// T1910's surfaces: the jump box and the doorway card.
+window.card = () => document.querySelector('[data-door-content]');
+window.box = () => document.querySelector('[data-jump-box]');
+window.doorOn = (sel) => { const b = document.querySelector(sel); if (!b) throw new Error('NO DOOR ' + sel); b.scrollIntoView({ block: 'center' }); b.focus(); return { focused: document.activeElement === b, metric: b.dataset.metricDoor, text: b.textContent.trim().slice(0, 30) } };
+window.state = () => { const sel = document.querySelector('main [role=tab][aria-selected="true"]'); const sorted = document.querySelector('th[aria-sort="descending"], th[aria-sort="ascending"]'); const a = document.querySelector('[data-arrived]'); const c = card(); return { h1: document.querySelector('main h1')?.textContent.trim().slice(0, 60) ?? null, tab: sel?.textContent.trim() ?? null, sorted: sorted ? sorted.textContent.trim().slice(0, 24) + ' ' + sorted.getAttribute('aria-sort') : null, arrived: a?.dataset.glossaryEntry ?? null, card: c ? { label: c.getAttribute('aria-label'), doors: [...c.querySelectorAll('[data-door]')].map((d) => d.dataset.door).join('') } : null, box: !!box(), focus: document.activeElement === document.body ? 'body' : (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent.trim().slice(0, 30) || document.activeElement?.tagName) } };
+window.expect = (ok, what) => { if (!ok) throw new Error('EXPECTED ' + what + ' GOT ' + JSON.stringify(state())); return true };
+window.typeBox = async (text) => { if (!box()) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await until(() => box()?.querySelector('input'), 5000) } const i = box().querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, text); i.dispatchEvent(new Event('input', { bubbles: true })); await until(() => box().querySelector('[data-answer]') || box().querySelectorAll('[role=option]').length > 0, 10000); await sleep(1200) };
+window.answer = () => { const a = box()?.querySelector('[data-answer]'); return a ? { kind: a.dataset.answer, rows: a.querySelectorAll('li, [role=row]').length, text: a.innerText.split('\\n').join(' | ').slice(0, 140) } : null };
+window.openPlayer = async (name) => { await closeDialogs(); await typeBox(name); await until(() => firstOption()?.includes(name), 10000); box().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); await until(() => document.querySelector('main h1')?.textContent.trim() === name, 15000); await settle(); if (document.querySelector('main h1')?.textContent.trim() !== name) throw new Error('NO PLAYER PAGE ' + name) };
+window.firstOption = () => box()?.querySelector('[role=option]')?.innerText.split('\\n').join(' | ').slice(0, 80) ?? null;
 'helpers ready'`
 
 const ev = (js) => ({ eval: js })
@@ -96,6 +107,31 @@ const screenSteps = (tag, screens) =>
   ])
 
 const coloured = SCREENS.filter(([, c]) => c)
+
+/** A player past the first 1,000 a board reads, in each league (T1910's own check). */
+const FAR = {
+  nba: 'Muggsy Bogues',
+  wnba: 'Sheryl Swoopes',
+  ncaam: 'Zach Edey',
+  ncaaw: 'Aliyah Boston'
+}
+/** A player of the season on show, whose page has a hero and an "At a glance" strip. */
+const NOW = {
+  nba: 'Victor Wembanyama',
+  wnba: "A'ja Wilson",
+  ncaam: 'Ivan Juric',
+  ncaaw: 'Hannah Hidalgo'
+}
+const TEAM = {
+  nba: 'San Antonio Spurs',
+  wnba: 'Minnesota Lynx',
+  ncaam: 'Purdue',
+  ncaaw: 'South Carolina'
+}
+/** A question each league cannot answer: the NBA holds every question's statistic, so it has none. */
+const NONE = { nba: null, wnba: 'isolation', ncaam: 'isolation', ncaaw: 'isolation' }
+/** The theme each league's T1910 drive runs in: every theme met once at least. */
+const T1910_THEME = { nba: 'Dark', wnba: 'Light', ncaam: 'Grey', ncaaw: 'Dark' }
 
 function leagueSteps(l, n, { dry = false } = {}) {
   const steps = [
@@ -138,6 +174,44 @@ function leagueSteps(l, n, { dry = false } = {}) {
       set({ theme: 'Dark', intensity: 'Immersive', shine: false, styles: false, pictures: false })
     )
     steps.push(...screenSteps(`${l}-dark-immersive-alloff`, coloured))
+    // T1910's surfaces in each theme at Vivid: the box with an answer and with a player, and the doorway
+    // card on each kind of name (the home's board title, a hero's figure, the strip, a column head, the
+    // rail's abbreviation).
+    for (const theme of THEMES) {
+      const tag = `${l}-${theme.toLowerCase()}-t1910`
+      steps.push(set({ theme, intensity: 'Vivid', shine: true, styles: true, pictures: true }))
+      const surface = (name, js) => [
+        run(
+          `await closeDialogs(); try { ${js} } catch (e) { return { name: ${JSON.stringify(`${tag}/${name}`)}, error: String(e.message ?? e) } } await sleep(500); return { name: ${JSON.stringify(`${tag}/${name}`)}, state: state(), ...sweep() }`
+        ),
+        { shot: `${tag}-${name}` }
+      ]
+      steps.push(
+        ...surface('box-answer', `await nav('Leaderboards'); await typeBox('who blocks shots')`),
+        ...surface('box-player', `await typeBox(${JSON.stringify(FAR[l])})`),
+        ...surface(
+          'card-home-title',
+          `await nav('Leaderboards'); document.querySelector('main h2 [data-metric-door]').click(); await until(card, 4000)`
+        ),
+        ...surface(
+          'card-hero',
+          `await openPlayer(${JSON.stringify(NOW[l])}); document.querySelector('header [data-hero-aside] [data-metric-door]').click(); await until(card, 4000)`
+        ),
+        ...surface(
+          'card-strip',
+          `document.querySelector('section[aria-label="At a glance"] [data-metric-door]').click(); await until(card, 4000)`
+        ),
+        ...surface(
+          'card-rail',
+          `document.querySelector('button[aria-label="PTS, Points"]').click(); await until(card, 4000)`
+        ),
+        ...surface(
+          'card-head',
+          `await nav('Leaderboards'); await fullBoard(0); document.querySelector('th [data-metric-door]').click(); await until(card, 4000)`
+        ),
+        run(`await closeDialogs(); return 'closed'`)
+      )
+    }
     // The Settings dialog itself in each theme, once a league.
     for (const theme of THEMES) {
       steps.push(set({ theme, intensity: 'Vivid', shine: true, styles: true, pictures: true }))
@@ -156,6 +230,166 @@ function leagueSteps(l, n, { dry = false } = {}) {
   )
   return steps
 }
+
+// T1910's surfaces by keyboard and by pointer (`stage19-t1910-<league>-steps.json`), each league in one
+// theme: the jump box finding a player past the first 1,000, a team, a statistic and a screen and answering
+// a question (and, outside the NBA, saying it cannot), opened by Ctrl+K and walked by keys; the doorway
+// card on each kind of name, L, C, T and G each once by keyboard and again by pointer; the Glossary's
+// arrival with its mark. Every step checks where it landed, and a wrong landing throws ("EXPECTED").
+const KEY = {
+  Enter: { key: ['Enter', 'Enter', 13, 0, '\r'] },
+  Escape: { key: ['Escape', 'Escape', 27] },
+  L: { key: ['KeyL', 'l', 76, 0, 'l'] },
+  C: { key: ['KeyC', 'c', 67, 0, 'c'] },
+  T: { key: ['KeyT', 't', 84, 0, 't'] },
+  G: { key: ['KeyG', 'g', 71, 0, 'g'] }
+}
+const LANDED = {
+  L: `expect(/leaderboard/i.test(state().h1 ?? '') && state().sorted, 'a board sorted')`,
+  C: `expect(state().tab === 'Chart', 'the chart')`,
+  T: `expect(state().tab === 'Trends', 'the trend')`,
+  G: `expect(state().arrived, 'the Glossary entry marked')`
+}
+const DOORS = {
+  title: 'main h2 [data-metric-door]',
+  hero: 'header [data-hero-aside] [data-metric-door]',
+  strip: 'section[aria-label="At a glance"] [data-metric-door]',
+  head: 'th [data-metric-door]',
+  rail: 'button[aria-label="PTS, Points"]'
+}
+/** Where each kind of name is reached from. */
+const reach = (l) => ({
+  title: `await nav('Leaderboards')`,
+  hero: `await openPlayer(${JSON.stringify(NOW[l])})`,
+  strip: `await openPlayer(${JSON.stringify(NOW[l])})`,
+  head: `await nav('Leaderboards'); await fullBoard(0)`,
+  rail: `await openPlayer(${JSON.stringify(NOW[l])})`
+})
+function t1910Steps(l, n) {
+  const tag = `${l}-t1910`
+  const check = (name, js) =>
+    run(`await settle(); ${js}; return { step: ${JSON.stringify(name)}, ...state() }`)
+  const steps = [
+    { size: [1440, 900] },
+    { wait: 9000 },
+    ev(HELPERS),
+    run(
+      `const p = await pick(${JSON.stringify(n)}); return { league: p, appearance: await appearance({ motion: 'Reduced', intensity: 'Vivid', shine: true, styles: true, pictures: true, theme: ${JSON.stringify(T1910_THEME[l])} }) }`
+    ),
+    run(`await nav('Leaderboards'); return state()`)
+  ]
+  // The box, by keyboard alone: Ctrl+K, the words, Enter.
+  const jump = (name, words, want, landed) => [
+    { jump: words },
+    run(
+      `await until(() => firstOption() && firstOption().includes(${JSON.stringify(want)}), 10000); return { step: ${JSON.stringify(`${name} found`)}, first: firstOption(), answer: answer() }`
+    ),
+    { shot: `${tag}-box-${name}` },
+    KEY.Enter,
+    check(`${name} opened`, landed)
+  ]
+  steps.push(
+    ...jump(
+      'player',
+      FAR[l],
+      FAR[l],
+      `expect(state().h1 === ${JSON.stringify(FAR[l])}, 'the player page')`
+    ),
+    ...jump(
+      'team',
+      TEAM[l],
+      TEAM[l],
+      `expect((state().h1 ?? '').includes(${JSON.stringify(TEAM[l])}), 'the team page')`
+    ),
+    ...jump('statistic', 'eFG%', 'Effective', LANDED.L),
+    ...jump(
+      'screen',
+      'Standings',
+      'Standing',
+      `expect(state().h1 && /standings/i.test(state().h1), 'Standings')`
+    ),
+    { jump: 'who blocks shots' },
+    run(
+      `await until(() => answer() && answer().rows > 0, 10000); const a = answer(); expect(a && a.kind === 'board', 'an answer'); return { step: 'question answered', answer: a, ...sweep() }`
+    ),
+    { shot: `${tag}-box-question` },
+    KEY.Enter,
+    check('question opened', LANDED.L)
+  )
+  if (NONE[l])
+    steps.push(
+      { jump: NONE[l] },
+      run(
+        `await until(() => answer(), 10000); const a = answer(); expect(a && a.kind === 'missing', 'a question the league cannot answer'); return { step: 'question missing', answer: a }`
+      ),
+      { shot: `${tag}-box-missing` },
+      KEY.Escape,
+      check('box closed', `expect(!box(), 'the box closed')`)
+    )
+  // The doorway by keyboard: the name takes the focus as a Tab would bring it, Enter opens its card, the
+  // door's letter goes through it.
+  const byKey = { title: 'L', hero: 'C', strip: 'T', head: 'G' }
+  for (const [where, door] of Object.entries(byKey))
+    steps.push(
+      run(
+        `await closeDialogs(); ${reach(l)[where]}; return { step: 'focus ${where}', ...doorOn(${JSON.stringify(DOORS[where])}) }`
+      ),
+      KEY.Enter,
+      run(
+        `await until(card, 4000); expect(card(), 'the card open'); return { step: '${where} card by Enter', ...state() }`
+      ),
+      { shot: `${tag}-key-${where}` },
+      KEY[door],
+      check(`${where} ${door} by key`, LANDED[door])
+    )
+  // The Glossary's arrival, as G left it.
+  steps.push({ shot: `${tag}-glossary-arrival` })
+  // The doorway by pointer: a real click on the name, then on the door.
+  const byPointer = { title: 'C', hero: 'T', strip: 'G', head: 'L', rail: 'L' }
+  for (const [where, door] of Object.entries(byPointer))
+    steps.push(
+      run(
+        `await closeDialogs(); ${reach(l)[where]}; document.querySelector(${JSON.stringify(DOORS[where])}).scrollIntoView({ block: 'center' }); await sleep(300); return 'at ${where}'`
+      ),
+      { press: DOORS[where] },
+      run(
+        `await until(card, 4000); expect(card(), 'the card open'); return { step: '${where} card by pointer', ...state() }`
+      ),
+      { shot: `${tag}-pointer-${where}` },
+      { press: `[data-door="${door}"]` },
+      check(`${where} ${door} by pointer`, LANDED[door])
+    )
+  // The box by pointer: a home chip opens it with its question, a click on the answer opens the board; a
+  // player found by keys, then clicked.
+  steps.push(
+    run(
+      `await closeDialogs(); await nav('Leaderboards'); return [...document.querySelectorAll('[aria-label="Ask"] button')].map((b) => b.textContent.trim())`
+    ),
+    { press: '[aria-label="Ask"] button' },
+    run(
+      `await until(() => answer() && answer().rows > 0, 10000); return { step: 'chip opened the box', answer: answer() }`
+    ),
+    { press: '[data-jump-box] [data-answer="board"]' },
+    check('answer by pointer', LANDED.L),
+    { jump: FAR[l] },
+    run(
+      `await until(() => firstOption() && firstOption().includes(${JSON.stringify(FAR[l])}), 10000); return firstOption()`
+    ),
+    { press: '[data-jump-box] [role=option]' },
+    check(
+      'player by pointer',
+      `expect(state().h1 === ${JSON.stringify(FAR[l])}, 'the player page')`
+    ),
+    run(`return { errors: await errors() }`)
+  )
+  return steps
+}
+
+for (const [l, n] of LEAGUES)
+  writeFileSync(
+    join(out, `stage19-t1910-${l}-steps.json`),
+    JSON.stringify(t1910Steps(l, n), null, 1) + '\n'
+  )
 
 for (const [l, n] of LEAGUES)
   writeFileSync(
