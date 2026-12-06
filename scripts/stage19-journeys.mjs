@@ -16,6 +16,9 @@
 //   {pointer: [steps]} / {keyboard: [steps]}  steps for one mode only.
 //   {until: "js", ms}         waits for the page (no step): the expression true.
 //   {press: target, dry: true}  counted as above but not made.
+//   {press: target, walkOnly: true}  keyboard: the walk alone, no Enter (to reach a roving Tab stop
+//                             and move along it with arrows); pointer as a press.
+//   {choose: [select, option]}  a native select: two presses by pointer; the walk and arrows by keyboard.
 //   {probe: "js"}             prints the expression's value (no step), for writing a journey.
 //   {done: "js"}              the journey's end: the expression (awaited) must be true, else it failed.
 // A target is a CSS selector, or text: a control whose text or label is that text.
@@ -222,6 +225,35 @@ async function walkJourney(app, id, j, mode) {
         await sleep(700)
         continue
       }
+      if (s.choose) {
+        // A native select: by pointer it opens and its option is picked (two presses); by keyboard the
+        // walk reaches it and arrows move its value, each counted.
+        const [sel, label] = s.choose
+        const want = JSON.stringify(label)
+        const at = JSON.parse(
+          await evaluate(
+            `JSON.stringify((() => { const e = __find(${JSON.stringify(sel)}); if (!e) return null; return { now: e.selectedIndex, to: [...e.options].findIndex((o) => o.textContent.trim() === ${want}) } })())`
+          )
+        )
+        if (!at || at.to < 0) throw new Error(`choose: not found ${sel} ${label}`)
+        if (mode === 'pointer') {
+          await evaluate(
+            `(() => { const e = __find(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(e, e.options[${at.to}].value); e.dispatchEvent(new Event('change', { bubbles: true })) })()`
+          )
+          count(`open ${sel}`)
+          count(`pick ${label}`)
+        } else {
+          await run([{ press: sel, walkOnly: true }])
+          const dir = at.to > at.now ? 'ArrowDown' : 'ArrowUp'
+          for (let i = 0; i < Math.abs(at.to - at.now); i++) {
+            await key(dir)
+            count(dir)
+            await sleep(150)
+          }
+        }
+        await settle()
+        continue
+      }
       if (s.press) {
         if (mode === 'pointer') {
           const at = await evaluate(`JSON.stringify(__centre(${JSON.stringify(s.press)}))`)
@@ -284,6 +316,7 @@ async function walkJourney(app, id, j, mode) {
           count(back ? 'Shift+Tab' : 'Tab')
           await evaluate(PAGE)
         }
+        if (s.walkOnly) continue
         const kind = plan.kind
         const activate = /checkbox|switch|radio/.test(kind) ? 'Space' : 'Enter'
         // A dry press is counted and not made (J6 stops at Download; the load is measured apart).
