@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPortal } from 'react-dom'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { onPress } from '@/lib/press'
 import { SLOW_MS, useSlowMark } from '@/lib/stats/useStats'
@@ -81,6 +82,38 @@ describe('acting on the press (D58, T1909)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Luka Dončić' }), { detail: 0 })
     expect(open).toHaveBeenCalledTimes(2)
     expect(select).not.toHaveBeenCalled()
+  })
+})
+
+describe('a press portalled out of the control (T1910)', () => {
+  it('is not the control’s: a door in a head’s card does not sort the board', () => {
+    const sort = vi.fn()
+    const door = vi.fn()
+    render(
+      <table>
+        <thead>
+          <tr>
+            <th data-testid="head" {...onPress(sort)}>
+              PTS
+              {createPortal(
+                <button type="button" onClick={door}>
+                  In the Glossary
+                </button>,
+                document.body
+              )}
+            </th>
+          </tr>
+        </thead>
+      </table>
+    )
+    const glossary = screen.getByRole('button', { name: 'In the Glossary' })
+    handClick(glossary)
+    fireEvent.click(glossary, { detail: 0 })
+    expect(door).toHaveBeenCalledTimes(2)
+    expect(sort).not.toHaveBeenCalled()
+    // The head's own press still sorts.
+    down(screen.getByTestId('head'))
+    expect(sort).toHaveBeenCalledTimes(1)
   })
 })
 

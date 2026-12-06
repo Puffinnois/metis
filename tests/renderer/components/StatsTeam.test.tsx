@@ -442,6 +442,31 @@ describe('the team dashboard', () => {
   })
 })
 
+/** A statistic's L door on the page (not the rail's), pressed by key: the board it opens. */
+async function boardFromADoor(
+  which = 'main [data-metric-door]:not([data-rail-metric])'
+): Promise<HTMLSelectElement> {
+  const door = await waitFor(() => {
+    const d = document.querySelector<HTMLElement>(which)
+    expect(d).not.toBeNull()
+    return d!
+  })
+  fireEvent.click(door)
+  fireEvent.keyDown(document.activeElement!, { key: 'l' })
+  return (await screen.findByRole('combobox', { name: 'Totals or rates' })) as HTMLSelectElement
+}
+
+// V3 of the review: a team's page sets the mode on show for a statistic's L door with its wrapper.
+describe('the board a statistic opens from a team’s page (T1910)', () => {
+  // A team's page opens in Totals, and its first figure (the win percentage) reads the same in
+  // every mode: per 100 possessions, on a figure that has it, is the mode the shell never picks.
+  it('opens it per 100 possessions from the page per 100', async () => {
+    await openTeams()
+    fireEvent.click(screen.getByRole('radio', { name: 'Per 100' }))
+    expect((await boardFromADoor('main [data-metric-door="team_point_diff"]')).value).toBe('per100')
+  })
+})
+
 describe('the standings', () => {
   const openStandings = async (): Promise<void> => {
     render(

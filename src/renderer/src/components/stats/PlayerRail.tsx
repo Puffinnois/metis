@@ -2,6 +2,8 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { StatsSelect } from '@/components/stats/controls'
 import { FavouriteStar } from '@/components/stats/FavouriteStar'
+import { MetricDoor } from '@/components/stats/Doorway'
+import { MetricHover } from '@/components/stats/MetricCard'
 import { PickButton } from '@/components/stats/Tray'
 import { FilterChips, FiltersControl } from '@/components/stats/FiltersControl'
 import type { FilterItem } from '@/lib/stats/filters'
@@ -189,6 +191,9 @@ export function PlayerRail({
     }
   }
   const onKey = (e: React.KeyboardEvent): void => {
+    // A key from a doorway card is not the rail's: React bubbles a portal's events up the components,
+    // and the card lets keys with Ctrl, Alt or Cmd through, so Ctrl+↓ there must not change the player.
+    if (!e.currentTarget.contains(e.target as Node)) return
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'SELECT') return
     // In the search box the arrows and Enter still serve the list; J and K are letters there.
@@ -317,7 +322,23 @@ export function PlayerRail({
         <span className="min-w-0 truncate whitespace-nowrap">
           {railCount(shownRows.length, found.rows.length + otherRows.length, code, range)}
         </span>
-        <span className="shrink-0">{byId.get(metric)?.short ?? ''}</span>
+        {/* The sorted statistic's abbreviation shows its card on hover and is its doorway, as every
+            statistic's name is (T1910): a button named by the statistic, not a bare "PTS". */}
+        {byId.get(metric) ? (
+          <MetricHover info={byId.get(metric)!}>
+            <MetricDoor
+              info={byId.get(metric)!}
+              subject={null}
+              data-rail-metric={metric}
+              aria-label={`${byId.get(metric)!.short}, ${byId.get(metric)!.label}`}
+              className="shrink-0"
+            >
+              {byId.get(metric)!.short}
+            </MetricDoor>
+          </MetricHover>
+        ) : (
+          <span className="shrink-0" />
+        )}
       </div>
       <div ref={scroller} className="min-h-0 flex-1 overflow-auto [scrollbar-width:thin]">
         {error && <div className="px-3.5 py-6 text-[12.5px] text-bad">{error}</div>}

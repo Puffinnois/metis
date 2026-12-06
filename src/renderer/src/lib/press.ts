@@ -71,8 +71,13 @@ const INNER = 'button, a, input, select, textarea, [role=button], [role=menuitem
 const disabled = (el: Element): boolean =>
   (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true'
 
-/** Whether the event started on a control inside `el` (a row's star or its name): that control's. */
+/**
+ * Whether the event is not `el`'s own press: it started on a control inside (a row's star or its
+ * name), or on something portalled out of it (a head's doorway card), whose events React still
+ * bubbles up the components though the card is elsewhere on the page.
+ */
 const onInner = (e: { target: EventTarget; currentTarget: Element }): boolean => {
+  if (!e.currentTarget.contains(e.target as Node)) return true
   const inner = (e.target as Element).closest?.(INNER)
   return !!inner && inner !== e.currentTarget && e.currentTarget.contains(inner)
 }

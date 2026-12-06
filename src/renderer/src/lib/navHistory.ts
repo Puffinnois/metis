@@ -6,6 +6,8 @@ import type { StatsScreen } from '@/lib/stats/screens'
 import type { TeamTab } from '@/lib/stats/team'
 import type { LeagueId } from '@shared/leagues'
 import type { LeaderboardBoard } from '@shared/stats/types'
+import { navPushed } from '@/lib/navCause'
+import { placeWords } from '@/lib/pageLabel'
 
 /**
  * A page of the history (D59, T1914): a league, a screen and, on a dashboard or a game, its subject;
@@ -208,6 +210,7 @@ export function useHistory(): History {
     (location: NavLocation, replace = false) => {
       const h = live.current
       const fresh = isNewPage(h, location)
+      if (fresh) navPushed(location.screen, placeWords(location), replace)
       put(replace && fresh ? replaced(h, location) : shown(h, location, pending.current))
       // Said for the next new page only; a report of the page on screen leaves it said.
       if (fresh) pending.current = 'page'

@@ -1,3 +1,4 @@
+import { nameMatches, spacedKey } from '@/lib/stats/playerSearch'
 import { coverageReason } from '@shared/stats/coverage'
 import { currentLeague, seasonLabel } from '@/lib/stats/league'
 import type {
@@ -351,7 +352,10 @@ export function railRows(
   return ranked.rows.flatMap((r) => {
     const ok = rowQualifies(r, tab, metric, own)
     const rank = ok ? ++place : null
-    if (needle ? !searchKey(r.name).includes(needle) : !ok && r.id !== selected) return []
+    if (
+      needle ? !nameMatches(searchKey(r.name), spacedKey(r.name), needle) : !ok && r.id !== selected
+    )
+      return []
     const v = r.values[metric]
     return [
       {
