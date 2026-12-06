@@ -44,12 +44,33 @@ export function screenAsked(to: string): void {
   console.warn(`[nav] asked ${from} → ${to} (${cause}) | ${asked.stack}`)
 }
 
+/**
+ * What a shell reports to the history, with what decides a replace: the shell's own id (a new one is
+ * a remount), whether a fallback made it a replace, and whether the league's restore was pending.
+ */
+export function navReport(
+  instance: string,
+  screen: string,
+  replace: boolean,
+  fellBack: number,
+  restoring: boolean,
+  chosen: number | null
+): void {
+  if (on)
+    console.warn(
+      `[nav] report ${instance} ${screen} replace=${replace} fellBack=${fellBack} restoring=${restoring} chosen=${chosen ?? '-'}`
+    )
+}
+
 /** A page went on the history: a new one after the one on screen, or one put in its place. */
 export function navPushed(screen: string, words: string, replace: boolean): void {
   current = screen
   if (!on) return
   const recent = asked && performance.now() - asked.at < LABEL_MS ? asked : null
-  const cause = recent?.to === screen ? recent.cause : label ? label.cause : 'unlabelled'
+  // A label is only the cause of what follows it closely: an older one would put the last box or
+  // door on a push that came from elsewhere, the very push this log is for.
+  const fresh = label && performance.now() - label.at < LABEL_MS ? label : null
+  const cause = recent?.to === screen ? recent.cause : fresh ? fresh.cause : 'unlabelled'
   const how = replace ? 'replaced by' : 'push'
   if (screen === 'home' && !replace) {
     console.warn(`[nav] HOME PUSHED ${words} (${cause}) | asked at ${recent?.stack ?? 'none'}`)

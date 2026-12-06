@@ -190,6 +190,10 @@ export function LeaderTable({
         ? board.sort.by
         : (board.columns[0] ?? null)
   const walkHeads = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    // Only the head's own keys, as press.ts reads a press: React bubbles a portal's events up the
+    // components, and a doorway card lets keys with Ctrl, Alt or Cmd through. (The head's own card
+    // hangs beside its trigger, not inside it, so today none reaches here; the rail's does.)
+    if (!e.currentTarget.contains(e.target as Node)) return
     const all = [
       ...(e.currentTarget.closest('tr')?.querySelectorAll<HTMLButtonElement>('[data-head-door]') ??
         [])

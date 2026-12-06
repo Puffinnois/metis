@@ -126,6 +126,32 @@ describe('the rail’s sorted statistic (T1910)', () => {
     expect((document.activeElement as HTMLElement).dataset.door).toBe('L')
   })
 
+  // E1 of the fourth review: the card lets a key with Ctrl, Alt or Cmd held go on, and React bubbles
+  // it up to the rail; the rail takes only the keys pressed in it on the page, so the player stays.
+  it('keeps the player under its card on a modified key pressed there', () => {
+    const onSelect = vi.fn()
+    render(<Rail metric="pts" onSelect={onSelect} />)
+    const button = document.querySelector<HTMLElement>('[data-rail-metric]')!
+    act(() => button.focus())
+    fireEvent.click(button)
+    for (const [key, mod] of [
+      ['ArrowDown', 'ctrlKey'],
+      ['ArrowDown', 'altKey'],
+      ['ArrowUp', 'metaKey'],
+      ['j', 'ctrlKey'],
+      ['k', 'altKey']
+    ])
+      fireEvent.keyDown(document.activeElement!, { key, [mod]: true })
+    const card = document.querySelector<HTMLElement>('[data-door-content]')!
+    act(() => card.focus())
+    fireEvent.keyDown(card, { key: 'ArrowDown', ctrlKey: true })
+    expect(onSelect).not.toHaveBeenCalled()
+    // The rail's own keys still work where they are pressed.
+    const aside = screen.getByRole('complementary', { name: 'Players' })
+    fireEvent.keyDown(aside, { key: 'ArrowDown', ctrlKey: true })
+    expect(onSelect).toHaveBeenCalled()
+  })
+
   // C5: Tab and Shift+Tab go round the doors, never out of the card.
   it('goes round its doors with Tab and Shift+Tab', () => {
     render(<Rail metric="pts" onSelect={() => {}} />)

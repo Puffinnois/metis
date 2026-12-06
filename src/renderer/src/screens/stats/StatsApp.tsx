@@ -69,7 +69,7 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
-import { noteNav, screenAsked } from '@/lib/navCause'
+import { navReport, noteNav, screenAsked } from '@/lib/navCause'
 import { useUndoHandler } from '@/lib/undo'
 import { useFavourites } from '@/lib/stats/favourites'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
@@ -99,12 +99,23 @@ export interface StatsFocus {
   nonce: number
 }
 
+/**
+ * The shell on screen, for App to open a page of its league in the event that asks (T1910): set and
+ * cleared by the shell in a layout effect, so it is the mounted shell's or nothing.
+ */
+export interface FocusApplier {
+  league: LeagueId
+  arrive: (focus: StatsFocus) => void
+}
+
 interface StatsAppProps {
   update: UpdateState
   version: string | null
   onOpenUpdate: () => void
   onToggleTheme: () => void
   focus?: StatsFocus | null
+  /** The shell on screen registers its `arrive` with App's open, and unregisters it as it goes. */
+  onApplier?: (applier: FocusApplier) => () => void
   /** Every page shown, for the history; `replace` when it takes the place of the one before. */
   onLocation?: (location: NavLocation, replace?: boolean) => void
   /** Back, Forward, Back's list and the trail (T1914). */
@@ -129,6 +140,7 @@ export function StatsApp({
   onOpenUpdate,
   onToggleTheme,
   focus = null,
+  onApplier,
   onLocation,
   history,
   onNavVia,
@@ -186,30 +198,17 @@ export function StatsApp({
   const [askedSeason, setAskedSeason] = useState<number | null>(null)
   const [askedScope, setAskedScope] = useState<StatsScope | null>(null)
   const [open, setOpen] = useState<LeaderboardOpen | null>(kept.open)
-  if (focus && focus.nonce !== focused && focus.location.league === league) {
-    setFocused(focus.nonce)
-    noteNav(`history focus ${focus.location.screen}`)
-    setScreen(focus.location.screen)
-    if (focus.location.player) setPlayer(focus.location.player.id)
-    if (focus.location.team) setTeam(focus.location.team)
-    // Games with no game chosen is a page of its own (its default game): going back to it shows that
-    // again, rather than the game chosen since, which would be another page and break the history.
-    // Only the game changes: the day, the favourites filter and the officials stay as they are, and a
-    // game named is shown on its own day.
-    if (focus.location.screen === 'games' && (focus.location.game ?? null) !== games.game) {
-      const game = focus.location.game ?? null
-      setGames({ ...games, game, ...(game === null ? {} : { date: null }) })
-    }
-    if (focus.location.season !== undefined) setAskedSeason(focus.location.season)
-    if (focus.location.playerTab) setPlayerTab(focus.location.playerTab)
-    // A page of the history: as it was left, its scope, tabs and board included (T1914).
-    if (focus.location.scope) setAskedScope(focus.location.scope)
-    if (focus.location.teamTab) setTeamTab(focus.location.teamTab)
-    if (focus.location.exploreTab) setExploreTab(focus.location.exploreTab)
-    const board = focus.location.board
-    // With the saved view it stood for (T1915), so Back returns to the view and its "Edited".
-    const view = focus.location.view ?? null
-    if (board) setOpen((o) => ({ board, selected: null, nonce: (o?.nonce ?? 0) + 1, view }))
+  // A league started where it was left (D59) is checked once its seasons are read, in render, so a
+  // place that no longer holds is never painted. A move of the reader's ends the restore before any
+  // judgement can run: a page opened while the seasons are still on their way is the reader's, and
+  // the check below must never send it to the home (T1910). A move made in a transition (every
+  // press acts in one, press.ts) ends it in its handler, at once, by taking the league out of the
+  // store's pending restores: a state update there would wait with the transition, and the seasons'
+  // render could judge the place while the move is still pending (`leaveRestore`).
+  const [restoring, setRestoring] = useState(() => store.restored.has(league))
+  const leaveRestore = (): void => {
+    store.restored.delete(league)
+    setRestoring(false)
   }
   useEffect(() => {
     if (focus && focus.nonce === focused) onFocused?.()
@@ -219,6 +218,75 @@ export function StatsApp({
     setAskedScope(null)
     setChosen(askedScope)
   }
+  // A page arrived at: one of the history (T1914), or one the box, a strip, the rail's search or a
+  // favourite opened in another season. When its league is on screen, App calls this in the event
+  // that asked (`focusApplier`): ordinary updates, queued after any still waiting in a transition,
+  // so React keeps them in order when it rebuilds the screen from its base. Set by the render phase
+  // instead, they are lost in that rebuild: a press that asked for the screen already shown leaves
+  // its update waiting, unrendered, and the next render recomputes the screen without the page
+  // opened since (T1910's fall back to the home). In render only for a new shell, after a league
+  // switch, which has nothing pending.
+  const [arrived, setArrived] = useState<StatsFocus | null>(null)
+  const arrive = (location: NavLocation, nonce: number, inEvent: boolean): void => {
+    // A move of the reader's: the restore judges nothing after it (in an event, `arriveInEvent` has
+    // also taken the league out of the store's pending restores).
+    setRestoring(false)
+    setFocused(nonce)
+    setArrived({ location, nonce })
+    noteNav(`history focus ${location.screen}`)
+    setScreen(location.screen)
+    if (location.player) setPlayer(location.player.id)
+    if (location.team) setTeam(location.team)
+    // Games with no game chosen is a page of its own (its default game): going back to it shows that
+    // again, rather than the game chosen since, which would be another page and break the history.
+    // Only the game changes: the day, the favourites filter and the officials stay as they are, and a
+    // game named is shown on its own day.
+    if (location.screen === 'games') {
+      const game = location.game ?? null
+      setGames((g) =>
+        game === g.game ? g : { ...g, game, ...(game === null ? {} : { date: null }) }
+      )
+    }
+    if (location.playerTab) setPlayerTab(location.playerTab)
+    // A page of the history: as it was left, its scope, tabs and board included (T1914). In an
+    // event the scope is set at once; in render it waits a pass, as every render-phase change does.
+    if (location.scope) {
+      if (inEvent) setChosen(location.scope)
+      else setAskedScope(location.scope)
+    }
+    // The season asked with the page (a strip's row, the box's player of another season): in an
+    // event with the seasons read, set at once, after the scope, as the render pass below would;
+    // otherwise once the seasons are read. Set by the render phase, it would be lost as the screen
+    // was, should a transition still hold a change of the scope (T1910).
+    if (location.season !== undefined) {
+      const asked = inEvent ? seasonOf(data.seasons, location.season) : undefined
+      if (asked) setChosen(seasonScope(asked))
+      else if (!inEvent || data.seasons.length === 0) setAskedSeason(location.season)
+    }
+    if (location.teamTab) setTeamTab(location.teamTab)
+    if (location.exploreTab) setExploreTab(location.exploreTab)
+    const board = location.board
+    // With the saved view it stood for (T1915), so Back returns to the view and its "Edited".
+    const view = location.view ?? null
+    if (board) setOpen((o) => ({ board, selected: null, nonce: (o?.nonce ?? 0) + 1, view }))
+  }
+  // A focus handed to a new shell (or to one not yet able to take it in the event): applied in render.
+  const focusPending = focus !== null && focus.nonce !== focused && focus.location.league === league
+  if (focus && focusPending) arrive(focus.location, focus.nonce, false)
+  // The shell on screen takes App's pages in the event: the latest closure, read through a ref as the
+  // doors' acts are, and registered once for the shell's life.
+  const arriveInEvent = (f: StatsFocus): void => {
+    leaveRestore()
+    arrive(f.location, f.nonce, true)
+  }
+  const arriveNow = useRef<((f: StatsFocus) => void) | null>(null)
+  useLayoutEffect(() => {
+    arriveNow.current = arriveInEvent
+  })
+  useLayoutEffect(
+    () => onApplier?.({ league, arrive: (f) => arriveNow.current?.(f) }),
+    [onApplier, league]
+  )
   const scope = chosen ?? defaultScope(data.seasons, data.status)
   // A page read ahead when the pointer rests on its link (T1909), never while any league's refresh is
   // busy (readAhead.ts says why).
@@ -292,7 +360,8 @@ export function StatsApp({
   // A page opened from a press: the press's frame is painted first and the page follows in the next
   // ones, rather than the whole screen drawn before anything shows (D58, T1909).
   // From another screen, a pointer press carries the row's name into the page's hero (T1908).
-  const openPlayer = (id: string): void =>
+  const openPlayer = (id: string): void => {
+    leaveRestore()
     carryInto(
       screen !== 'player',
       () => {
@@ -301,6 +370,7 @@ export function StatsApp({
       },
       'player'
     )
+  }
 
   const bestTeam = useStatsQuery(
     team === null && screen === 'team' && data.byId.size > 0 ? defaultTeamQuery(scope) : null,
@@ -310,7 +380,8 @@ export function StatsApp({
     team ??
     (bestTeam.loading ? null : defaultTeam(bestTeam.result, seasonOf(data.seasons, scope.season)))
   if (team === null && screen === 'team' && shownTeam !== null) setTeam(shownTeam)
-  const openTeam = (id: string): void =>
+  const openTeam = (id: string): void => {
+    leaveRestore()
     carryInto(
       screen !== 'team',
       () => {
@@ -319,12 +390,17 @@ export function StatsApp({
       },
       'team'
     )
+  }
 
-  const openGame = (id: string): void =>
+  const openGame = (id: string): void => {
+    // The game on show asked for again: nothing to do, and nothing left waiting in a transition.
+    if (screen === 'games' && games.game === id) return
+    leaveRestore()
     carryInto(screen !== 'games' || games.game === null, () => {
       setGames({ date: null, game: id })
       setScreen('games')
     })
+  }
 
   // The page on show: the peek closes on its change (T1913), and motion reveals once per page (T1908).
   // A subject not chosen yet is pending: its default arriving continues the same visit.
@@ -343,6 +419,7 @@ export function StatsApp({
     // change of screen is (D58), so the press answers before Compare's reads.
     onOpen: () => {
       if (screen === 'explore' && exploreTab === 'compare') return
+      leaveRestore()
       startTransition(() => {
         setExploreTab('compare')
         setScreen('explore')
@@ -456,9 +533,6 @@ export function StatsApp({
           : {}
   const tabKey = JSON.stringify(tabOnScreen)
   const pageKey = JSON.stringify([league, screen, locationPlayer, locationTeam, locationGame])
-  // A league started where it was left (D59) is checked once its seasons are read, in render, so a
-  // place that no longer holds is never painted.
-  const [restoring, setRestoring] = useState(() => store.restored.has(league))
   // A fallback to the home takes the restored page's place in the history (counted, so each is used once).
   const [fellBack, setFellBack] = useState(0)
   const reportedFallback = useRef(0)
@@ -468,8 +542,23 @@ export function StatsApp({
   const appliedFocus = useRef<number | null>(null)
   const restoreRun = useRef<(() => void) | null>(null)
   const settleFrame = useRef(0)
+  // For dev mode's cause log (navCause.ts): this shell's own id, and the restore's state and the
+  // season chosen as of this commit, read by the report below without making it run again.
+  const [instance] = useState(() => Math.random().toString(36).slice(2, 7))
+  const reportState = useRef({ restoring, chosen: chosen?.season ?? null })
+  useLayoutEffect(() => {
+    reportState.current = { restoring, chosen: chosen?.season ?? null }
+  })
   useLayoutEffect(() => {
     const replace = fellBack !== reportedFallback.current
+    navReport(
+      instance,
+      screen,
+      replace,
+      fellBack,
+      reportState.current.restoring,
+      reportState.current.chosen
+    )
     reportedFallback.current = fellBack
     const location: NavLocation = {
       ...locationOf(league, screen, {
@@ -500,16 +589,17 @@ export function StatsApp({
     viewOnScreen,
     title,
     onLocation,
-    fellBack
+    fellBack,
+    instance
   ])
 
   // Another page opens at its top, in every panel that keeps its own scroll; a page of the history
   // (Back, Forward, the list) where it was left, even when it is the same page as the one on screen.
   // The scrolls the change itself causes (a shorter page clamping) are not the reader's, so not kept.
   useLayoutEffect(() => {
-    const asked = focus !== null && focus.nonce === focused && appliedFocus.current !== focused
+    const asked = arrived !== null && arrived.nonce === focused && appliedFocus.current !== focused
     if (asked) appliedFocus.current = focused
-    const wanted = asked ? (focus.location.scroll ?? null) : null
+    const wanted = asked ? (arrived.location.scroll ?? null) : null
     const first = shownPage.current === null
     const changed = shownPage.current !== pageKey
     shownPage.current = pageKey
@@ -578,7 +668,7 @@ export function StatsApp({
     // must not cancel the restore it started.
     restoreRun.current = stop
     step()
-  }, [pageKey, focus, focused])
+  }, [pageKey, arrived, focused])
   useEffect(
     () => () => {
       restoreRun.current?.()
@@ -675,7 +765,11 @@ export function StatsApp({
   // The catalogue comes with the seasons: read, the seasons are an answer, even an empty one.
   const seasonsRead = data.version !== null && data.byId.size > 0
   if (restoring && restoredPlace) {
+    // The focus's own changes are not applied yet in the render that applies it: it counts itself.
+    // So does a move still in its transition, which has already taken the league out of the store.
     const moved =
+      focusPending ||
+      !store.restored.has(league) ||
       screen !== restoredPlace.screen ||
       team !== restoredPlace.team ||
       player !== restoredPlace.player ||
@@ -740,6 +834,10 @@ export function StatsApp({
     setGlossaryArrival(arrived)
     setArrivalFresh(arrived !== '')
     if (entity) put('entity', entity)
+    // On the Glossary already, the arrival is all that changes: a change of screen to the one shown
+    // would wait in its transition, unrendered, and could undo a page opened after it (T1910).
+    if (screen === 'glossary') return
+    leaveRestore()
     startTransition(() => setScreen('glossary'))
   }
   // A statistic's board, sorted by it, in the scope on show (the season and type are the shell's), in
@@ -789,11 +887,13 @@ export function StatsApp({
     []
   )
 
-  const openBoard = (board: LeaderboardBoard, selected: string | null): void =>
+  const openBoard = (board: LeaderboardBoard, selected: string | null): void => {
+    leaveRestore()
     startTransition(() => {
       setOpen((o) => ({ board, selected, nonce: (o?.nonce ?? 0) + 1 }))
       setScreen(board.entity === 'player' ? 'players' : 'teams')
     })
+  }
   const openFromHome = (b: BoardDef, rowId: string | null, perGame: boolean): void => {
     if (rowId !== null) {
       if (b.entity === 'player') openPlayer(rowId)
@@ -901,6 +1001,11 @@ export function StatsApp({
               if (to !== screen) onNavVia?.()
               if (to === 'glossary') setGlossaryArrival('')
               noteNav(`nav ${to}`)
+              // The screen shown, pressed again, does nothing (as it did on screen): a change to the
+              // screen shown would wait in its transition, never rendered, until a later render
+              // rebuilt the screen from it and dropped a page opened since (T1910).
+              if (to === screen) return
+              leaveRestore()
               startTransition(() => setScreen(to))
             }}
             history={history}
@@ -1090,6 +1195,8 @@ export function StatsApp({
                       if (to !== screen) onNavVia?.()
                       // The Glossary by its name in the box is the nav's Glossary: no arrival.
                       if (to === 'glossary') setGlossaryArrival('')
+                      if (to === screen) return
+                      leaveRestore()
                       startTransition(() => setScreen(to))
                     }}
                     onOpenMetric={openMetricBoard}
@@ -1098,6 +1205,7 @@ export function StatsApp({
                       // its first five are the five shown. Back returns to the scope before. The
                       // scope changes in the board's own transition: alone, it would render first on
                       // the page left, and the history would keep that page in the new scope.
+                      leaveRestore()
                       startTransition(() => {
                         setChosen(null)
                         openBoard(board, null)

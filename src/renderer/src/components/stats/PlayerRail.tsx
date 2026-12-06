@@ -191,6 +191,9 @@ export function PlayerRail({
     }
   }
   const onKey = (e: React.KeyboardEvent): void => {
+    // A key from a doorway card is not the rail's: React bubbles a portal's events up the components,
+    // and the card lets keys with Ctrl, Alt or Cmd through, so Ctrl+↓ there must not change the player.
+    if (!e.currentTarget.contains(e.target as Node)) return
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'SELECT') return
     // In the search box the arrows and Enter still serve the list; J and K are letters there.

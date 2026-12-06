@@ -349,6 +349,34 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
     await waitFor(() => expect(document.activeElement).toBe(door))
   })
 
+  // E1 of the fourth review: a key with Ctrl, Alt or Cmd held goes on out of the card, and the head
+  // row it bubbles through (React passes a portal's keys up the components) is not where it was
+  // pressed: the heads do not walk under the card.
+  it('do not walk the heads on a modified key pressed in a card', () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    render(<Doors onSort={() => {}} />)
+    const id = BOARD.columns[1]
+    const door = document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!
+    act(() => door.focus())
+    fireEvent.click(door)
+    const card = document.querySelector<HTMLElement>('[data-door-content]')!
+    const stops = (): (string | undefined)[] =>
+      heads()
+        .filter((d) => d.tabIndex === 0)
+        .map((d) => d.dataset.headDoor)
+    const inCard = document.activeElement
+    for (const [key, mod] of [
+      ['ArrowRight', 'ctrlKey'],
+      ['ArrowLeft', 'altKey'],
+      ['End', 'metaKey'],
+      ['Home', 'ctrlKey']
+    ])
+      fireEvent.keyDown(document.activeElement!, { key, [mod]: true })
+    expect(stops()).toEqual([id])
+    expect(document.activeElement).toBe(inCard)
+    expect(document.activeElement?.closest('[data-door-content]')).toBe(card)
+  })
+
   it('are not drawn where no doors are given', () => {
     render(<Board />)
     expect(heads()).toEqual([])
