@@ -1,0 +1,41 @@
+[
+  {
+    "size": [1440, 900]
+  },
+  {
+    "wait": 12000
+  },
+  {
+    "eval": "\nwindow.sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nwindow.until = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(30) } return false };\nwindow.nav = async (name) => { const b = [...document.querySelectorAll('nav button')].find((x) => x.textContent.trim() === name); if (!b) throw new Error('NO NAV ' + name); b.click(); await sleep(2500) };\nwindow.trigger = () => document.querySelector('button[aria-label^=\"League: \"]');\nwindow.league = () => trigger()?.getAttribute('aria-label')?.replace('League: ', '') ?? null;\nwindow.items = () => [...document.querySelectorAll('[role=menuitemradio]')];\nwindow.pick = async (name) => { if (league() === name) return name; const t = trigger(); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await until(() => items().length > 0, 5000); items().find((x) => x.textContent.startsWith(name)).click(); await until(() => league() === name, 15000); await sleep(3000); return league() };\nwindow.button = (title) => document.querySelector('button[title=\"' + title + '\"]');\nwindow.fullBoard = async (i) => { await nav('Leaderboards'); const all = [...document.querySelectorAll('button[title=\"Open the full board\"]')]; all.at(i).click(); await sleep(3000) };\nwindow.boxes = () => [...document.querySelectorAll('[data-radix-popper-content-wrapper] label')].map((l) => ({ l, box: l.querySelector('input[type=checkbox]'), short: l.querySelector('span.font-mono')?.textContent.trim() }));\nwindow.pickerCount = () => Number((document.querySelector('[data-radix-popper-content-wrapper]')?.innerText.match(/([0-9]+) of 40 columns/) ?? [])[1] ?? NaN);\nwindow.forty = async () => { button('Choose the columns').click(); await until(() => boxes().length > 0, 5000); const every = document.querySelector('[data-radix-popper-content-wrapper] select'); if (every) { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(every, ''); every.dispatchEvent(new Event('change', { bubbles: true })); await sleep(800) } const min = boxes().find((b) => b.short === 'MIN' && b.box.checked); if (min) { min.box.click(); await sleep(300) } for (let i = 0; i < 80 && !(pickerCount() >= 40); i++) { const b = boxes().find((x) => !x.box.checked && !x.box.disabled && x.short !== 'MIN'); if (!b) break; b.box.click(); await sleep(120) } const n = pickerCount(); const hasMin = boxes().some((b) => b.short === 'MIN' && b.box.checked); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(2500); return { picker: n, minutes: hasMin, button: button('Choose the columns')?.textContent.trim() } };\nwindow.dropView = async (name) => { button('Saved views').click(); await sleep(800); const d = document.querySelector('button[aria-label=\"Delete ' + name + '\"]'); if (d) { d.click(); await sleep(1200) } document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(500); return !!d };\nwindow.saveView = async (name) => { button('Saved views').click(); await until(() => document.querySelector('input[aria-label=\"View name\"]'), 5000); const i = document.querySelector('input[aria-label=\"View name\"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, name); i.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300); i.closest('form').requestSubmit(); await sleep(1500); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(500) };\nwindow.star = async () => { const b = document.querySelector('main header button[aria-pressed]'); if (!b) return 'NO STAR'; if (b.getAttribute('aria-pressed') !== 'true') b.click(); await sleep(1500); return document.querySelector('main header button[aria-pressed]').getAttribute('aria-pressed') + ' ' + document.querySelector('main h1')?.textContent.trim() };\n'v141 helpers ready'"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const d = await window.api.leagues.downloads(); const views = {}; for (const l of ['nba', 'wnba', 'ncaam', 'ncaaw']) views[l] = (await window.api.stats.views(l)).map((v) => v.name); const st = {}; for (const l of ['nba', 'wnba', 'ncaam', 'ncaaw']) { const s = await window.api.stats.status(l); st[l] = { available: s.available, paused: s.paused, busy: s.busy } } return { version: await window.api.app?.version?.(), views, status: st, theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light' } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { for (let i = 0; i < 3 && !document.documentElement.classList.contains('dark'); i++) { document.querySelector('button[aria-label=\"Switch theme\"]').click(); await sleep(800) } return { dark: document.documentElement.classList.contains('dark'), stored: localStorage.getItem('metis.theme') } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await pick('NBA'); await fullBoard(0); const dropped = await dropView('Gate 40 columns'); const f = await forty(); await saveView('Gate 40 columns'); const v = (await window.api.stats.views('nba')).find((x) => x.name === 'Gate 40 columns'); return { dropped, ...f, saved: !!v, columns: v?.board.columns?.length, hasMin: v?.board.columns?.includes('min'), entity: v?.board.entity, tab: v?.board.tab } })()))()"
+  },
+  {
+    "shot": "v141-nba-forty"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await pick('NCAA Women'); await fullBoard(-1); await dropView('Gate NCAAW teams'); await saveView('Gate NCAAW teams'); const v = (await window.api.stats.views('ncaaw')).find((x) => x.name === 'Gate NCAAW teams'); return { saved: !!v, entity: v?.board.entity, tab: v?.board.tab, columns: v?.board.columns?.length } })()))()"
+  },
+  {
+    "shot": "v141-ncaaw-view"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await pick('NBA'); await nav('Players'); const a = await star(); await nav('Teams'); const b = await star(); await pick('WNBA'); await nav('Players'); const c = await star(); await nav('Teams'); const d = await star(); return [a, b, c, d] })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const f = await window.api.favourites.all(); return Object.fromEntries(Object.entries(f).map(([l, x]) => [l, x.map((y) => y.kind + ':' + y.name)])) })()))()"
+  },
+  {
+    "shot": "v141-done"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return { errors: (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200)), dark: document.documentElement.classList.contains('dark') } })()))()"
+  }
+]
