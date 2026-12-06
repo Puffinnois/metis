@@ -18,6 +18,7 @@ import { StatsApp, type StatsFocus } from '@/screens/stats/StatsApp'
 import type { ShellHistory } from '@/components/stats/StatsNav'
 import { leagueOf } from '@shared/leagues'
 import { noteReturn } from '@/lib/motion'
+import { noteNav, setNavLog } from '@/lib/navCause'
 import type { NoteContext } from '@shared/devNotes'
 
 const SCREENS = new Set<string>([...NAV_ITEMS.map((i) => i.id), 'players', 'teams'])
@@ -44,6 +45,14 @@ export default function App(): React.JSX.Element {
   // each league starts where it was left (D59, T1914), read before the first render.
   const [sessions] = useState(() => storeAtLaunch(api.places.initial(), currentLeague().id))
   const [focus, setFocus] = useState<StatsFocus | null>(null)
+  // Dev mode logs why each page changed (navCause.ts).
+  useEffect(() => {
+    void api.dev
+      ?.mode?.()
+      .then(setNavLog)
+      .catch(() => undefined)
+    return api.dev?.onModeChanged?.(setNavLog)
+  }, [])
   const nonce = useRef(0)
   const open = useCallback((location: NavLocation) => {
     nonce.current += 1
@@ -101,6 +110,7 @@ export default function App(): React.JSX.Element {
   const returnTo = useCallback(
     (to: NavLocation | null) => {
       if (!to) return
+      noteNav(`history ${to.screen}`)
       noteReturn()
       openPage(to)
     },

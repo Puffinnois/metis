@@ -78,18 +78,6 @@ export function StatsGlossary({
   useLayoutEffect(() => {
     scrolled.current = onScrolled
   })
-  useEffect(() => {
-    if (!arrived || !fresh) return
-    // After the frame: the shell opens a page at its top, and the cards off screen are laid out
-    // only when near (content-visibility), so the scroll waits for both.
-    const frame = requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-glossary-entry="${CSS.escape(arrived)}"]`)
-        ?.scrollIntoView({ block: 'center' })
-      scrolled.current()
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [arrived, fresh])
   const { categories, chosen, sections } = glossaryShown(catalogue, {
     entity,
     category,
@@ -99,6 +87,20 @@ export function StatsGlossary({
     order
   })
   const count = new Set(sections.flatMap((s) => [...s.described, ...s.alsoHere])).size
+  useEffect(() => {
+    if (!arrived || !fresh) return
+    // After the frame: the shell opens a page at its top, and the cards off screen are laid out
+    // only when near (content-visibility), so the scroll waits for both. An entry not drawn yet (the
+    // catalogue still read, a filter about to change) leaves the arrival unused: the next render
+    // tries again, and only a scroll to the entry uses it up.
+    const frame = requestAnimationFrame(() => {
+      const entry = document.querySelector(`[data-glossary-entry="${CSS.escape(arrived)}"]`)
+      if (!entry) return
+      entry.scrollIntoView({ block: 'center' })
+      scrolled.current()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [arrived, fresh, count])
   // A link to an entry described under another category goes there with its name searched: an
   // arrival of its own, marked.
   const open = (m: MetricInfo): void => {

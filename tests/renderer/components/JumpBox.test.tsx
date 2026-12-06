@@ -95,9 +95,14 @@ const ctrlK = (): void => {
   fireEvent.keyDown(window, { key: 'k', code: 'KeyK', ctrlKey: true })
 }
 
+/** A pointer that really moves onto a row: two moves at different places (C8). */
+function movePointerTo(el: Element): void {
+  fireEvent.pointerMove(el, { clientX: 10, clientY: 10 })
+  fireEvent.pointerMove(el, { clientX: 12, clientY: 11 })
+}
+
 describe('the jump box (T1910)', () => {
-  // The focus given back on Escape is the dialog's own (Radix's focus scope), which jsdom does not
-  // reproduce: it is checked on the built app by the drive instead.
+  // Where the focus goes when the box closes: JumpBoxFocus.test.tsx.
   it('opens on Ctrl+K with the focus in it, and Escape closes it', async () => {
     render(
       <>
@@ -288,7 +293,7 @@ describe('the jump box (T1910)', () => {
     const { rerender } = await open()
     fireEvent.change(input()!, { target: { value: 'den' } })
     const team = document.querySelector<HTMLElement>('[data-option="team:1610612743"]')!
-    fireEvent.pointerMove(team)
+    movePointerTo(team)
     expect(team.dataset.active).toBe('')
     // The index arrives: players named Den… come first in the list.
     vi.mocked(usePlayerIndex).mockReturnValue({
@@ -364,6 +369,104 @@ describe('the jump box (T1910)', () => {
     vi.mocked(usePlayerIndex).mockReturnValue({ value: both, loading: false, error: null })
     rerender(<JumpBox data={{ ...data, version: 'b2' }} recent={[]} {...actions} />)
     expect(active()).toBe('player:dv')
+  })
+
+  // Ruling (a): with no text nothing is highlighted until the reader moves the highlight, and Enter
+  // does nothing. An Enter after a Ctrl+K whose letters were lost opened the first recent page.
+  it('highlights nothing in the empty box, where Enter does nothing until the reader moves', async () => {
+    const recent = [
+      {
+        index: 4,
+        league: 'nba' as const,
+        leagueName: 'NBA',
+        title: 'Leaderboards',
+        season: '2025-26'
+      }
+    ]
+    render(<JumpBox data={data} recent={recent} {...actions} />)
+    act(ctrlK)
+    await waitFor(() => expect(input()).not.toBeNull())
+    expect(document.querySelector('[data-option][data-active]')).toBeNull()
+    fireEvent.keyDown(input()!, { key: 'Enter' })
+    expect(actions.onGo).not.toHaveBeenCalled()
+    expect(input()).not.toBeNull()
+    fireEvent.keyDown(input()!, { key: 'ArrowDown' })
+    expect(document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option).toBe(
+      'r:4'
+    )
+    fireEvent.keyDown(input()!, { key: 'Enter' })
+    expect(actions.onGo).toHaveBeenCalledWith(4)
+  })
+
+  // Ruling (b): the input has the focus in the same commit as the box appears, so a key typed next
+  // goes into it.
+  it('has the focus in its input as soon as Ctrl+K has opened it', () => {
+    render(
+      <>
+        <button type="button">nav</button>
+        <JumpBox data={data} recent={[]} {...actions} />
+      </>
+    )
+    act(() => screen.getByRole('button', { name: 'nav' }).focus())
+    act(ctrlK)
+    expect(input()).not.toBeNull()
+    expect(document.activeElement).toBe(input())
+  })
+
+  // C2: a name typed while the players are read lost Enter to a question that a word of it matched.
+  it('holds an answer back while the players are read, unless a whole phrase of the question is typed', async () => {
+    const without = catalogue.filter((m) => m.id !== 'dist_miles')
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: null, loading: true, error: null })
+    const { rerender } = await open({
+      ...data,
+      catalogue: without,
+      byId: new Map(without.map((m) => [m.id, m]))
+    })
+    fireEvent.change(input()!, { target: { value: 'Miles Bridges' } })
+    expect(document.querySelector('[data-option][data-active]')).toBeNull()
+    expect(document.querySelector('[data-answer="missing"]')).toBeNull()
+    fireEvent.keyDown(input()!, { key: 'Enter' })
+    expect(actions.onOpenAnswer).not.toHaveBeenCalled()
+    expect(input()).not.toBeNull()
+    // The players read: the name, first.
+    vi.mocked(usePlayerIndex).mockReturnValue({
+      value: [{ id: 'mb', name: 'Miles Bridges', lastSeason: 2026, team: 'CHA' }],
+      loading: false,
+      error: null
+    })
+    rerender(<JumpBox data={{ ...data }} recent={[]} {...actions} />)
+    expect(document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option).toBe(
+      'player:mb'
+    )
+  })
+
+  it('answers first while the players are read when a whole phrase of the question is typed', async () => {
+    vi.mocked(usePlayerIndex).mockReturnValue({ value: null, loading: true, error: null })
+    await open()
+    fireEvent.change(input()!, { target: { value: 'who blocks shots' } })
+    expect(document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option).toBe(
+      'answer'
+    )
+  })
+
+  // C8: rows shifting under a resting pointer sent moves at the same place, which chose the row.
+  it('takes a row for the reader’s choice only when the pointer really moved', async () => {
+    vi.mocked(usePlayerIndex).mockReturnValue({
+      value: [{ id: 'dv', name: 'Denzel Valentine', lastSeason: 2022, team: 'CHI' }],
+      loading: false,
+      error: null
+    })
+    await open()
+    fireEvent.change(input()!, { target: { value: 'den' } })
+    const active = (): string | undefined =>
+      document.querySelector<HTMLElement>('[data-option][data-active]')?.dataset.option
+    expect(active()).toBe('player:dv')
+    const team = document.querySelector<HTMLElement>('[data-option="team:1610612743"]')!
+    fireEvent.pointerMove(team, { clientX: 40, clientY: 40 })
+    fireEvent.pointerMove(team, { clientX: 40, clientY: 40 })
+    expect(active()).toBe('player:dv')
+    fireEvent.pointerMove(team, { clientX: 41, clientY: 40 })
+    expect(active()).toBe('team:1610612743')
   })
 
   // B4: a name typed before a question the league cannot answer: no "missing" answer at all.

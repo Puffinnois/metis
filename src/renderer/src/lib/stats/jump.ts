@@ -162,13 +162,16 @@ export function questionScore(
 }
 
 /**
- * Whether the question knows every word of substance typed: "who blocks shots" is all its question's,
- * "Miles Bridges" is not all the running question's, whose phrase "miles" it holds.
+ * The most words of one of the question's phrases the text holds whole, in order: 3 for "who runs
+ * the most miles" ("runs the most"), 1 for "who is Miles" ("miles"), 0 for "who is Ball", whose "ball"
+ * the question knows only inside "ball dominant". A phrase of stop words alone does not count.
  */
-export function questionCovers(question: Question, typed: readonly string[]): boolean {
-  const known = new Set([question.ask, ...question.words].flatMap(wordsOf))
-  const substance = typed.filter((w) => !STOP.has(w))
-  return substance.length > 0 && substance.every((w) => known.has(w))
+export function questionPhrase(question: Question, typed: readonly string[]): number {
+  let most = 0
+  for (const p of [question.ask, ...question.words].map(wordsOf)) {
+    if (p.some((w) => !STOP.has(w)) && contains(typed, p)) most = Math.max(most, p.length)
+  }
+  return most
 }
 
 /** Whether the text reads as a question, so finding none is worth saying. */
@@ -180,17 +183,20 @@ export function looksLikeQuestion(text: string): boolean {
 }
 
 /**
- * Words a reader may put before a name ("who is luka", "show me Duke"), taken off before names are
- * searched when no question matches.
+ * Words a reader may put before a name ("who is luka", "show me Duke", "where is the standings"),
+ * taken off before names and screens are searched.
  */
 const LEADING = /^\s*(?:who\s+is|who['’]?s|where\s+is|where['’]?s|show\s+me|find)\s+/i
 
 /**
- * The name in a text that may lead with "who is" or "find" and end with a question mark: the text
- * without them.
+ * The name in a text that may lead with "who is" or "find", then "the", and end with a question
+ * mark: the text without them.
  */
 export const nameIn = (text: string): string => {
-  const rest = text.replace(LEADING, '').replace(/[\s?!.]+$/u, '')
+  const rest = text
+    .replace(LEADING, '')
+    .replace(/^\s*the\s+/i, '')
+    .replace(/[\s?!.]+$/u, '')
   return rest.trim() ? rest : text
 }
 
@@ -538,10 +544,16 @@ export interface JumpFound {
    */
   noMatch: boolean
   /**
-   * A name is typed, not a question ("Ball", "Miles"), and players or teams match it: they come
-   * before the question's answer, so Enter opens the name.
+   * A name is typed, not a question ("Ball", "who is Miles"), and players or teams match it: they
+   * come before the question's answer, so Enter opens the name.
    */
   namesFirst: boolean
+  /**
+   * The question is matched by a whole phrase of two or more of its words ("who runs the most
+   * miles", "who blocks shots"): its answer comes first even over a name, and while the players are
+   * still being read.
+   */
+  surely: boolean
   players: Found<PlayerHit>
   teams: Found<TeamHit>
   metrics: Found<MetricHit>
@@ -566,20 +578,23 @@ export function jumpFind(text: string, from: JumpSources): JumpFound {
   const question = text.trim()
     ? (matchQuestion(text) ?? (bare !== text ? matchQuestion(bare) : null))
     : null
-  // A name never loses Enter to a question (the manager's ruling on R3). A question that leaves a word
-  // of substance over ("Miles Bridges" holds the running question's "miles") is no reading of the
-  // whole text: the name is searched without the leading words and the question mark, and a player or
-  // team it finds comes first. A question that knows every word ("who blocks shots") searches as typed.
-  const covers = question !== null && questionCovers(question, wordsOf(bare))
-  const name = covers ? text : bare
+  // A name never loses Enter to a question (the manager's ruling on C1). Names are always searched
+  // without the leading words and the question mark, and a player or team found comes first, unless
+  // a whole phrase of two or more of the question's words is typed: "who is Miles" lists Miles
+  // Bridges first, "who runs the most miles" answers first.
+  const name = bare
   const players = findPlayers(from.index, name, from.league)
   const teams = findTeams(from.teams, name)
   const named = players.rows.length + teams.rows.length > 0
   const asked = looksLikeQuestion(text)
+  const surely =
+    question !== null &&
+    Math.max(questionPhrase(question, wordsOf(text)), questionPhrase(question, wordsOf(bare))) >= 2
   return {
     question,
+    surely,
     noMatch: question === null && (asked || asksForLowest(text)) && !named,
-    namesFirst: question !== null && named && (!asked || !covers),
+    namesFirst: question !== null && named && !surely,
     players,
     teams,
     metrics: findMetrics(from.catalogue, name),

@@ -32,6 +32,7 @@ import type { Question } from '@shared/stats/catalogue/questions'
 import type { LeaderboardBoard, StatsResult, StatsTeam } from '@shared/stats/types'
 import type { ExploreTab } from '@/lib/stats/explore'
 import type { StatsScreen } from '@/lib/stats/screens'
+import { noteNav } from '@/lib/navCause'
 
 /*
  * The jump box (T1910, D59): Ctrl+K from anywhere, a player, team, statistic or screen of the league on
@@ -142,8 +143,8 @@ export function JumpBox({
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {
             // Dismissed (Escape, a click outside), the focus goes back where it was. Closed by what it
-            // opened (a page, a board, a screen), it is left where any other navigation leaves it (the
-            // page), never on the control it came from, where a key still going would act.
+            // opened (a page, a board, a screen), it is left on the page (the body), never on the
+            // control it came from, where a key still going would act.
             e.preventDefault()
             const back = from.current
             from.current = null
@@ -185,6 +186,8 @@ function JumpBody({
   // Null is the first option, whatever comes first: until the reader moves, rows arriving may take
   // the first place, as the players do over a question's answer for a name (B2).
   const [chosen, setChosen] = useState<string | null>(null)
+  // Where the pointer was last seen over the list: null until it is, so a first move only notes it.
+  const pointer = useRef<{ x: number; y: number } | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
   const index = usePlayerIndex(true, data.version)
   const players = useMemo(() => (index.value ? playerIndex(index.value) : null), [index.value])
@@ -236,8 +239,13 @@ function JumpBody({
     key: `${hit.kind}:${hit.id}`,
     hit
   }))
+  // While the players are still being read, a question not matched by a whole phrase of two or more
+  // of its words may yet be a name ("Miles Bridges" typed before the index is in): its answer is not
+  // first and its missing note is not shown until the players are read (C2).
+  const readingNames = index.loading && found.players.rows.length === 0
+  const held = typed && found.question !== null && !found.surely && readingNames
   const options: Option[] = typed
-    ? found.namesFirst
+    ? found.namesFirst || held
       ? [...hitOptions, ...answerOptions]
       : [...answerOptions, ...hitOptions]
     : [
@@ -248,7 +256,10 @@ function JumpBody({
   // The option walked to gone (a new text, the rows read again): the highlight is the first option
   // again, and forgets it, so the option coming back later does not pull the highlight to it.
   if (chosen !== null && kept < 0) setChosen(null)
-  const at = kept >= 0 ? kept : 0
+  // Until the reader moves the highlight, it rests on the first option, except where Enter must not
+  // act on its own: with no text (the recent pages and the questions offered, ruling (a)), and while
+  // a held answer is all there is (C2). There nothing is highlighted, and Enter does nothing.
+  const at = kept >= 0 ? kept : !typed || (held && hitOptions.length === 0) ? -1 : 0
   const activeKey = options[at]?.key ?? null
   const highlighted = options[at]?.kind === 'question' ? options[at].question : null
 
@@ -284,6 +295,7 @@ function JumpBody({
       ask(o.question.ask)
       return
     }
+    noteNav(`box ${o.kind === 'hit' ? o.hit.kind : o.kind} "${text}"`)
     onClose()
     if (o.kind === 'answer') {
       if (answer?.kind === 'board') actions.onOpenAnswer(answer.board)
@@ -305,12 +317,24 @@ function JumpBody({
       e.preventDefault()
       if (options.length === 0) return
       const by = e.key === 'ArrowDown' ? 1 : -1
-      setChosen(options[(at + by + options.length) % options.length].key)
+      const next =
+        at < 0 ? (by > 0 ? 0 : options.length - 1) : (at + by + options.length) % options.length
+      setChosen(options[next].key)
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      const o = options[at]
+      const o = at < 0 ? undefined : options[at]
       if (o) take(o)
     }
+  }
+
+  // Only a pointer that moved chooses: rows shifting under a resting pointer (the players read, the
+  // answer arriving) send a move at the same place, which leaves the highlight where it was (C8).
+  const onListPointer = (e: React.PointerEvent): void => {
+    const was = pointer.current
+    pointer.current = { x: e.clientX, y: e.clientY }
+    if (!was || (was.x === e.clientX && was.y === e.clientY)) return
+    const key = (e.target as Element).closest<HTMLElement>('[data-option]')?.dataset.option
+    if (key && key !== chosen) setChosen(key)
   }
 
   const optionProps = (o: Option): React.HTMLAttributes<HTMLElement> & Record<string, unknown> => ({
@@ -319,9 +343,6 @@ function JumpBody({
     'aria-selected': o.key === activeKey,
     'data-option': o.key,
     'data-active': o.key === activeKey ? '' : undefined,
-    onPointerMove: () => {
-      if (o.key !== chosen) setChosen(o.key)
-    },
     onClick: () => take(o)
   })
 
@@ -344,7 +365,7 @@ function JumpBody({
       : null
   // A name typed comes before a question's answer (B4): a real answer goes after the names, and one the
   // league cannot give is not shown at all, since the reader asked for a name.
-  const missing = typed && answer?.kind === 'missing' && !found.namesFirst ? answer : null
+  const missing = typed && answer?.kind === 'missing' && !found.namesFirst && !held ? answer : null
   const dataError = !noStats && data.error ? data.error : null
   const indexError = !noStats && index.error ? `Players could not be read: ${index.error}` : null
   const nothing =
@@ -499,7 +520,7 @@ function JumpBody({
         )}
         {missing && <MissingAnswer answer={missing} />}
         {noMatchWords && <Note data="data-no-match">{noMatchWords}</Note>}
-        <div id={listId} role="listbox" aria-label="Results">
+        <div id={listId} role="listbox" aria-label="Results" onPointerMove={onListPointer}>
           {!typed ? (
             <>
               {mine.length > 0 && (

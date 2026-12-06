@@ -108,4 +108,37 @@ describe('the rail’s sorted statistic (T1910)', () => {
     await waitFor(() => expect(document.activeElement).toBe(button))
     expect(onSelect).not.toHaveBeenCalled()
   })
+
+  // C3: a click on the card's words puts the focus on the card itself, above the doors: its keys
+  // still stay in the card.
+  it('keeps the keys from the rail with the focus on the card itself', () => {
+    const onSelect = vi.fn()
+    render(<Rail metric="pts" onSelect={onSelect} />)
+    const button = document.querySelector<HTMLElement>('[data-rail-metric]')!
+    act(() => button.focus())
+    fireEvent.click(button)
+    const card = document.querySelector<HTMLElement>('[data-door-content]')!
+    act(() => card.focus())
+    for (const key of ['j', 'k', ' ']) fireEvent.keyDown(card, { key })
+    fireEvent.keyDown(card, { key: 'ArrowDown' })
+    expect(onSelect).not.toHaveBeenCalled()
+    // ArrowDown from the card goes to its first door.
+    expect((document.activeElement as HTMLElement).dataset.door).toBe('L')
+  })
+
+  // C5: Tab and Shift+Tab go round the doors, never out of the card.
+  it('goes round its doors with Tab and Shift+Tab', () => {
+    render(<Rail metric="pts" onSelect={() => {}} />)
+    const button = document.querySelector<HTMLElement>('[data-rail-metric]')!
+    act(() => button.focus())
+    fireEvent.click(button)
+    const doors = [...document.querySelectorAll<HTMLElement>('[data-door]')]
+    expect(doors.length).toBeGreaterThan(1)
+    const at = (): string | undefined => (document.activeElement as HTMLElement).dataset.door
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true })
+    expect(at()).toBe(doors[doors.length - 1].dataset.door)
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+    expect(at()).toBe(doors[0].dataset.door)
+    expect(document.querySelector('[data-door-card="pts"]')).not.toBeNull()
+  })
 })

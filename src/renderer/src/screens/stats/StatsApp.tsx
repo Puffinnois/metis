@@ -69,6 +69,7 @@ import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { StatsHome } from '@/screens/stats/StatsHome'
 import { StatsLeaderboard } from '@/screens/stats/StatsLeaderboard'
 import { UndoToast } from '@/components/UndoToast'
+import { noteNav, screenAsked } from '@/lib/navCause'
 import { useUndoHandler } from '@/lib/undo'
 import { useFavourites } from '@/lib/stats/favourites'
 import { resolveView, useViewLinks, viewRef, type ViewRef } from '@/lib/stats/viewLinks'
@@ -147,9 +148,14 @@ export function StatsApp({
   const [kept] = useState(() => sessionOf(store, league) ?? freshSession())
   // The screen is the app's: a switch keeps it. A league started where it was left opens on its own
   // kept screen the first time it is shown (D59).
-  const [screen, setScreen] = useState<StatsScreen>(
+  const [screen, setScreenState] = useState<StatsScreen>(
     () => store.keptScreen.get(league) ?? store.screen
   )
+  // Every change of screen goes through here, so dev mode can say who asked for it (navCause.ts).
+  const setScreen = useCallback((to: StatsScreen): void => {
+    screenAsked(to)
+    setScreenState(to)
+  }, [])
   useEffect(() => {
     store.keptScreen.delete(league)
   }, [store, league])
@@ -182,6 +188,7 @@ export function StatsApp({
   const [open, setOpen] = useState<LeaderboardOpen | null>(kept.open)
   if (focus && focus.nonce !== focused && focus.location.league === league) {
     setFocused(focus.nonce)
+    noteNav(`history focus ${focus.location.screen}`)
     setScreen(focus.location.screen)
     if (focus.location.player) setPlayer(focus.location.player.id)
     if (focus.location.team) setTeam(focus.location.team)
@@ -682,6 +689,7 @@ export function StatsApp({
       // left in metis.db as it was for a later launch with seasons.
       setRestoring(false)
       setChosen(null)
+      noteNav('restore: no season')
       setScreen('home')
       setFellBack((n) => n + 1)
       setUntouched(JSON.stringify({ ...place, screen: 'home', scope: null }))
@@ -694,6 +702,7 @@ export function StatsApp({
         restoredPlayer.value === null
       if (!placeHolds(restoredPlace, data.seasons, gone)) {
         setChosen(null)
+        noteNav('restore: the place does not hold')
         setScreen('home')
         setFellBack((n) => n + 1)
       }
@@ -891,6 +900,7 @@ export function StatsApp({
               // The screen already on show is no new page, so says nothing of how the next is reached.
               if (to !== screen) onNavVia?.()
               if (to === 'glossary') setGlossaryArrival('')
+              noteNav(`nav ${to}`)
               startTransition(() => setScreen(to))
             }}
             history={history}

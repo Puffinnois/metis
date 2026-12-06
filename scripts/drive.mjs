@@ -8,6 +8,8 @@
 //        {media:[{name:"prefers-reduced-motion", value:"reduce"}]} emulates the system's settings
 //        {newDocument:"js"} runs the script at the start of every page loaded after it; {reload:true}
 //        {key:[code, key, keyCode, modifiers, text]} {drag:[x1, y1, x2, y2, "selector"?]}
+//        {jump:"text"} Ctrl+K, then the text typed once the box's input has the focus;
+//        {jumpEnter:"text"} Enter in the box, once its input holds the text
 // A click or a hover on nothing fails the run too, unless the step says {optional: true}, and then it
 // is said and passed over.
 // A press or a drag that finds nothing to act on fails the run (exit 1), naming the step: a press with
@@ -15,7 +17,9 @@
 // whose start point is off the page, or not on the element named. A key step fails only when it is
 // malformed (no code or key) or the protocol refuses it: whether the page acted on a key is not
 // checked, since a key with nothing focused is legitimate (Ctrl+K on the body). A drive that went on
-// would report steps it never did.
+// would report steps it never did. A jump step fails by name when the box's input never takes the
+// focus, or holds other than what was typed: a key lost there would otherwise reach the page, or an
+// Enter act on a box holding nothing.
 // check: node drive.mjs --check <steps.json>... reads the files and names every step the drive does
 // not have, and an `optional` beside neither click nor hover, where it would change nothing, without
 // starting the app; it exits 1 if there is one, or if no file is given.
@@ -40,6 +44,8 @@ const STEPS = new Set([
   'select',
   'eval',
   'shot',
+  'jump',
+  'jumpEnter',
   // Beside click or hover: a target that may be missing, said and passed over.
   'optional'
 ])
@@ -105,6 +111,62 @@ child.stdout.on('data', (d) => (log += d))
 child.stderr.on('data', (d) => (log += d))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+// The jump box's input, as the page reads it: whether it has the focus, and what it holds.
+const BOX_INPUT = `(() => { const i = document.querySelector('[data-jump-box] input'); return i ? { focused: document.activeElement === i, value: i.value } : null })()`
+
+/** Waits up to `ms` for the box's input to satisfy `ok`; the last reading, and the time taken. */
+async function boxUntil(ok, ms) {
+  const t0 = Date.now()
+  let last = null
+  while (Date.now() - t0 <= ms) {
+    last = await evaluate(BOX_INPUT)
+    if (last && ok(last)) return { last, after: Date.now() - t0 }
+    await sleep(20)
+  }
+  return { last, after: -1 }
+}
+
+async function pressKey(code, key, vk, modifiers, text) {
+  for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp']) {
+    if (type === 'keyUp') await sleep(40)
+    const r = await send('Input.dispatchKeyEvent', {
+      type,
+      code,
+      key,
+      windowsVirtualKeyCode: vk,
+      modifiers,
+      ...(text && type === 'keyDown' ? { text } : {})
+    })
+    if (r.error) await fail(`key ${key}: the protocol refused it (${r.error.message})`)
+  }
+}
+
+async function jump(text) {
+  await pressKey('KeyK', 'k', 75, 2)
+  const open = await boxUntil((b) => b.focused, 3000)
+  if (open.after < 0)
+    await fail(
+      `jump ${JSON.stringify(text)}: the box's input ${open.last ? 'never took the focus' : 'never appeared'}`
+    )
+  console.log(`jump: the input had the focus ${open.after} ms after Ctrl+K's release`)
+  await send('Input.insertText', { text })
+  const held = await boxUntil((b) => b.value === text, 1000)
+  if (held.after < 0)
+    await fail(
+      `jump ${JSON.stringify(text)}: the box's input holds ${JSON.stringify(held.last?.value ?? null)}`
+    )
+}
+
+async function jumpEnter(text) {
+  const b = await evaluate(BOX_INPUT)
+  if (!b) await fail(`jumpEnter ${JSON.stringify(text)}: no box open`)
+  else if (!b.focused || b.value !== text)
+    await fail(
+      `jumpEnter ${JSON.stringify(text)}: the box's input ${b.focused ? '' : 'has not the focus and '}holds ${JSON.stringify(b.value)}`
+    )
+  await pressKey('Enter', 'Enter', 13, 0, String.fromCharCode(13))
+}
+
 let target
 for (let i = 0; i < 60 && !target; i++) {
   await sleep(500)
@@ -148,7 +210,15 @@ const pageEvent = (m) => {
   }
   if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning', 'assert'].includes(p.type)) {
     const text = (p.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ')
-    console.log(`[page ${stamp()}] console.${p.type}: ${text.slice(0, 500)}`)
+    // Dev mode's line on why a page changed carries a stack: kept whole.
+    const room = text.startsWith('[nav]') ? 3000 : 500
+    console.log(`[page ${stamp()}] console.${p.type}: ${text.slice(0, room)}`)
+  }
+  // A console.trace: its frames, by function, where it was called.
+  if (m.method === 'Runtime.consoleAPICalled' && p.type === 'trace') {
+    const text = (p.args ?? []).map((a) => a.value ?? a.description ?? '').join(' ')
+    const frames = (p.stackTrace?.callFrames ?? []).map((f) => f.functionName || '(anonymous)')
+    console.log(`[page ${stamp()}] console.trace: ${text} | ${frames.slice(0, 30).join(' < ')}`)
   }
   if (m.method === 'Log.entryAdded' && ['error', 'warning'].includes(p.entry?.level)) {
     console.log(`[page ${stamp()}] ${p.entry.level}: ${String(p.entry.text).slice(0, 500)}`)
@@ -272,6 +342,8 @@ for (const s of JSON.parse(readFileSync(stepsFile, 'utf8'))) {
     }
   }
   if (s.type) await send('Input.insertText', { text: s.type })
+  if (s.jump !== undefined) await jump(s.jump)
+  if (s.jumpEnter !== undefined) await jumpEnter(s.jumpEnter)
   // {key:["KeyN", "N", 78, modifiers, text]} modifiers: alt 1, ctrl 2, meta 4, shift 8. With text
   // ("\r" for Enter) the key types it, which is what activates a focused button.
   if (s.key) {

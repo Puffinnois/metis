@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StatsGlossary } from '@/screens/stats/StatsGlossary'
 import { catalogueFixture } from '../../fixtures/catalogue'
 
@@ -51,4 +51,22 @@ describe('the Glossary’s arrival mark (T1910)', () => {
     }
     // Five renders of the whole Glossary, over 800 cards each.
   }, 30_000)
+
+  // C6: the arrival was used up when its entry was not drawn yet, so it never scrolled. It is used only
+  // by the scroll to the entry.
+  it('scrolls to an entry drawn a render later, and only then says the arrival is used', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    const onScrolled = vi.fn()
+    const without = CATALOGUE.filter((m) => m.id !== 'ast')
+    const { rerender } = render(
+      <StatsGlossary catalogue={without} arrived="ast" fresh onScrolled={onScrolled} />
+    )
+    await new Promise((r) => requestAnimationFrame(() => r(null)))
+    await new Promise((r) => requestAnimationFrame(() => r(null)))
+    expect(onScrolled).not.toHaveBeenCalled()
+    rerender(<StatsGlossary catalogue={CATALOGUE} arrived="ast" fresh onScrolled={onScrolled} />)
+    await waitFor(() => expect(onScrolled).toHaveBeenCalledTimes(1))
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
 })

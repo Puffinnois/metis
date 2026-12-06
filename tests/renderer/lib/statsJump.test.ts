@@ -207,6 +207,70 @@ describe('a question answered from the written list', () => {
     }
   })
 
+  // C1 of the second verifier: one-word names with leading words were not even listed ("who is Ball"
+  // gave the usage answer and no player). Names are always searched on the bare text, and come first
+  // unless a whole phrase of two or more of the question's words is typed.
+  it('lists a one-word name after leading words first, unless a whole phrase of the question is typed', () => {
+    const named = playerIndex([
+      { id: 'b', name: 'LaMelo Ball', lastSeason: 2026, team: 'CHA' },
+      { id: 'm', name: 'Miles Bridges', lastSeason: 2026, team: 'CHA' }
+    ])
+    const teams = [
+      ...TEAMS,
+      { id: 'duke', code: 'DUKE', name: 'Duke Blue Devils', conference: 'acc' }
+    ] as unknown as StatsTeam[]
+    const at = (text: string): ReturnType<typeof jumpFind> =>
+      jumpFind(text, { index: named, teams, catalogue: NBA, byId: byId(NBA), league: LEAGUES.nba })
+    for (const [text, id] of [
+      ['who is Ball', 'b'],
+      ['find Miles', 'm'],
+      ['show me Miles', 'm'],
+      ['who is Miles', 'm'],
+      ['Ball', 'b'],
+      ['show me duke', 'duke']
+    ]) {
+      const found = at(text)
+      expect([text, jumpRows(found)[0]?.id]).toEqual([text, id])
+      expect([text, found.question === null || found.namesFirst]).toEqual([text, true])
+    }
+    // "who is Miles" still asks the running question, after the name.
+    expect(at('who is Miles').question?.id).toBe('runs')
+    // A whole phrase of two or more of the question's words: the answer first.
+    for (const [text, id] of [
+      ['who runs the most miles', 'runs'],
+      ['who blocks shots', 'blocks'],
+      ['who is the best scorer', 'scorer'],
+      ['find the best rebounder', 'rebounds']
+    ]) {
+      const found = at(text)
+      expect([text, found.question?.id, found.namesFirst]).toEqual([text, id, false])
+    }
+    expect(at('who runs the most miles').surely).toBe(true)
+    expect(at('who is Miles').surely).toBe(false)
+  })
+
+  // C9: "where is the standings" found nothing: a leading "the" comes off before the screens and the
+  // names are searched.
+  it('takes a leading “the” off before screens and names', () => {
+    const found = jumpFind('where is the standings', {
+      index: null,
+      teams: TEAMS,
+      catalogue: NBA,
+      byId: byId(NBA),
+      league: LEAGUES.nba
+    })
+    expect(found.screens.rows.map((r) => r.id)).toEqual(['standings'])
+    expect(
+      jumpFind('the nuggets', {
+        index: null,
+        teams: TEAMS,
+        catalogue: NBA,
+        byId: byId(NBA),
+        league: LEAGUES.nba
+      }).teams.rows[0]?.id
+    ).toBe('1610612743')
+  })
+
   // B3: words before a question, and the "s" of "who's", stopped it matching.
   it('hears a question after leading words, and “who’s” as “who is”', () => {
     expect(

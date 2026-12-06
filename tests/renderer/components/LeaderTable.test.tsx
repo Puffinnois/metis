@@ -311,12 +311,17 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
     expect(shell.onBoard).not.toHaveBeenCalled()
   })
 
-  // V1 of the review: the head door's own keys (the arrows, Home and End) walk the heads. Pressed in
-  // its card, which React treats as inside the head, they are the card's: the focus stays in the card
-  // and the row's Tab stop stays where it was.
-  it('keep the keys pressed in a card from the heads: no walk, the focus in the card', async () => {
+  // V1 and C3 of the reviews: React passes a key pressed in a card up its component tree, through the
+  // head and the table, to whatever listens above: none gets there, whether the focus is on a door or
+  // on the card itself (after a click on its words). A key with Ctrl, Cmd or Alt held goes on (C4).
+  it('keep a plain key pressed in a card from everything above it, on a door or the card itself', async () => {
     Element.prototype.scrollIntoView = vi.fn()
-    render(<Doors onSort={() => {}} />)
+    const above = vi.fn()
+    render(
+      <div onKeyDown={(e) => above(e.key, e.ctrlKey)}>
+        <Doors onSort={() => {}} />
+      </div>
+    )
     const id = BOARD.columns[1]
     const door = document.querySelector<HTMLElement>(`[data-head-door="${id}"]`)!
     act(() => door.focus())
@@ -327,14 +332,18 @@ describe('a statistic’s doorway on the heads (T1910)', () => {
         .map((d) => d.dataset.headDoor)
     const before = stops()
     expect(before).toEqual([id])
-    const inCard = (): boolean => !!document.activeElement?.closest('[data-door-card]')
-    expect(inCard()).toBe(true)
-    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+    const card = document.querySelector<HTMLElement>('[data-door-content]')!
+    expect(document.activeElement?.closest('[data-door-content]')).toBe(card)
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'x'])
       fireEvent.keyDown(document.activeElement!, { key })
-      expect(inCard()).toBe(true)
-    }
+    // The focus on the card itself, as a click on its description leaves it.
+    act(() => card.focus())
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'x'])
+      fireEvent.keyDown(card, { key })
+    expect(above).not.toHaveBeenCalled()
     expect(stops()).toEqual(before)
-    expect(document.querySelector('[data-door-card]')).not.toBeNull()
+    fireEvent.keyDown(card, { key: 'z', ctrlKey: true })
+    expect(above).toHaveBeenCalledWith('z', true)
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(document.querySelector('[data-door-card]')).toBeNull()
     await waitFor(() => expect(document.activeElement).toBe(door))
