@@ -339,18 +339,24 @@ describe('the image cache (D57)', () => {
     expect(got.filter((g) => g === null).length).toBe(3)
   })
 
-  it('stops fetching for the session when the folder cannot be written, saying so once', async () => {
-    const said: string[] = []
-    const c = cache({ log: (m) => said.push(m) })
-    await c.init()
-    chmodSync(dir, 0o500)
-    expect(await c.get(`${host.origin}/ok/unwritable-1.png`, 'team', 's', 'now')).toBeNull()
-    expect(await c.get(`${host.origin}/ok/unwritable-2.png`, 'team', 's', 'now')).toBeNull()
-    expect(hitsOf('/ok/unwritable-1.png')).toBe(1)
-    expect(hitsOf('/ok/unwritable-2.png')).toBe(0)
-    expect(c.counts().stopped).toBe(true)
-    expect(said.filter((m) => m.includes('no more pictures are fetched'))).toHaveLength(1)
-  })
+  // Windows ignores a folder's read-only mode, so chmod 0o500 does not stop the write there and
+  // this test cannot make the folder unwritable. The cache's own stop is the same code on every
+  // platform, and it is tested here wherever the folder can be made unwritable.
+  it.skipIf(process.platform === 'win32')(
+    'stops fetching for the session when the folder cannot be written, saying so once',
+    async () => {
+      const said: string[] = []
+      const c = cache({ log: (m) => said.push(m) })
+      await c.init()
+      chmodSync(dir, 0o500)
+      expect(await c.get(`${host.origin}/ok/unwritable-1.png`, 'team', 's', 'now')).toBeNull()
+      expect(await c.get(`${host.origin}/ok/unwritable-2.png`, 'team', 's', 'now')).toBeNull()
+      expect(hitsOf('/ok/unwritable-1.png')).toBe(1)
+      expect(hitsOf('/ok/unwritable-2.png')).toBe(0)
+      expect(c.counts().stopped).toBe(true)
+      expect(said.filter((m) => m.includes('no more pictures are fetched'))).toHaveLength(1)
+    }
+  )
 
   it('tries a failed rename once more before stopping, so one held file stops nothing', async () => {
     let failures = 1

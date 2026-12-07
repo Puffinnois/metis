@@ -169,6 +169,19 @@ At T1909's first part, 2026-12-04, on the full four-league database (`t1903-main
 
 At T1909's second part, 2026-12-04, on the same database, before (`3f0f25a`, load average 0.1 to 0.6) and after (load 2.0 to 2.5): the leaderboard and the player rail draw only the rows in view. A whole board, every row there, was 9,110 to 33,174 elements, reached by up to nineteen presses of Show more (2.1 s summed); it is now 1,098 to 1,321, by a scroll, and Back keeps the scroll at the end of the board. The rail with a player far down selected drew 291 rows (4,480 elements) and now draws 25 to 27. Every click was acknowledged within 56 ms; the NBA's Players screen in 16 ms, against 72 to 80. Find-in-page no longer finds the rows not drawn; the board's and the rail's search fields do. Read-ahead saved 48 to 105 ms of a player's page before, on a quiet machine, and −33 to 116 ms in the after runs. A cold player page settled 80 to 190 ms later in the timed after runs; run in turn, the two builds' first cold reads after a launch were 128 to 515 ms before and 221 to 436 after, and equal after a reload, so it is the worker's first read and the launch's refresh, not this change; the NBA's first player page is its read, the renderer working about 100 to 150 ms of it. Every figure: [stats-screens.md](stats-screens.md), "Stage 19: the long lists drawn where they are seen".
 
+At the Stage 19 gate, 2026-12-06, quiet (load average 1.2 to 1.9 on 16 cores, nothing else running), on 2025-26: `scripts/engine-speed.mjs` (the same in 1.4.1 and 1.5.0), second runs, medians, each build on its own fresh copy of the upgraded 1.4 profile's NBA and NCAA Men files (`gate19-up`), and 1.5.0 on the four-league load (`t1902-colours`):
+
+| Read                                               | 1.4.1     | 1.5.0        | 1.5.0, four-league load |
+| -------------------------------------------------- | --------- | ------------ | ----------------------- |
+| NBA, the sum of 39 reads                           | 5,453     | 5,119 (−6 %) | 5,655                   |
+| NBA, 40 columns (worst)                            | 567 (583) | 533 (539)    | 522 (532)               |
+| NBA, 40 columns ranked among the qualified (worst) | 637 (703) | 593 (624)    | 602 (655)               |
+| NBA, by opponent                                   | 348       | 325          | 352                     |
+| NCAA Men, the sum of 42 reads                      | 4,001     | 3,759 (−6 %) | 4,052                   |
+| NCAA Men, by opponent (worst)                      | 553 (585) | 552 (562)    | 597 (675)               |
+
+The worst read of a run is a new worker's first: 818 ms on 1.4.1, 705 on 1.5.0 (952 and 1,920 on the first runs, the files just copied). The reads over 500 ms are the same as 1.4.1's and no slower: the NBA's 40-column boards and NCAA Men by opponent. On the upgraded 1.4 files, still paused, the age-and-height and arena filters answer no row: the attributes table is built at the league's next refresh. On the four-league load they answer 203 and 30 rows.
+
 ## Agreement with the sources
 
 How far the numbers agree with what the sources publish, per season. Each line names its tolerance. The full tables are in [nba-agreement.md](nba-agreement.md) (written by `scripts/check-agreement.mjs`), [nba-plays-agreement.md](nba-plays-agreement.md) (written by `scripts/check-plays.mjs` on 2026-11-13) and [nba-data-sources.md](nba-data-sources.md). At the Stage 10 gate the agreement report found no problems across 34 seasons.
@@ -506,11 +519,156 @@ The first is counted in frames (16.7 ms), so it moved by about one frame; the se
 
 **With a view trimmed to its limit** (a 40-column view without Minutes, opened at 39 with its line since #198), in NBA Dark and NCAA Women Light: a head's L sorts the board by its column, the line stays and the view reads edited; the picker still reads 39 of 39 with its reason; G opens the Glossary on the statistic, and Back returns the board with its line and its sort.
 
+## The Stage 19 gate
+
+Run on 2026-12-06 on `chore/stage-19-gate` with `main` at `b8671a6` merged in, in the built app (`npm run build`, no development server), port 9355. The four-league database is `~/.cache/metis-dev/t1902-colours` (the Stage 13 gate's load with T1902's colours built in); every other profile is a throwaway copy named `gate19-*`. Timed runs had no other app or script running; the load average is given with each.
+
+**The drive.** 1,000 views, 250 in each league: every screen in the three themes at the three intensities, with shine, league styles and pictures each turned off in turn, motion reduced, and T1910's surfaces (the jump box and a doorway card on each kind of name) in each theme at Vivid. No page error and no step that threw. Each league took 8.3 to 8.6 minutes. The drive read the contrast of every text on screen: 49,040 texts in the NBA, 45,614 in the WNBA, 51,745 in NCAA Men and 51,401 in NCAA Women. Of these, 2,289, 1,917, 1,892 and 1,832 sat over a picture.
+
+**T1910's surfaces,** driven in the four leagues, each in its own theme (NBA Dark, WNBA Light, NCAA Men Grey, NCAA Women Dark), by keyboard and by pointer:
+
+- **Ctrl+K opened:**
+  - a player past the first 1,000 (Muggsy Bogues, Sheryl Swoopes, Zach Edey, Aliyah Boston);
+  - a team;
+  - eFG%'s board, sorted;
+  - Standings;
+  - "who blocks shots", answered with the BLK board;
+  - "isolation", which the WNBA and both college leagues answer with "Not published for the WNBA: no release holds play types." (the colleges' line names college basketball); the NBA answered every question tried.
+- **Doors by key:** L from a home board's title, C from a hero's figure, T from the "At a glance" strip, and G from a column head, which lands on the Glossary entry with its mark.
+- **Doors by pointer:** C, T, G and L on the same four, and L on the rail's abbreviation.
+- **The home's Ask chip,** its answer and its player opened by pointer.
+
+Seen on the way:
+
+- the focus is left on the page's body after every navigation;
+- "Purdue" lists Purdue Fort Wayne first;
+- after a jump to a player of an old season, the shell's season stays on that season, so the eFG% board opened next showed 2000-01 in the NBA, 2011 in the WNBA, 2023-24 in NCAA Men and 2022-23 in NCAA Women.
+
+**The contrast report** (WCAG ratio of each text's computed ink on its computed ground, 4.5:1 asked). Every failure, with what it is:
+
+| Where                                                          | Ratio        | Views                                          | What it is                                                                                                                                                                                    |
+| -------------------------------------------------------------- | ------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Compare's percentile pills                                     | 3.08 to 3.77 | 24 a league, every league                      | White or `#f2ebdd` figures, 11 px at weight 600, on the heat colour (`PercentileBar` in `StatLines.tsx`). Not changed since 1.4.1, so 1.4's own. Not fixed.                                   |
+| The league band's line, league styles off, Light               | 4.40         | 12 (home, Standings, chart)                    | `#d7e2f8` on `#1f5ed9`, the neutral style's band.                                                                                                                                             |
+| Standings' "Leads the West/East" and the leader's name         | 3.48 to 4.48 | WNBA in every look; NBA with league styles off | For example `#2b1a10` on `#e7521d` (4.47) and `#dce6f9` on `#3e75de` (3.48).                                                                                                                  |
+| The chart's "USG% · TS%" preset, league styles off and all off | 3.98 to 4.42 | 12                                             | The preset's grey second line on its pressed ground.                                                                                                                                          |
+| Settings, the "WNBA" league-style chip                         | 3.12         | 12                                             | White, 11 px at weight 700, on the WNBA's `#ff5a1f`. The NCAA chip reads 4.70. A failure.                                                                                                     |
+| The WNBA's Games list, "Playoffs", league styles off           | 4.28 to 4.37 | Light and Grey                                 | The playoff tag's ink on its tint.                                                                                                                                                            |
+| A WNBA player's game log, the "DREB" head, Dark Vivid          | 2.63         | 1                                              | `#a59f93` read on `#ffffff`. The head is scrolled out of view at the table's right edge, and its neighbours, of the same ink, passed. Probably a misread, not checked further (a hypothesis). |
+
+**Pictures, on a clean profile, the WNBA alone from nothing** (`gate19-wnba0`, nothing else running):
+
+- **The load:** 8.29 minutes for 1,493 files, the tables built at about 5.3 minutes, an 870 MB file, no page error. Stage 17's same run took 7.1 minutes and Stage 16's 6.2.
+- **Where it lands:** after Download, the app stays on the NBA with "No NBA stats yet: turn the NBA on in the Data panel to download it.".
+- **Picture requests** (`pictures.counts()`, all to `a.espncdn.com`):
+  - 1 at the first-run question;
+  - 2 by the load's end;
+  - the WNBA home: 23 requests, 2.4 MB in, 55 logos drawn;
+  - the full leaderboard and a team page: no new request (the logos come from the cache);
+  - a player's page: one more, a 312 KB headshot.
+
+**With the network off** (`unshare -rn`, the same profile, Light Vivid): every WNBA screen opened; 14 picture requests all failed and 16 pictures fell back to their stand-in; no page error.
+
+**An upgraded 1.4 profile** (`gate19-up`: a copy of `gate13c` upgraded by a real 1.4.1 build in Part A, with four favourites, two saved views and the dark theme). Opened by this build, paused (`gate19-upf2`):
+
+- the theme stays dark;
+- the four favourites are there (Luka Dončić, the Lakers, A'ja Wilson, the Lynx);
+- the home's row shows Dončić's last line ("25 PTS · 4 REB · 8 AST", W 106–104 vs SAC, "Leads the NBA in points") and the Lakers' (14-3, next Mon, Nov 23 vs UTA);
+- the NCAA Women view reopens;
+- the 40-column NBA view opens at 39 columns without Minutes, with the line "Catch-and-shoot points (tracking efficiency) left out: the 40th place is kept for Minutes, which decides who qualifies." The picker reads "39 of 39 columns" with the same reason;
+- no page error.
+
+**Its first refresh,** the NBA and NCAA Women resumed from the app side by side (`gate19-upf`):
+
+- **Tables:** the NBA's were rebuilt 25 seconds after the resume and NCAA Women's at 2.1 minutes.
+- **The whole refresh,** with the new games' downloads: 17.5 minutes (NBA) and 16.6 (NCAA Women). Most of it was the play steps (12.2 and 9.6 minutes) and the models (3.2 and 4.3).
+- **The team attributes** were rebuilt at version 5:
+  - the NBA's in 280 ms, then 1.4 and 1.8 s after each later publish (3,602 rows);
+  - NCAA Women's in 0.9 and 1.1 s (32,061 rows).
+- **Colours:** 1,001 of the NBA's 1,005 team-seasons and 3,226 of NCAA Women's 3,759 have a colour. The Spurs' page draws `#cc1731`, Arizona State's `#ffc627`.
+- No page error.
+
+The memory peak of that refresh was not measured.
+
+**Checks against the sources** (`scripts/check-agreement.mjs` on the four-league load): the NBA 34 seasons with 0 problems with games, teams or keys; the WNBA, NCAA Men and NCAA Women 0 wrong.
+
+**The self-test** (`--stats-self-test` on the built app, in WSL): `"ok":true`, DuckDB v1.5.6; the full-speed call is skipped off Windows. **On Windows** the Package check on `check/stage-19` (run 47709147644) failed at `npm test`: one test of 5,024, `tests/main/images/cache.test.ts` "stops fetching for the session when the folder cannot be written". The test makes the folder read-only with `chmod 0o500`, which Windows ignores for a folder, so the picture is written and the assertion fails. The Windows build and its self-test did not run. In WSL the same test passes. That one test is now skipped on Windows (`d16f5ee`), the cache's source unchanged; the Package check on that commit (run 47723398219) passed: 5,022 tests passed and 2 skipped, the build, the unpacked package, and the packaged self-test with `"ok":true` and `"fullSpeed":"set"`.
+
+**What the package holds.** An unpacked build made locally with the same file rules (`electron-builder --linux dir`, the installed Electron, no rebuild) has `scripts/` (208 files, 2.82 MB) and `.design-sync/` (73 files, 0.21 MB) inside `app.asar`. The rules in `electron-builder.yml` exclude neither, and nothing in them depends on the platform, so the Windows package holds them too (inferred: the Windows build did not run).
+
+**A league switch.** Nine switches in turn across the four leagues on the four-league database: the Teams screen listed teams as soon as the switch had drawn, 1.08 to 1.19 s after the press (the drive's own wait for the switch). The wait of 9 to 15 s without teams seen at T1910 did not come back.
+
+### The six journeys, 1.4.1 against 1.5.0
+
+Counted by `scripts/stage19-journeys.mjs` in the built app, with real input through the DevTools protocol. Each journey starts from a fresh launch on the home, the kept place cleared (1.4.1 always opened on the home). Every key or click is a step; typed text is one step; waits are not steps. 1.4.1 was walked on its own build in Part A (`stage19-journeys-v141.json`); 1.5.0 on this build, each mode on its own fresh copy of the upgraded 1.4 profile with the NBA on screen (`stage19-journeys-final.json`).
+
+| Journey                                                      | 1.4.1 pointer | 1.4.1 keyboard                        | 1.5.0 pointer | 1.5.0 keyboard |
+| ------------------------------------------------------------ | ------------- | ------------------------------------- | ------------- | -------------- |
+| J1 A starred team's record and last result, a player's line  | 1             | 10                                    | 0             | 0              |
+| J2 The best shooter from three, without the statistic's name | 3             | Not possible                          | 2             | 3              |
+| J3a A board of guards, shooting, per 36, by 3P%, saved       | 9             | 123, without the sort (not reachable) | 14            | 74             |
+| J3b The saved board again at the next launch                 | 3             | 50                                    | 3             | 56             |
+| J4 Three players compared                                    | 11            | 49                                    | 11            | 52             |
+| J5 From a game's box score to a player                       | 2             | 36                                    | 2             | 37             |
+| J6 The WNBA alone at the first run, to Download              | 3             | 6                                     | 3             | 6              |
+
+**Where 1.5.0 takes fewer steps:**
+
+- **J1:** the home's "Yours" row answers on arrival.
+- **J2:** the home's Ask chip and its answer by pointer, and Ctrl+K and the question in plain words by keyboard. 1.4.1 had no way to ask, so by keyboard J2 was not possible.
+- **J3a by keyboard:** the column heads are a doorway, one Tab stop moved with arrows, so the sort is made and the walk is shorter.
+
+**Where it takes more:**
+
+- **J3a by pointer:** the line's parts open in place. Who and what are each a part and then an option, the category's panel takes a click to close, and the mode is a native select (open, pick). The sort is the head's door and then L.
+- **J3b, J4 and J5 by keyboard:** 3 to 6 more Tabs, the nav's new controls (Forward, Settings, the jump box) and the board's line standing before the target.
+
+The journey file needed four corrections on this build before every journey reached its end:
+
+- the profile opened on the WNBA, its last league;
+- the app reopened where the previous journey had left it;
+- `textContent` keeps CSS's capitals out but runs the spans together;
+- once Guards is checked, the who part reads "Guards" too.
+
+None of them was a fault of the app.
+
+### The collected list
+
+Each item is marked seen again, not seen, or not checked. None is fixed on the gate's branch.
+
+- **A wait of 9 to 15 s without teams after a league switch:** not seen (nine switches above).
+- **The seven first-run rough edges of PR 199:**
+  1. Choosing only the WNBA leaves the app on the NBA: seen again.
+  2. "Data panel" with no hint where it is: seen again, on the first-run question and the empty home.
+  3. The progress lines speak of files and tables: seen again in the code (`scope.ts`, `data.ts`). Not on screen, since the load ran with the NBA on screen.
+  4. The WNBA home's qualifying line names the NBA: seen again ("the NBA's minimum scaled, until the WNBA's own are read").
+  5. Position letters and team codes have no card or title: seen again for the rail's and the hero's position letters (no title, no card). Team codes were not checked one by one.
+  6. The hero's "100th" and "93rd" chips do not say percentile: seen again (no title, no label).
+  7. "Commissioner's Cup final" is not explained: seen again. It is an option of the Season type select, with nothing saying what it is.
+- **Back on a player's page resets its mode to per game:** seen again (A'ja Wilson, Totals, Teams, Back: Per game).
+- **The Settings "WNBA" chip:** in the contrast report as a failure (3.12:1).
+- **The package ships `scripts/` and `.design-sync/`:** seen, on the local unpacked build; for Windows inferred from the same rules.
+- **The focus after a navigation:** seen again (on the body).
+- **`drive.mjs`'s `select` and `eval` steps pass on NOT FOUND:** seen again, read from the code. `select` prints NOT FOUND or NO OPTION and goes on, and a value that is not an option of a real select is set empty and reported as "set". `eval` prints its result, a THREW included, and never fails the run.
+- **A board opened while a kept player page is judged may be overridden by the home** (PR 199's last review, from the code): not checked. Tried once: launched on a kept player page, "Player leaderboards" was pressed 643 ms after the page loaded. The press came 90 ms after the restore had ended, so the window was missed. The board stayed on screen.
+
 ## Coverage
 
 Which seasons really hold values, table by table and column by column, is in [nba-coverage.md](nba-coverage.md) (written by `scripts/coverage-report.mjs` from a real load: 92 tables and 3,513 columns). Outside a stat's seasons the screens read blank with the reason, such as "Recorded from 2013-14.".
 
 ## Not measured or not checked
+
+- **Stage 19:**
+  - **Windows:** the app itself and an installer run. The Package check passed once the test that cannot pass on Windows was skipped there.
+  - **The four-league load from nothing:** not rerun, by the manager's ruling. It is covered by the WNBA's first run from nothing and the upgraded profile's first refresh.
+  - **The old stages' step files:** not rerun, by the manager's ruling.
+    - Three targets would stop a run: `stage10-steps.json`'s `th[data-metric-head="team_deflections"]`, and `stage7-lineups-steps.json`'s "Misc" and "Base".
+    - The step files made by `stage16-make-steps.mjs`, `t1601d-make-steps.mjs` and `rail-filters-make-steps.mjs` look for "Show N more", which T1909 removed.
+  - **The memory peak** of the upgraded profile's first refresh.
+  - **The other first-run checks:** the progress lines on screen, and team codes one by one.
+  - **The race** between a kept page's judgement and a board press (one try missed its window).
+  - **Assistive technology and hardware:** screen readers, a real Alt+Tab, Windows DPI and the GPU.
+  - **`/design-sync`:** the owner's to run.
 
 - **Stage 17:** an installer run, and an update from 1.3.0 through it on Windows (the Package check builds the installer and does not run it); the DARKO importer on a real file (it ships off by default and has never read a file the owner downloaded); the CSV's header on screen; the daily refresh of a loaded profile with a day's new games (the forced refresh found nothing new); the screens' timings (the screens worker's runs shared the machine; its record is in Plan, Stage 17 gate); a clean machine.
 - **Stage 16:** the four-league load from nothing again (Stage 13's stands, no loader having changed), the daily refresh on the upgraded profile (paused for the drives), a "Did not play" reason outside the NBA (no other league publishes an injury report), a first load from nothing on the final build, and "files loaded, no tables yet" reached by a real load rather than a copy with its tables dropped.

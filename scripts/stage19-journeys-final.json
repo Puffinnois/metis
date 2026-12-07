@@ -1,0 +1,226 @@
+{
+  "J1": {
+    "title": "A fan checks their team and a favourite player: the Lakers' record and last result, Luka Dončić's last game line (both starred, the NBA on screen)",
+    "steps": [
+      {
+        "until": "document.querySelector('main').textContent.includes('Los Angeles Lakers')",
+        "ms": 45000
+      },
+      {
+        "done": "(() => { const t = document.querySelector('main').textContent; return t.includes('Los Angeles Lakers') && t.includes('Luka Dončić') && /[WL]\\s*\\d+[-–]\\d+/.test(t) && /\\d+-\\d+/.test(t) })()"
+      }
+    ]
+  },
+  "J2": {
+    "title": "A fan asks who is the best shooter from three, without the statistic's name: the season's players ranked by three-point percentage; in 1.5 the home's Ask chip by pointer, the jump box in the reader's own words by keyboard",
+    "steps": [
+      {
+        "pointer": [
+          {
+            "press": "Best shooter from three"
+          },
+          {
+            "press": "[data-jump-box] [data-answer=\"board\"]"
+          }
+        ]
+      },
+      {
+        "keyboard": [
+          {
+            "key": "ctrl+KeyK"
+          },
+          {
+            "type": "best shooter from three"
+          },
+          {
+            "key": "Enter"
+          }
+        ]
+      },
+      {
+        "done": "[...document.querySelectorAll('th')].some((t) => /^3P%\\s*▼/.test(t.textContent.trim()) || (t.textContent.trim().startsWith('3P%') && t.getAttribute('aria-sort') === 'descending'))"
+      }
+    ]
+  },
+  "J3a": {
+    "title": "An analyst builds a board (guards, shooting, per 36, sorted by 3P%) and saves it as a view; in 1.5 the column head is a doorway, so the sort is made by keyboard too: the heads are one Tab stop, the first metric head, and 3P% is two arrows along",
+    "steps": [
+      {
+        "press": "button[title=\"Open the full board\"]"
+      },
+      {
+        "press": "button[data-part=\"who\"]"
+      },
+      {
+        "press": "[role=radiogroup] [role=radio]@1"
+      },
+      {
+        "keyboard": [
+          {
+            "key": "Escape"
+          }
+        ]
+      },
+      {
+        "press": "button[data-part=\"what\"]"
+      },
+      {
+        "press": "Shooting"
+      },
+      {
+        "pointer": [
+          {
+            "press": "main h1"
+          }
+        ]
+      },
+      {
+        "keyboard": [
+          {
+            "key": "Escape"
+          }
+        ]
+      },
+      {
+        "choose": ["select[data-part=\"mode\"]", "Per 36"]
+      },
+      {
+        "pointer": [
+          {
+            "press": "th [data-metric-door=\"fg3_pct\"]"
+          },
+          {
+            "press": "[data-door=\"L\"]"
+          }
+        ]
+      },
+      {
+        "keyboard": [
+          {
+            "press": "th [data-metric-door][tabindex=\"0\"]",
+            "walkOnly": true
+          },
+          {
+            "key": "ArrowRight"
+          },
+          {
+            "key": "ArrowRight"
+          },
+          {
+            "key": "Enter"
+          },
+          {
+            "key": "KeyL"
+          }
+        ]
+      },
+      {
+        "press": "button[title=\"Saved views\"]"
+      },
+      {
+        "press": "input[aria-label=\"View name\"]"
+      },
+      {
+        "type": "J3 guards final"
+      },
+      {
+        "key": "Enter"
+      },
+      {
+        "done": "window.api.stats.views('nba').then((v) => v.some((x) => x.name === 'J3 guards final'))"
+      }
+    ]
+  },
+  "J3b": {
+    "title": "The same analyst returns at the next launch: the saved board on screen again",
+    "steps": [
+      {
+        "press": "button[title=\"Open the full board\"]"
+      },
+      {
+        "press": "button[title=\"Saved views\"]"
+      },
+      {
+        "press": "~J3 guards final"
+      },
+      {
+        "done": "[...document.querySelectorAll('th')].some((t) => t.textContent.trim().startsWith('3P%') && /▼|descending/.test(t.textContent + (t.getAttribute('aria-sort') ?? ''))) && /Guards/.test(document.querySelector('button[data-part=\"who\"]')?.textContent ?? '') && document.querySelector('select[data-part=\"mode\"]')?.selectedOptions[0]?.textContent.trim() === 'Per 36'"
+      }
+    ]
+  },
+  "J4": {
+    "title": "An analyst compares three players: Nikola Jokić, Jayson Tatum and Anthony Edwards side by side",
+    "steps": [
+      {
+        "press": "Explore"
+      },
+      {
+        "press": "Compare"
+      },
+      {
+        "press": "input[placeholder=\"Replace with…\"]@0"
+      },
+      {
+        "type": "Jokić"
+      },
+      {
+        "key": "Enter"
+      },
+      {
+        "press": "input[placeholder=\"Replace with…\"]@1"
+      },
+      {
+        "type": "Tatum"
+      },
+      {
+        "key": "Enter"
+      },
+      {
+        "press": "input[placeholder=\"Replace with…\"]@2"
+      },
+      {
+        "type": "Anthony Edwards"
+      },
+      {
+        "key": "Enter"
+      },
+      {
+        "done": "(() => { const t = document.querySelector('main').innerText; return t.includes('Nikola Jokić') && t.includes('Jayson Tatum') && t.includes('Anthony Edwards') })()"
+      }
+    ]
+  },
+  "J5": {
+    "title": "Someone walks from a game's box score to a player: the latest game, its first listed player's page",
+    "steps": [
+      {
+        "press": "Games"
+      },
+      {
+        "press": "button[title^=\"Open \"][title$=\"’s dashboard\"]@0"
+      },
+      {
+        "done": "[...document.querySelectorAll('main [role=tab]')].some((t) => t.textContent.trim() === 'Game log')"
+      }
+    ]
+  },
+  "J6": {
+    "title": "A new user downloads the WNBA alone at the first run: from the first screen to pressing Download (the load itself is measured in Part B)",
+    "fresh": true,
+    "launchWait": 12000,
+    "steps": [
+      {
+        "press": "input[type=\"checkbox\"]@0"
+      },
+      {
+        "press": "input[type=\"checkbox\"]@1"
+      },
+      {
+        "press": "~Download",
+        "dry": true
+      },
+      {
+        "done": "(() => { const c = [...document.querySelectorAll('input[type=checkbox]')]; return !c[0].checked && c[1].checked && !c[2].checked && !c[3].checked })()"
+      }
+    ]
+  }
+}

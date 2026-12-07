@@ -1,0 +1,1613 @@
+[
+  {
+    "size": [1440, 900]
+  },
+  {
+    "wait": 9000
+  },
+  {
+    "eval": "\nwindow.sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nwindow.until = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(30) } return false };\nwindow.busy = () => !!document.querySelector('[data-loading],[aria-busy=\"true\"]') || /Loading…/.test(document.querySelector('main')?.innerText ?? '');\nwindow.settle = async () => { await sleep(400); await until(() => !busy(), 15000); await sleep(600) };\nwindow.nav = async (name) => { const b = [...document.querySelectorAll('nav button')].find((x) => x.textContent.trim() === name); if (!b) throw new Error('NO NAV ' + name); b.click(); await settle() };\nwindow.trigger = () => document.querySelector('button[aria-label^=\"League: \"]');\nwindow.league = () => trigger()?.getAttribute('aria-label')?.replace('League: ', '') ?? null;\nwindow.items = () => [...document.querySelectorAll('[role=menuitemradio]')];\nwindow.pick = async (name) => { if (league() === name) return name; await closeDialogs(); const t = trigger(); if (!t) throw new Error('NO LEAGUE MENU'); t.focus(); t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await until(() => items().length > 0, 5000); const item = items().find((x) => x.textContent.startsWith(name) || [...x.querySelectorAll('*')].some((e) => e.children.length === 0 && e.textContent.trim() === name)); if (!item) throw new Error('NO LEAGUE ' + name + ' (have ' + items().map((x) => x.textContent.trim().slice(0, 20)).join(', ') + ')'); item.click(); await until(() => league() === name, 15000); await settle(); return league() };\nwindow.tabs = () => [...document.querySelectorAll('main [role=tab]')];\nwindow.tab = async (name) => { const t = tabs().find((x) => x.textContent.trim() === name); if (!t) throw new Error('NO TAB ' + name + ' (have ' + tabs().map((x) => x.textContent.trim()).join(', ') + ')'); t.click(); await settle() };\nwindow.firstTab = async () => { const t = tabs()[0]; if (t) { t.click(); await settle() } };\nwindow.secondTab = async () => { const t = tabs()[1]; if (!t) throw new Error('NO SECOND TAB'); t.click(); await settle(); return t.textContent.trim() };\nwindow.fullBoard = async (i) => { const all = [...document.querySelectorAll('button[title=\"Open the full board\"]')]; const b = all.at(i); if (!b) throw new Error('NO FULL BOARD'); b.click(); await settle() };\nwindow.openGame = async () => { const cards = [...document.querySelectorAll('main [role=listitem]')]; const played = cards.find((c) => /\\d+\\s*[–-]\\s*\\d+/.test(c.textContent)) ?? cards[0]; if (!played) throw new Error('NO GAME CARD'); played.click(); await settle() };\nwindow.dataPanel = async () => { document.querySelector('[data-status-line]').click(); await settle() };\nwindow.closeDialogs = async () => { for (let i = 0; i < 3 && document.querySelector('[role=dialog]'); i++) { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(300) } };\n// The appearance, through the Settings dialog as a reader sets it.\nwindow.openSettings = async () => { if (!document.querySelector('[role=dialog][aria-label=\"Settings\"], [role=dialog] [aria-label=\"Settings sections\"]')) { document.querySelector('button[aria-label=\"Settings\"]').click(); await until(() => document.querySelector('[role=radiogroup][aria-label=\"Theme\"]'), 5000) } };\nwindow.radio = async (group, label) => { const g = document.querySelector('[role=radiogroup][aria-label=\"' + group + '\"]'); if (!g) throw new Error('NO GROUP ' + group); const o = [...g.querySelectorAll('[role=radio]')].find((x) => x.textContent.trim() === label || x.textContent.includes(label)); if (!o) throw new Error('NO OPTION ' + group + ' ' + label); if (o.getAttribute('aria-checked') !== 'true') { o.click(); await sleep(150) } return o.getAttribute('aria-checked') };\nwindow.flip = async (label, on) => { const s = document.querySelector('[role=switch][aria-label=\"' + label + '\"]'); if (!s) throw new Error('NO SWITCH ' + label); if ((s.getAttribute('aria-checked') === 'true') !== on) { s.click(); await sleep(250) } return s.getAttribute('aria-checked') };\nwindow.appearance = async (a) => { await closeDialogs(); await openSettings(); try { if (a.theme) await radio('Theme', a.theme); if (a.intensity) await radio('Colour intensity', a.intensity); if (a.motion) await radio('Motion', a.motion); if ('shine' in a) await flip('Shine', a.shine); if ('styles' in a) await flip('League styles', a.styles); if ('pictures' in a) await flip('Pictures', a.pictures) } finally { await closeDialogs() } await sleep(300); const r = document.documentElement; return { theme: r.dataset.theme ?? (r.classList.contains('dark') ? 'dark' : 'light'), intensity: r.dataset.intensity, shine: r.dataset.shine, motion: r.dataset.motion, styles: r.dataset.leagueStyles } };\n// The contrast sweep: each text's ink on its ground, both as drawn (oklch and color-mix resolved by a\n// canvas), the ground composited from the page down through every translucent layer.\nwindow.cv = (() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c.getContext('2d', { willReadFrequently: true }) })();\nwindow.paint = (layers) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = '#fff'; cv.fillRect(0, 0, 1, 1); for (const l of layers) { cv.fillStyle = '#000'; cv.fillStyle = l; cv.fillRect(0, 0, 1, 1) } const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]] };\nwindow.lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) };\nwindow.ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) };\nwindow.hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');\nwindow.where = (el) => { const parts = []; for (let e = el; e && e !== document.body && parts.length < 4; e = e.parentElement) { const id = e.getAttribute('aria-label') || e.getAttribute('role') || e.dataset && Object.keys(e.dataset)[0]; parts.unshift(e.tagName.toLowerCase() + (id ? '[' + id + ']' : '')) } return parts.join('>') };\nwindow.sweep = () => { const texts = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (n.textContent.trim().length > 0 && n.parentElement) texts.push(n.parentElement) } const seen = new Set(); let read = 0, pictured = 0; const fails = []; for (const el of texts) { if (seen.has(el)) continue; seen.add(el); const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue; const s = getComputedStyle(el); if (s.visibility !== 'visible' || +s.opacity === 0) continue; if (el.closest('[aria-hidden=\"true\"],.sr-only,.invisible,[disabled],[aria-disabled=\"true\"]')) continue; let hidden = false, image = false; const grounds = []; let alpha = 1; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (+cs.opacity < 1) alpha *= +cs.opacity; if (cs.visibility === 'hidden' || +cs.opacity === 0) hidden = true } if (hidden) continue; const cx = Math.min(Math.max(r.left + r.width / 2, 0), innerWidth - 1), cy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1); const stack = document.elementsFromPoint(cx, cy); const at = stack.indexOf(el); const under = at >= 0 ? stack.slice(at) : [el, ...stack.filter((x) => x.contains(el))]; for (const e of under.reverse()) { const cs = getComputedStyle(e); if (cs.backgroundImage && cs.backgroundImage !== 'none') image = true; if (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') grounds.push(cs.backgroundColor) } if (image) { pictured++; continue } read++; const bg = paint(grounds); const fg = paint([...grounds, s.color]); const size = parseFloat(s.fontSize), bold = +s.fontWeight >= 700; const large = size >= 24 || (bold && size >= 18.66); const min = large ? 3 : 4.5; const k = ratio(fg, bg) * 1; if (k < min - 0.005) fails.push({ text: el.textContent.trim().slice(0, 40), ratio: +k.toFixed(2), min, fg: hex(fg), bg: hex(bg), opacity: alpha < 1 ? +alpha.toFixed(2) : undefined, at: where(el) }) } return { read, pictured, fails: fails.slice(0, 12), failed: fails.length } };\nwindow.errors = async () => (await window.api.dev.recentErrors()).map((e) => e.message.slice(0, 200));\nwindow.view = async (name, reach) => { await closeDialogs(); const t0 = performance.now(); try { await reach() } catch (e) { return { name, error: String(e.message ?? e) } } const sw = sweep(); return { name, league: league(), ms: Math.round(performance.now() - t0), h1: document.querySelector('main h1')?.textContent.trim().slice(0, 50) ?? null, ...sw } };\n// T1910's surfaces: the jump box and the doorway card.\nwindow.card = () => document.querySelector('[data-door-content]');\nwindow.box = () => document.querySelector('[data-jump-box]');\nwindow.doorOn = (sel) => { const b = document.querySelector(sel); if (!b) throw new Error('NO DOOR ' + sel); b.scrollIntoView({ block: 'center' }); b.focus(); return { focused: document.activeElement === b, metric: b.dataset.metricDoor, text: b.textContent.trim().slice(0, 30) } };\nwindow.state = () => { const sel = document.querySelector('main [role=tab][aria-selected=\"true\"]'); const sorted = document.querySelector('th[aria-sort=\"descending\"], th[aria-sort=\"ascending\"]'); const a = document.querySelector('[data-arrived]'); const c = card(); return { h1: document.querySelector('main h1')?.textContent.trim().slice(0, 60) ?? null, tab: sel?.textContent.trim() ?? null, sorted: sorted ? sorted.textContent.trim().slice(0, 24) + ' ' + sorted.getAttribute('aria-sort') : null, arrived: a?.dataset.glossaryEntry ?? null, card: c ? { label: c.getAttribute('aria-label'), doors: [...c.querySelectorAll('[data-door]')].map((d) => d.dataset.door).join('') } : null, box: !!box(), focus: document.activeElement === document.body ? 'body' : (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent.trim().slice(0, 30) || document.activeElement?.tagName) } };\nwindow.expect = (ok, what) => { if (!ok) throw new Error('EXPECTED ' + what + ' GOT ' + JSON.stringify(state())); return true };\nwindow.typeBox = async (text) => { if (!box()) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await until(() => box()?.querySelector('input'), 5000) } const i = box().querySelector('input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, text); i.dispatchEvent(new Event('input', { bubbles: true })); await until(() => box().querySelector('[data-answer]') || box().querySelectorAll('[role=option]').length > 0, 10000); await sleep(1200) };\nwindow.answer = () => { const a = box()?.querySelector('[data-answer]'); return a ? { kind: a.dataset.answer, rows: a.querySelectorAll('li, [role=row]').length, text: a.innerText.split('\\n').join(' | ').slice(0, 140) } : null };\nwindow.openPlayer = async (name) => { await closeDialogs(); await typeBox(name); await until(() => firstOption()?.includes(name), 10000); box().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })); await until(() => document.querySelector('main h1')?.textContent.trim() === name, 15000); await settle(); if (document.querySelector('main h1')?.textContent.trim() !== name) throw new Error('NO PLAYER PAGE ' + name) };\nwindow.firstOption = () => box()?.querySelector('[role=option]')?.innerText.split('\\n').join(' | ').slice(0, 80) ?? null;\n'helpers ready'"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { const p = await pick(\"NBA\"); return { league: p, appearance: await appearance({ motion: 'Reduced', intensity: 'Vivid', shine: true, styles: true, pictures: true, theme: 'Light' }) } })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-vivid/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-light-vivid-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-vivid/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-vivid-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-vivid/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-vivid-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Subtle\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-subtle/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-subtle-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"intensity\":\"Subtle\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-subtle/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-subtle-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Subtle\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-subtle/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-subtle-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Immersive\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-immersive/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-immersive-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"intensity\":\"Immersive\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-immersive/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-immersive-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Immersive\"}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":false,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-noshine/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-light-noshine-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"shine\":false,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-noshine/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-noshine-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"shine\":false,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-noshine/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-noshine-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":false,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nostyles/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nostyles-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"shine\":true,\"styles\":false,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nostyles/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nostyles-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"shine\":true,\"styles\":false,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nostyles/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nostyles-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":false}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/player-log\", async () => { await nav('Players'); await tab('Game log') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-player-log"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/team-second\", async () => { await nav('Teams'); await secondTab() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-team-second"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/explore-compare\", async () => { await nav('Explore'); await tab('Compare') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-explore-compare"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/explore-trends\", async () => { await nav('Explore'); await tab('Trends') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-explore-trends"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/glossary\", async () => { await nav('Glossary') }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-glossary"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-light-nopictures/data\", async () => { await dataPanel() }) })()))()"
+  },
+  {
+    "shot": "nba-light-nopictures-data"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"shine\":true,\"styles\":true,\"pictures\":false}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-grey-nopictures/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-grey-nopictures-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"shine\":true,\"styles\":true,\"pictures\":false}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-nopictures/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-nopictures-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Immersive\",\"shine\":false,\"styles\":false,\"pictures\":false}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/home\", async () => { await nav('Leaderboards') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-home"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/board-players\", async () => { await nav('Leaderboards'); await fullBoard(0) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-board-players"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/board-teams\", async () => { await nav('Leaderboards'); await fullBoard(-1) }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-board-teams"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/player\", async () => { await nav('Players'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/team\", async () => { await nav('Teams'); await firstTab() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-team"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/standings\", async () => { await nav('Standings') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-standings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/explore-chart\", async () => { await nav('Explore'); await tab('Chart') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-explore-chart"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/games\", async () => { await nav('Games') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-games"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/game\", async () => { await nav('Games'); await openGame() }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-game"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return view(\"nba-dark-immersive-alloff/favourites\", async () => { await nav('Favourites') }) })()))()"
+  },
+  {
+    "shot": "nba-dark-immersive-alloff-favourites"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await typeBox('who blocks shots') } catch (e) { return { name: \"nba-light-t1910/box-answer\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/box-answer\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-box-answer"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await typeBox(\"Muggsy Bogues\") } catch (e) { return { name: \"nba-light-t1910/box-player\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/box-player\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-box-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); document.querySelector('main h2 [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-light-t1910/card-home-title\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/card-home-title\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-card-home-title"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await openPlayer(\"Victor Wembanyama\"); document.querySelector('header [data-hero-aside] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-light-t1910/card-hero\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/card-hero\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-card-hero"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('section[aria-label=\"At a glance\"] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-light-t1910/card-strip\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/card-strip\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-card-strip"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('button[aria-label=\"PTS, Points\"]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-light-t1910/card-rail\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/card-rail\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-card-rail"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await fullBoard(0); document.querySelector('th [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-light-t1910/card-head\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-light-t1910/card-head\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-light-t1910-card-head"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await typeBox('who blocks shots') } catch (e) { return { name: \"nba-grey-t1910/box-answer\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/box-answer\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-box-answer"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await typeBox(\"Muggsy Bogues\") } catch (e) { return { name: \"nba-grey-t1910/box-player\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/box-player\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-box-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); document.querySelector('main h2 [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-grey-t1910/card-home-title\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/card-home-title\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-card-home-title"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await openPlayer(\"Victor Wembanyama\"); document.querySelector('header [data-hero-aside] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-grey-t1910/card-hero\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/card-hero\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-card-hero"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('section[aria-label=\"At a glance\"] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-grey-t1910/card-strip\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/card-strip\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-card-strip"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('button[aria-label=\"PTS, Points\"]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-grey-t1910/card-rail\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/card-rail\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-card-rail"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await fullBoard(0); document.querySelector('th [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-grey-t1910/card-head\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-grey-t1910/card-head\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-grey-t1910-card-head"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await typeBox('who blocks shots') } catch (e) { return { name: \"nba-dark-t1910/box-answer\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/box-answer\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-box-answer"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await typeBox(\"Muggsy Bogues\") } catch (e) { return { name: \"nba-dark-t1910/box-player\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/box-player\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-box-player"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); document.querySelector('main h2 [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-dark-t1910/card-home-title\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/card-home-title\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-card-home-title"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await openPlayer(\"Victor Wembanyama\"); document.querySelector('header [data-hero-aside] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-dark-t1910/card-hero\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/card-hero\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-card-hero"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('section[aria-label=\"At a glance\"] [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-dark-t1910/card-strip\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/card-strip\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-card-strip"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { document.querySelector('button[aria-label=\"PTS, Points\"]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-dark-t1910/card-rail\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/card-rail\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-card-rail"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); try { await nav('Leaderboards'); await fullBoard(0); document.querySelector('th [data-metric-door]').click(); await until(card, 4000) } catch (e) { return { name: \"nba-dark-t1910/card-head\", error: String(e.message ?? e) } } await sleep(500); return { name: \"nba-dark-t1910/card-head\", state: state(), ...sweep() } })()))()"
+  },
+  {
+    "shot": "nba-dark-t1910-card-head"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await openSettings(); await sleep(400); const s = sweep(); return { name: \"nba-light/settings\", ...s } })()))()"
+  },
+  {
+    "shot": "nba-light-settings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Grey\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await openSettings(); await sleep(400); const s = sweep(); return { name: \"nba-grey/settings\", ...s } })()))()"
+  },
+  {
+    "shot": "nba-grey-settings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Dark\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await openSettings(); await sleep(400); const s = sweep(); return { name: \"nba-dark/settings\", ...s } })()))()"
+  },
+  {
+    "shot": "nba-dark-settings"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { await closeDialogs(); return 'closed' })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return appearance({\"theme\":\"Light\",\"intensity\":\"Vivid\",\"shine\":true,\"styles\":true,\"pictures\":true}) })()))()"
+  },
+  {
+    "eval": "(async () => JSON.stringify(await (async () => { return { errors: await errors() } })()))()"
+  }
+]
