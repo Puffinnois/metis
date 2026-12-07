@@ -78,7 +78,9 @@ export function registerDevHandlers(deps: DevDeps): void {
     if (dir) setSetting(deps.db, SETTING_DEV_NOTES_DIR, dir)
     return dir
   })
-  ipcMain.handle(IPC.devNotesCopy, (_event, ids: string[]): void =>
+  // Electron 44 made the main process's clipboard asynchronous; returning the promise lets the
+  // renderer's invoke wait for the write and see it fail.
+  ipcMain.handle(IPC.devNotesCopy, (_event, ids: string[]): Promise<void> =>
     clipboard.writeText(notes.forClaude(ids))
   )
 }
