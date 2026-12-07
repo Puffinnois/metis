@@ -574,7 +574,7 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
 
 **The gate,** besides every stage's: the drive through every screen in the four leagues, the three themes, the three intensities, with shine, league styles and pictures each on and off, and motion reduced; T1902's contrast report with no failure left unexplained; pictures on a clean profile from nothing, and the app with the network off; an upgraded 1.4 profile; the owner runs `/design-sync` so the design system artifact matches what was built; no NFL term, no fantasy feature, and none of the leagues' own typefaces in the bundle; the six journeys of the interface review walked by keyboard alone and by pointer, with the count of steps of each against 1.4's written into `what-was-measured.md`. Version `1.5.0`.
 
-**The gate, 2026-12-06, version `1.5.0` by the closing PR, which merges and is tagged `v1.5.0` only after the owner has tried the app and said so.** One worker, on `chore/stage-19-gate` with `main` at `b8671a6` merged in, in the built app on port 9355. The four-league database is `t1902-colours`; the other profiles are throwaway `gate19-*` copies. The record is in `what-was-measured.md`, "The Stage 19 gate".
+**The gate, 2026-12-06, version `1.5.0` by the closing PR. On 2026-12-06 the owner, having read the gate's report, asked for it to be merged and tagged `v1.5.0` before they had tried the build; they try the app on Windows from the release.** One worker, on `chore/stage-19-gate` with `main` at `b8671a6` merged in, in the built app on port 9355. The four-league database is `t1902-colours`; the other profiles are throwaway `gate19-*` copies. The record is in `what-was-measured.md`, "The Stage 19 gate".
 
 **Passed:**
 
