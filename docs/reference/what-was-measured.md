@@ -592,7 +592,7 @@ The memory peak of that refresh was not measured.
 
 **Checks against the sources** (`scripts/check-agreement.mjs` on the four-league load): the NBA 34 seasons with 0 problems with games, teams or keys; the WNBA, NCAA Men and NCAA Women 0 wrong.
 
-**The self-test** (`--stats-self-test` on the built app, in WSL): `"ok":true`, DuckDB v1.5.6; the full-speed call is skipped off Windows. **On Windows** the Package check on `check/stage-19` (run 47709147644) failed at `npm test`: one test of 5,024, `tests/main/images/cache.test.ts` "stops fetching for the session when the folder cannot be written". The test makes the folder read-only with `chmod 0o500`, which Windows ignores for a folder, so the picture is written and the assertion fails. The Windows build and its self-test did not run. In WSL the same test passes.
+**The self-test** (`--stats-self-test` on the built app, in WSL): `"ok":true`, DuckDB v1.5.6; the full-speed call is skipped off Windows. **On Windows** the Package check on `check/stage-19` (run 47709147644) failed at `npm test`: one test of 5,024, `tests/main/images/cache.test.ts` "stops fetching for the session when the folder cannot be written". The test makes the folder read-only with `chmod 0o500`, which Windows ignores for a folder, so the picture is written and the assertion fails. The Windows build and its self-test did not run. In WSL the same test passes. That one test is now skipped on Windows (`d16f5ee`), the cache's source unchanged; the Package check on that commit (run 47723398219) passed: 5,022 tests passed and 2 skipped, the build, the unpacked package, and the packaged self-test with `"ok":true` and `"fullSpeed":"set"`.
 
 **What the package holds.** An unpacked build made locally with the same file rules (`electron-builder --linux dir`, the installed Electron, no rebuild) has `scripts/` (208 files, 2.82 MB) and `.design-sync/` (73 files, 0.21 MB) inside `app.asar`. The rules in `electron-builder.yml` exclude neither, and nothing in them depends on the platform, so the Windows package holds them too (inferred: the Windows build did not run).
 
@@ -659,7 +659,7 @@ Which seasons really hold values, table by table and column by column, is in [nb
 ## Not measured or not checked
 
 - **Stage 19:**
-  - **Windows:** the build, the self-test and the app itself. The Package check stopped at a test that cannot pass on Windows.
+  - **Windows:** the app itself and an installer run. The Package check passed once the test that cannot pass on Windows was skipped there.
   - **The four-league load from nothing:** not rerun, by the manager's ruling. It is covered by the WNBA's first run from nothing and the upgraded profile's first refresh.
   - **The old stages' step files:** not rerun, by the manager's ruling.
     - Three targets would stop a run: `stage10-steps.json`'s `th[data-metric-head="team_deflections"]`, and `stage7-lineups-steps.json`'s "Misc" and "Base".

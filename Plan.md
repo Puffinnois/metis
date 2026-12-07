@@ -599,7 +599,7 @@ Set by the owner on 2026-12-03. The goal, in their words: the app "attractive bo
 
 **Failed:**
 
-- **Windows:** the Package check on `check/stage-19` (run 47709147644) stopped at `npm test`. `tests/main/images/cache.test.ts`, "stops fetching for the session when the folder cannot be written", makes a folder read-only with `chmod`, which Windows ignores, so the Windows build and its self-test did not run. Not fixed on the gate's branch.
+- **Windows, first run:** the Package check on `check/stage-19` (run 47709147644) stopped at `npm test`. `tests/main/images/cache.test.ts`, "stops fetching for the session when the folder cannot be written", makes a folder read-only with `chmod`, which Windows ignores, so the Windows build and its self-test did not run. **Then:** that one test is skipped on Windows (`it.skipIf`, `d16f5ee`): the cache's stop is the same code on every platform and stays tested where a folder can be made unwritable; the cache's source is unchanged. The Package check on `d16f5ee` (run 47723398219) passed: 5,022 tests passed and 2 skipped, the build, the unpacked package, and the packaged self-test `{"ok":true,"duckdb":"v1.5.6","rows":1000,"parquet":true,"json":true,"icu":true,"query":true,"fullSpeed":"set"}`. The app itself was not run on Windows.
 - **The contrast report** has failures, each explained there and none fixed:
   - Compare's percentile pills (3.08 to 3.77:1, 1.4's own);
   - the Settings "WNBA" chip (3.12:1);
@@ -626,7 +626,7 @@ Also seen: after a jump to an old player, the shell's season stays on that seaso
 
 **Not checked:**
 
-- **Windows** (above).
+- **Windows:** the app itself (the owner tries it from the release); an installer run.
 - **The four-league load from nothing:** not rerun, by the manager's ruling. It is covered by the WNBA's first run and the upgraded profile's first refresh.
 - **The old stages' step files:** not rerun, by the manager's ruling. Three targets would stop a run: `stage10-steps.json`'s `team_deflections` head, and `stage7-lineups-steps.json`'s "Misc" and "Base". The Stage 16, T1601 and rail-filters step files look for "Show N more", which T1909 removed.
 - **The memory peak** of the upgraded profile's refresh.
