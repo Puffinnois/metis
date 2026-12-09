@@ -45,18 +45,18 @@ export default defineConfig(
       '@typescript-eslint/explicit-function-return-type': 'off'
     }
   },
-  // Accessibility and Tailwind checks on the renderer. Both report as warnings: they were added
-  // before the code was brought up to them, and what they find is a list to work through.
+  // Accessibility and Tailwind checks on the renderer, as errors so lint fails on a new finding.
+  // Where the code is right and a rule is not, the line says why in an eslint-disable comment.
   {
     files: ['src/renderer/**/*.tsx'],
     plugins: { 'jsx-a11y': jsxA11y },
-    // The recommended set, each rule it turns on kept with its options but reported as a warning.
+    // The recommended set, each rule it turns on kept with its options and reported as an error.
     rules: Object.fromEntries(
       Object.entries(jsxA11y.flatConfigs.recommended.rules)
         .filter(([, setting]) => (Array.isArray(setting) ? setting[0] : setting) !== 'off')
         .map(([rule, setting]) => [
           rule,
-          Array.isArray(setting) ? ['warn', ...setting.slice(1)] : 'warn'
+          Array.isArray(setting) ? ['error', ...setting.slice(1)] : 'error'
         ])
     )
   },
@@ -65,14 +65,15 @@ export default defineConfig(
     plugins: { 'better-tailwindcss': betterTailwind },
     settings: { 'better-tailwindcss': { entryPoint: 'src/renderer/src/assets/main.css' } },
     rules: {
-      // The app's own classes (motion, league styles, page grounds) are plain CSS, not Tailwind's.
+      // The app's own classes (motion, league styles, page grounds, a game page's sides) are plain
+      // CSS, not Tailwind's.
       'better-tailwindcss/no-unknown-classes': [
-        'warn',
-        { ignore: ['^m-', '^lg-', '^metis-', '^page-'] }
+        'error',
+        { ignore: ['^m-', '^lg-', '^metis-', '^page-', '^game-side$'] }
       ],
-      'better-tailwindcss/no-conflicting-classes': 'warn',
-      'better-tailwindcss/no-duplicate-classes': 'warn',
-      'better-tailwindcss/no-deprecated-classes': 'warn'
+      'better-tailwindcss/no-conflicting-classes': 'error',
+      'better-tailwindcss/no-duplicate-classes': 'error',
+      'better-tailwindcss/no-deprecated-classes': 'error'
     }
   },
   eslintConfigPrettier
