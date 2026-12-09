@@ -134,6 +134,7 @@ export function FiltersControl({
           )}
           <div className="border-b border-line-2 p-2.5">
             <input
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- The user just opened this panel to search it, so the search takes the focus.
               autoFocus
               value={search}
               onChange={(e) => setSearch(e.target.value)}

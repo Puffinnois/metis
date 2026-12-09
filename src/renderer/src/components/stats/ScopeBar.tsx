@@ -106,6 +106,7 @@ export function ScopeBar({
         </span>
       )}
       {!seasonOnly && (
+        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- The focus sits on the radios inside; the group only catches the arrow keys bubbling up from them.
         <div
           role="radiogroup"
           aria-label="Range"

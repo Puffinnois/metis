@@ -48,12 +48,12 @@ export function UpdateDialog({
           <p className="text-sm text-muted-foreground">No release notes for this version.</p>
         ) : (
           <div
-            className="max-h-[50vh] overflow-auto text-sm [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:mb-2"
+            className="max-h-[50vh] overflow-auto text-sm [&_a]:underline [&_code]:rounded-sm [&_code]:bg-muted [&_code]:px-1 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:mb-2"
             dangerouslySetInnerHTML={{ __html: notes }}
           />
         )}
         <div className="space-y-1">
-          <div className="h-1.5 w-full overflow-hidden rounded bg-muted">
+          <div className="h-1.5 w-full overflow-hidden rounded-sm bg-muted">
             <div
               data-testid="update-progress"
               className="h-full bg-good transition-[width]"

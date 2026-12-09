@@ -216,8 +216,10 @@ export function PlayerRail({
     }
   const code = teams.find((t) => t.id === team)?.code
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The rail's J, K, arrows and Enter move through its rows, from the rail or any control in it.
     <aside
       aria-label="Players"
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- One Tab stop for the rail, so its keys work before a row has the focus.
       tabIndex={0}
       onKeyDown={onKey}
       className="flex min-h-0 w-[300px] shrink-0 flex-col border-r border-line outline-none"
@@ -269,6 +271,7 @@ export function PlayerRail({
           {filters && (
             // The panel is a portal, but its keys still bubble here through React: kept from the
             // rail's own, so an arrow in a value's box does not move the selection.
+            // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Only stops the filter panel's keys from reaching the rail.
             <span className="flex shrink-0" onKeyDown={(e) => e.stopPropagation()}>
               <FiltersControl
                 align="start"

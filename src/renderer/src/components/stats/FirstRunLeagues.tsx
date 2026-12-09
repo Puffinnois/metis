@@ -62,6 +62,7 @@ export function FirstRunLeagues(): React.JSX.Element | null {
         </DialogHeader>
         <div className="space-y-3">
           {rows.map((row) => (
+            // eslint-disable-next-line jsx-a11y/label-has-associated-control -- The label wraps its checkbox and names it with the league's name, nested deeper than the rule looks.
             <label key={row.league.id} className="flex items-start gap-3 text-[13px]">
               <input
                 type="checkbox"

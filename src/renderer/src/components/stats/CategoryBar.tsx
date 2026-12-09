@@ -27,6 +27,7 @@ export function CategoryTabs({
 }): React.JSX.Element {
   const tabs = withOverview ? [{ id: '', label: 'Overview' }, ...categories] : categories
   return (
+    // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- The focus sits on the tabs inside; the list only catches the arrow keys bubbling up from them.
     <div
       role="tablist"
       aria-label={label}

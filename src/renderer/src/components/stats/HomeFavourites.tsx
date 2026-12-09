@@ -257,8 +257,8 @@ function Placeholder(): React.JSX.Element {
     >
       <div className="size-11 flex-none animate-pulse rounded-full bg-panel-2" />
       <div className="flex flex-1 flex-col gap-2">
-        <div className="h-2.5 w-2/3 animate-pulse rounded bg-panel-2" />
-        <div className="h-2.5 w-1/2 animate-pulse rounded bg-panel-2" />
+        <div className="h-2.5 w-2/3 animate-pulse rounded-sm bg-panel-2" />
+        <div className="h-2.5 w-1/2 animate-pulse rounded-sm bg-panel-2" />
       </div>
     </div>
   )

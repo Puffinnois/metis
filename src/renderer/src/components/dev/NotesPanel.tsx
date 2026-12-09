@@ -195,6 +195,7 @@ export function NotesPanel({
 
   return (
     <>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- The dialog only catches Escape and Ctrl+Enter bubbling up from the fields inside it. */}
       <div
         ref={panelRef}
         data-dev-overlay=""

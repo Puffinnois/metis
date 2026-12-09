@@ -205,7 +205,6 @@ export function Scatter({
                   fill="url(#dot-gloss)"
                   fillOpacity={opacity}
                   pointerEvents="none"
-                  className="dot-gloss"
                 />
               )}
             </g>

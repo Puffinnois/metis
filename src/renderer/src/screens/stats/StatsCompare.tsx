@@ -599,6 +599,7 @@ function MetricRow({
 }): React.JSX.Element {
   const label = (
     <span
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Focusable so a keyboard opens the statistic's card, as the pointer does on hover.
       tabIndex={0}
       className={cn(
         'min-w-0 cursor-default truncate text-[12.5px] text-fg-2 outline-none',
