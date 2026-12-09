@@ -22,3 +22,6 @@ ds-bundle/
 .DS_Store
 Thumbs.db
 .claude/
+
+# Vitest browser mode: screenshots as drawn and their differences
+.vitest/

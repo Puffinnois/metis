@@ -11,6 +11,8 @@ const preview: Preview = {
     }
   },
   initialGlobals: { theme: 'light' },
+  // An axe violation in a story fails its test (`npm run test:design`), not only the panel.
+  parameters: { a11y: { test: 'error' } },
   decorators: [
     (Story, context) => {
       const theme = String(context.globals['theme'] ?? 'light')
