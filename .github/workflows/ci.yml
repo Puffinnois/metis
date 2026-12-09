@@ -24,3 +24,19 @@ jobs:
       - run: npm run typecheck
       - run: npx prettier --check .
       - run: npm test
+
+  # The design checks (D60): each story checked with axe, and the tokens' contrast, in a real
+  # browser. Apart from `check`, so a browser that fails to download never holds up a merge.
+  design:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:design

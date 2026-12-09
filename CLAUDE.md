@@ -41,7 +41,8 @@ src/main/          Electron main process
 src/preload/       The bridge: exposes window.api
 src/renderer/src/  React: screens/stats, components/stats, lib/stats
 src/shared/        Types, IPC and the metric catalogue (stats/catalogue/), shared by both sides
-tests/             Mirrors src/
+tests/             Mirrors src/ (renderer/design/ runs in a real browser)
+.storybook/        The component workshop's config (Storybook); its stories are in stories/
 scripts/drive.mjs  Runs the built app and follows steps; how UI work is verified
 scripts/load-report.mjs  Runs a real load and measures it; how data work is verified
 scripts/check-agreement.mjs  Checks a load against the league and across sources, per season
@@ -83,6 +84,7 @@ Data comes from sportsdataverse-data releases: `docs/reference/nba-data-sources.
 ## Conventions
 
 - `npm run typecheck`, `npm run lint`, `npm test`, `npx prettier --check .` all pass before a commit.
+- A change to a component, a token or a style also passes `npm run test:design` (stories checked with axe, the tokens' contrast) and `npm run test:visual` (screenshots, Linux only), both in Playwright's Chromium: `npx playwright install --only-shell chromium` once (D60). A look that was meant to change keeps its new picture with `npm run test:visual -- --update`.
 - Season labels are the final year in data (`2026` = 2025-26); screens show `2025-26`.
 - Comments explain why, in plain sentences. Screen copy is short and states the fact.
 - Use they/them or a name for players in copy and comments.

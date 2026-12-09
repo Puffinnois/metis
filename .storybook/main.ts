@@ -9,9 +9,9 @@ const config: StorybookConfig = {
   // A local-first app: the workshop reports nothing either.
   core: { disableTelemetry: true },
   stories: ['../stories/**/*.stories.tsx'],
-  // @storybook/addon-vitest is installed but not listed: it needs Playwright's browser on the
-  // machine (`npx playwright install chromium`) and a browser project in the Vitest config.
-  addons: ['@storybook/addon-a11y', '@storybook/addon-mcp'],
+  // addon-vitest runs each story as a test in a real browser (the `storybook` project in
+  // vitest.config.ts), and addon-a11y checks it with axe there.
+  addons: ['@storybook/addon-a11y', '@storybook/addon-vitest', '@storybook/addon-mcp'],
   viteFinal: (viteConfig) => ({
     ...viteConfig,
     define: { ...viteConfig.define, __METIS_PICTURES__: JSON.stringify(true) },
