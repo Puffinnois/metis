@@ -65,7 +65,7 @@ window.tab = async (name) => { const t = tabs().find((x) => x.textContent.trim()
 window.firstTab = async () => { const t = tabs()[0]; if (t) { t.click(); await settle() } };
 window.secondTab = async () => { const t = tabs()[1]; if (!t) throw new Error('NO SECOND TAB'); t.click(); await settle(); return t.textContent.trim() };
 window.fullBoard = async (i) => { const all = [...document.querySelectorAll('button[title="Open the full board"]')]; const b = all.at(i); if (!b) throw new Error('NO FULL BOARD'); b.click(); await settle() };
-window.openGame = async () => { const cards = [...document.querySelectorAll('main [role=listitem]')]; const played = cards.find((c) => /\\d+\\s*[–-]\\s*\\d+/.test(c.textContent)) ?? cards[0]; if (!played) throw new Error('NO GAME CARD'); played.click(); await settle() };
+window.openGame = async () => { const cards = [...document.querySelectorAll('main [role=listitem] button')]; const played = cards.find((c) => /\\d+\\s*[–-]\\s*\\d+/.test(c.textContent)) ?? cards[0]; if (!played) throw new Error('NO GAME CARD'); played.click(); await settle() };
 window.dataPanel = async () => { document.querySelector('[data-status-line]').click(); await settle() };
 window.closeDialogs = async () => { for (let i = 0; i < 3 && document.querySelector('[role=dialog]'); i++) { document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(300) } };
 // The appearance, through the Settings dialog as a reader sets it.

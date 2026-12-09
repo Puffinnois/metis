@@ -265,8 +265,10 @@ describe('the games screen', () => {
     expect(screen.getByRole('button', { name: 'The day after' })).toHaveProperty('disabled', true)
     fireEvent.click(screen.getByRole('button', { name: 'The day before' }))
     expect(await rail.findByText(/2 GAMES · JAN 5, 2026/)).toBeTruthy()
-    const buttons = within(rail.getByRole('list')).getAllByRole('listitem')
-    expect(buttons).toHaveLength(2)
+    // Each item of the list holds a real button, so a screen reader hears it as one.
+    const items = within(rail.getByRole('list')).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    const buttons = items.map((item) => within(item).getByRole('button'))
     expect(buttons[0].getAttribute('aria-current')).toBe('true')
     fireEvent.click(buttons[1])
     expect(await screen.findByRole('heading', { level: 1, name: 'Final/OT' })).toBeTruthy()

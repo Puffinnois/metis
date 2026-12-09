@@ -290,6 +290,9 @@ describe('the team dashboard', () => {
     expect(strip.getByText('110–100')).toBeTruthy()
     expect(strip.getByTitle('Open this game: L 90–100')).toBeTruthy()
     expect(strip.getByText('Next')).toBeTruthy()
+    // Each card is a real button inside its list item, so a screen reader hears it as one.
+    const cards = strip.getAllByRole('listitem').map((item) => within(item).getByRole('button'))
+    expect(cards.map((b) => b.getAttribute('title'))).toContain('Open this game: W 110–100')
     for (const name of ['Overview', 'Offense', 'Defense', 'Players', 'Schedule']) {
       expect(screen.getByRole('tab', { name })).toBeTruthy()
     }
