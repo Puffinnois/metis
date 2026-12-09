@@ -91,6 +91,7 @@ export function ColumnPicker({
           <div className="flex flex-col gap-2 border-b border-line-2 p-2.5">
             <div className="flex items-center gap-2">
               <input
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- The user just opened this panel to search it, so the search takes the focus.
                 autoFocus
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

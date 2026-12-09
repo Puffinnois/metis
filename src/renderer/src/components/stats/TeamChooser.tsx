@@ -109,6 +109,7 @@ export function TeamChooser({
           <label className="flex h-9 shrink-0 items-center gap-2 border-b border-line-2 px-3 text-fg-3">
             <Search aria-hidden="true" className="size-3.5 shrink-0" />
             <input
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- The user just opened the list, so its search takes the focus and the arrows work at once.
               autoFocus
               role="combobox"
               aria-label={`Search: ${title}`}
@@ -202,6 +203,7 @@ function TeamList({
       className="max-h-[372px] min-h-0 flex-1 overflow-auto p-1"
     >
       {matches.map((c, i) => (
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- The search keeps the focus and moves through the options by aria-activedescendant; its arrows and Enter choose.
         <div
           key={c.value}
           id={optionId(i)}

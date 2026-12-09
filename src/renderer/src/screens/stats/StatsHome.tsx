@@ -267,7 +267,7 @@ function Board({
         ) : !view ? (
           Array.from({ length: BOARD_ROWS }, (_, i) => (
             <div key={i} className={cn('flex items-center', i === 0 ? 'h-[82px]' : 'h-[31px]')}>
-              <div className="h-2.5 w-full animate-pulse rounded bg-panel-2" />
+              <div className="h-2.5 w-full animate-pulse rounded-sm bg-panel-2" />
             </div>
           ))
         ) : view.rows.length === 0 ? (

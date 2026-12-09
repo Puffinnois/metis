@@ -268,7 +268,8 @@ function Card({
 }): React.JSX.Element {
   const rest = useLinkRest({ kind, id, league })
   return (
-    <article
+    // A row of the section's table: a div, since the row role would override an article's anyway.
+    <div
       role="row"
       aria-label={name}
       data-favourite-card={kind}
@@ -303,7 +304,7 @@ function Card({
       </div>
       {cells}
       {foot && <div className="px-3.5 pt-[9px] pb-[11px] text-[12.5px] text-fg-2">{foot}</div>}
-    </article>
+    </div>
   )
 }
 

@@ -241,6 +241,7 @@ function DoorCard({
                   }}
                   type="button"
                   // The first door takes the focus as the card opens, so its keys work at once.
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- The user just opened this card, so its first door takes the focus.
                   autoFocus={i === 0}
                   aria-keyshortcuts={d.key}
                   data-door={d.key}

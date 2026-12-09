@@ -488,6 +488,7 @@ function JumpBody({
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line-2 px-3.5">
         <Search aria-hidden="true" className="size-[15px] shrink-0 text-fg-3" />
         <input
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- The user just opened the jump box to type in it, so its input takes the focus.
           autoFocus
           type="text"
           role="combobox"

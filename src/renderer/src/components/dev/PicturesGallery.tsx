@@ -87,12 +87,14 @@ export function PicturesGallery({ onClose }: { onClose: () => void }): React.JSX
   const first = teams[0]
   const star = players[0]
   return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- A click on the scrim is a pointer shortcut; the Close button and Ctrl+Shift+P close it by key.
     <div
       data-dev-overlay=""
       data-pictures-gallery=""
       className="fixed inset-0 z-[60] flex items-start justify-center overflow-auto bg-scrim p-6"
       onClick={onClose}
     >
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Only stops a click inside the panel from reaching the scrim. */}
       <div
         className="flex w-full max-w-[1100px] flex-col gap-5 rounded-lg border border-line bg-panel p-5 text-fg shadow-[0_12px_40px_var(--shadow-c)]"
         onClick={(e) => e.stopPropagation()}

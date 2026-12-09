@@ -343,30 +343,32 @@ function RailItem({
       <span>{score}</span>
     </span>
   )
+  // The item holds the button, so a screen reader hears a button in the list of the day's games.
   return (
-    <button
-      type="button"
-      role="listitem"
-      aria-current={on ? 'true' : undefined}
-      {...rest}
-      onClick={onClick}
-      // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
-      style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
-      data-edge={favourite ? 'favourite' : homeEdge ? 'home' : undefined}
-      className={cn(
-        'flex w-full cursor-pointer flex-col gap-[5px] border-b border-line-2 py-[9px] pr-3.5 pl-4 text-left',
-        favouriteEdge(favourite),
-        on ? 'bg-sel' : 'hover:bg-hover'
-      )}
-    >
-      {line(g.away, g.awayId, g.awayScore, g.awayWon, g.played && !g.awayWon)}
-      {line(g.home, g.homeId, g.homeScore, g.homeWon, g.played && !g.homeWon)}
-      {(g.tag || g.note) && (
-        <span className="font-mono text-[10.5px] leading-none text-fg-3">
-          {[g.tag, g.note].filter(Boolean).join(' · ')}
-        </span>
-      )}
-    </button>
+    <div role="listitem">
+      <button
+        type="button"
+        aria-current={on ? 'true' : undefined}
+        {...rest}
+        onClick={onClick}
+        // A favourite's card keeps its gold edge (T1601.2); any other takes its home team's colour.
+        style={favourite || !homeEdge ? undefined : { boxShadow: `inset 2px 0 0 ${homeEdge}` }}
+        data-edge={favourite ? 'favourite' : homeEdge ? 'home' : undefined}
+        className={cn(
+          'flex w-full cursor-pointer flex-col gap-[5px] border-b border-line-2 py-[9px] pr-3.5 pl-4 text-left',
+          favouriteEdge(favourite),
+          on ? 'bg-sel' : 'hover:bg-hover'
+        )}
+      >
+        {line(g.away, g.awayId, g.awayScore, g.awayWon, g.played && !g.awayWon)}
+        {line(g.home, g.homeId, g.homeScore, g.homeWon, g.played && !g.homeWon)}
+        {(g.tag || g.note) && (
+          <span className="font-mono text-[10.5px] leading-none text-fg-3">
+            {[g.tag, g.note].filter(Boolean).join(' · ')}
+          </span>
+        )}
+      </button>
+    </div>
   )
 }
 

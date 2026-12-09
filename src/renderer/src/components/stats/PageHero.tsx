@@ -270,6 +270,7 @@ export function HeroNumber({
         {label}
       </MetricDoor>
     ) : info ? (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Focusable so a keyboard opens the statistic's card, as the pointer does on hover.
       <span tabIndex={0} className={cn(look, 'cursor-default outline-none')}>
         {label}
       </span>
@@ -445,6 +446,7 @@ function GlanceLine({
       </MetricDoor>
     ) : (
       <span
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Focusable so a keyboard opens the statistic's card, as the pointer does on hover.
         tabIndex={0}
         className="flex min-w-0 cursor-default items-center gap-1.5 text-fg-2 outline-none"
       >
@@ -530,38 +532,39 @@ export function ResultsStrip({
       >
         {cards.map((c) => {
           const tone = c.result === 'W' ? 'good' : c.result === 'L' ? 'bad' : null
+          // The item holds the button, so a screen reader hears a button in a list of games.
           return (
-            <button
-              key={c.key}
-              type="button"
-              role="listitem"
-              title={`Open this game${c.score ? `: ${c.score}` : ''}`}
-              {...linkRest({ kind: 'game', id: c.key, league })}
-              onClick={() => onOpenGame(c.key)}
-              data-result={c.result ?? 'next'}
-              className="flex w-[66px] shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-[min(var(--lg-radius),6px)] border border-line bg-panel pt-[7px] pb-1.5 hover:bg-hover"
-              style={{
-                boxShadow: `inset 0 3px 0 ${tone ? `var(--${tone})` : 'var(--line)'}`
-              }}
-            >
-              <span
-                className={cn(
-                  'lg-display text-[17px] leading-none',
-                  tone === 'good' && 'text-good',
-                  tone === 'bad' && 'text-bad',
-                  !tone && 'text-fg-3'
-                )}
+            <div key={c.key} role="listitem" className="flex shrink-0">
+              <button
+                type="button"
+                title={`Open this game${c.score ? `: ${c.score}` : ''}`}
+                {...linkRest({ kind: 'game', id: c.key, league })}
+                onClick={() => onOpenGame(c.key)}
+                data-result={c.result ?? 'next'}
+                className="flex w-[66px] shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-[min(var(--lg-radius),6px)] border border-line bg-panel pt-[7px] pb-1.5 hover:bg-hover"
+                style={{
+                  boxShadow: `inset 0 3px 0 ${tone ? `var(--${tone})` : 'var(--line)'}`
+                }}
               >
-                {c.result ?? 'Next'}
-              </span>
-              <span className="font-mono text-[11px] leading-none whitespace-nowrap">
-                {c.score ? c.score.replace(/^[WL] /, '').replace(/ \d?OT$/, '') : '—'}
-              </span>
-              <span className="text-[11px] leading-none whitespace-nowrap text-fg-2">
-                {c.opponent}
-              </span>
-              <span className="font-mono text-[10px] leading-none text-fg-3">{c.date}</span>
-            </button>
+                <span
+                  className={cn(
+                    'lg-display text-[17px] leading-none',
+                    tone === 'good' && 'text-good',
+                    tone === 'bad' && 'text-bad',
+                    !tone && 'text-fg-3'
+                  )}
+                >
+                  {c.result ?? 'Next'}
+                </span>
+                <span className="font-mono text-[11px] leading-none whitespace-nowrap">
+                  {c.score ? c.score.replace(/^[WL] /, '').replace(/ \d?OT$/, '') : '—'}
+                </span>
+                <span className="text-[11px] leading-none whitespace-nowrap text-fg-2">
+                  {c.opponent}
+                </span>
+                <span className="font-mono text-[10px] leading-none text-fg-3">{c.date}</span>
+              </button>
+            </div>
           )
         })}
       </div>
